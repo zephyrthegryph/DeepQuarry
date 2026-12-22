@@ -32,8 +32,14 @@ use super::Sem;
 
 pub mod by_name;
 mod list_elements;
+mod field_contracts;
+mod instance_flow;
+mod local_types;
 mod params;
+mod parameter_contracts;
 mod annotate_returns;
+mod op_returns;
+mod entry_args;
 mod typed_locations;
 
 use list_elements::{ElemLoc, Why};
@@ -128,10 +134,13 @@ enum Decl {
 
 /// What a `//:` annotation declares, as the census judges stores (None: it names no kind, so the initializer decides).
 fn decl_of_annotation(text: &str) -> Option<Decl> {
+    decl_of_ty(&super::field_annotation::parse(text).ok()?.ty)
+}
+
+fn decl_of_ty(ty: &super::field_annotation::Ty) -> Option<Decl> {
     use super::field_annotation::Alt;
-    let ann = super::field_annotation::parse(text).ok()?;
     let mut out: Vec<Decl> = Vec::new();
-    for a in &ann.ty.0 {
+    for a in &ty.0 {
         let d = match a {
             Alt::Num | Alt::Int | Alt::Bool => Decl::Num,
             Alt::Text => Decl::Text,
@@ -148,7 +157,13 @@ fn decl_of_annotation(text: &str) -> Option<Decl> {
             Alt::Any => return Some(Decl::Untyped(None)),
             Alt::Path(_) => Decl::Untyped(Some(InitKind::Path)),
             Alt::Obj(p) => Decl::Obj(p.clone()),
-            Alt::List(..) => Decl::List(None),
+            Alt::List(..) | Alt::Tuple(..) | Alt::Record(..) | Alt::Nested(_) => Decl::List(None),
+            Alt::Json => {
+                for d in [Decl::Num, Decl::Text, Decl::List(None)] {
+                    if !out.contains(&d) { out.push(d); }
+                }
+                continue;
+            }
             Alt::Alist(..) => Decl::Alist,
             Alt::Enum(vals) => {
                 if !vals.iter().all(|v| v.starts_with('"')) {
@@ -332,6 +347,7 @@ struct Site {
 
 struct Census<'s> {
     sem: &'s Sem,
+    unique_methods: std::cell::OnceCell<HashSet<String>>,
     fields: Vec<Field>,
     /// (declaring type, name) -> index into `fields`.
     index: HashMap<(String, String), usize>,
@@ -343,10 +359,30 @@ struct Census<'s> {
     colon_stores: usize,
     unresolved_receiver_stores: BTreeMap<Reason, usize>,
     params: BTreeMap<(&'static str, &'static str), usize>,
+    local_contracts: Option<std::cell::RefCell<String>>,
+    return_elements: Option<std::cell::RefCell<BTreeMap<dreammaker::Location, (String, bool, field_contracts::Elements)>>>,
+    collection_evidence: Option<std::cell::RefCell<field_contracts::Evidence>>,
+    parameter_contracts: Option<std::cell::RefCell<String>>,
+    parameter_annotations: parameter_contracts::Annotations,
+    result_annotations: BTreeMap<dreammaker::Location, Decl>,
+    result_generics: BTreeMap<dreammaker::Location, usize>,
+    result_schemas: BTreeMap<dreammaker::Location, super::field_annotation::Ty>,
+    // A prefilter for alias inference. Actual evidence comes from the resolved
+    // declaration location, never a same-named method on another receiver.
+    collection_results: HashSet<String>,
+    collection_fields: HashSet<String>,
+    op_inputs: op_returns::OpInputs,
+    entry_args: entry_args::EntryArgs,
+    result_params: BTreeMap<dreammaker::Location, annotate_returns::Projection<usize>>,
     locals: BTreeMap<(&'static str, &'static str), usize>,
     returns_declared: usize,
     procs_seen: usize,
     schema_kinds: BTreeMap<String, usize>,
+    ready_returns_receiver: bool,
+    field_path_scopes: HashMap<(String, String), String>,
+    refined_fields: HashSet<String>,
+    list_schemas: HashMap<(String, String), super::field_annotation::Ty>,
+    record_setters: HashSet<(String, String)>,
     /// Set by the typed-locations pass (`typed_locations.rs`): reads trust only the locations the previous pass proved.
     strict: Option<typed_locations::Strict>,
     /// What each walked definition's locals and return came to: (owner, proc, ordinal among the type's definitions of the name).
@@ -420,6 +456,7 @@ fn st_of_decl(d: &Decl, reason: Reason) -> St {
         Decl::Untyped(Some(InitKind::Path)) => St::Path,
         Decl::Untyped(Some(InitKind::List)) => St::List(None),
         Decl::Untyped(Some(InitKind::Res)) => St::Res,
+        Decl::Obj(p) if p == "/proc" => St::Proc,
         Decl::Obj(p) => St::Obj(p.clone()),
         Decl::List(e) => St::List(e.clone()),
         Decl::Alist => St::List(None),
@@ -460,7 +497,7 @@ fn kind_name(s: &St) -> &'static str {
     }
 }
 
-fn is_null_expr(e: &Expression) -> bool {
+pub(super) fn is_null_expr(e: &Expression) -> bool {
     matches!(e, Expression::Base { term, follow } if follow.is_empty() && matches!(term.elem, Term::Null))
 }
 
@@ -473,6 +510,8 @@ fn prefab_abs(p: &dreammaker::ast::Prefab) -> Option<String> {
 
 fn builtin_result(name: &str, args: &[St]) -> Vec<St> {
     const NUM: &[&str] = &[
+        // runtime/crates/bworld/src/ext.rs: ext_load returns a one-based handle.
+        "load_ext",
         "length", "round", "floor", "ceil", "trunc", "fract", "rand", "prob", "abs", "sqrt", "sin", "cos", "tan", "arcsin", "arccos", "arctan", "log", "isnull", "istype",
         "ispath", "istext", "isnum", "islist", "isfile", "isicon", "ismob", "isobj", "isturf", "isarea", "isloc", "ismovable", "isatom", "findtext", "findtextEx",
         "findlasttext", "findlasttextEx", "text2ascii", "text2asciiEx", "get_dist", "sign", "isinf", "isnan", "hascall", "fexists", "fdel", "fcopy", "winexists",
@@ -483,9 +522,9 @@ fn builtin_result(name: &str, args: &[St]) -> Vec<St> {
         "text", "num2text", "copytext", "copytext_char", "replacetext", "replacetextEx", "replacetext_char", "uppertext", "lowertext", "jointext", "html_encode",
         "html_decode", "url_encode", "url_decode", "ckey", "ckeyEx", "ascii2text", "time2text", "md5", "sha1", "json_encode", "list2params", "ref", "nameof", "file2text",
         "rgb", "addtext", "winget", "splicetext", "splicetext_char", "trimtext", "spantext", "nonspantext", "spantext_char", "nonspantext_char", "gradient", "ftime",
-        "load_ext", "generate_uuid",
+        "generate_uuid",
     ];
-    const LIST: &[&str] = &["typesof", "splittext", "splittext_char", "flist", "icon_states", "alist", "list", "rgb2num", "get_steps_to"];
+    const LIST: &[&str] = &["newlist", "typesof", "splittext", "splittext_char", "flist", "icon_states", "alist", "list", "rgb2num", "get_steps_to"];
     // Fresh lists the host fills with objects of one class.
     match name {
         "view" | "oview" | "range" | "orange" | "hearers" | "ohearers" | "bounds" | "obounds" => return vec![St::List(Some("/atom".into()))],
@@ -504,7 +543,9 @@ fn builtin_result(name: &str, args: &[St]) -> Vec<St> {
     }
     match name {
         "get_step" | "get_step_to" | "get_step_away" | "get_step_rand" | "get_step_towards" => vec![St::Obj("/turf".into())],
-        "icon" | "file" => vec![St::Obj("/icon".into())],
+        "icon" => vec![St::Obj("/icon".into())],
+        "file" => vec![St::Res],
+        "filter" => vec![St::Obj("/dm_filter".into())],
         "sound" => vec![St::Obj("/sound".into())],
         "image" => vec![St::Obj("/image".into())],
         "matrix" => vec![St::Obj("/matrix".into())],
@@ -512,9 +553,16 @@ fn builtin_result(name: &str, args: &[St]) -> Vec<St> {
         "text2path" => vec![St::Path, St::Null],
         // `turn(dir, angle)` of numbers is a direction; of an icon or matrix it is that object.
         "turn" if !args.is_empty() && args.iter().all(|a| matches!(a, St::Num)) => vec![St::Num],
-        "json_decode" | "params2list" | "file2list" => vec![St::Unk(Reason::Decode)],
+        // RustyDream bvm/src/codec.rs: JSON scalars, arrays and maps. The
+        // list element contract still has to be established by the caller.
+        "json_decode" => vec![St::Num, St::Text, St::List(None), St::Null],
+        "params2list" => vec![St::List(None)],
+        "fcopy_rsc" => vec![St::Res, St::Null],
+        "REGEX_QUOTE" | "REGEX_QUOTE_REPLACEMENT" => vec![St::Text],
+        "roll" => vec![St::Num],
+        "file2list" => vec![St::Unk(Reason::Decode)],
         "max" | "min" => {
-            if args.iter().any(|a| matches!(a, St::List(_))) || args.len() == 1 {
+            if args.iter().any(|a| matches!(a, St::List(_))) {
                 vec![St::Unk(Reason::ListElement)]
             } else {
                 args.to_vec()
@@ -524,37 +572,69 @@ fn builtin_result(name: &str, args: &[St]) -> Vec<St> {
     }
 }
 
-fn return_st(rt: &ProcReturnType) -> Option<St> {
+/// A null-only procedure has no non-null alternative. Native DM input
+/// restrictions can express a union and must never be narrowed to its first arm.
+fn return_st(rt: &ProcReturnType) -> Option<Decl> {
     match rt {
         ProcReturnType::TypePath(p) if !p.is_empty() => {
             let path = format!("/{}", p.join("/"));
             Some(if path == "/list" || path.starts_with("/list/") {
-                St::List(path.strip_prefix("/list/").map(|r| format!("/{r}")))
+                Decl::List(path.strip_prefix("/list/").map(|r| format!("/{r}")))
             } else {
-                St::Obj(path)
+                Decl::Obj(path)
             })
         }
         ProcReturnType::InputType(it) if !it.is_empty() => {
-            if it.contains(InputType::NUM) && !it.contains(InputType::TEXT) {
-                Some(St::Num)
-            } else if it.contains(InputType::TEXT) && !it.contains(InputType::NUM) {
-                Some(St::Text)
-            } else {
-                None
+            let mut pending = *it;
+            pending.remove(InputType::NULL);
+            let mut kinds = Vec::new();
+            for (flag, kind) in [
+                (InputType::NUM, Decl::Num),
+                (InputType::TEXT, Decl::Text),
+                (InputType::FILE, Decl::Untyped(Some(InitKind::Res))),
+            ] {
+                if pending.contains(flag) {
+                    pending.remove(flag);
+                    kinds.push(kind);
+                }
             }
+            if !pending.is_empty() {
+                return None;
+            }
+            if kinds.len() == 1 { kinds.pop() } else { Some(Decl::OneOf(kinds)) }
         }
         _ => None,
     }
 }
 
+fn result_values(contract: &Decl) -> Vec<St> {
+    let mut values = sts_of_decl(contract, Reason::UntypedProcReturn);
+    values.push(St::Null);
+    values
+}
+
 /// One local variable of the proc being walked.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 struct Local<'a> {
+    /// Exact AST nodes where the branch's literal index test still holds.
+    tested_slots: Option<Box<HashMap<usize, Vec<St>>>>,
+    // Assignment inference deliberately ignores typed locals and parameters.
+    // Guard stability must nevertheless account for writes to either.
+    written: bool,
+    scope_annotations: Option<Box<HashMap<u32, Decl>>>,
+    // Separate contracts for same-name list locals in disjoint blocks.
+    collection_scopes: Option<Box<HashMap<u32, super::field_annotation::Ty>>>,
+    // An explicitly annotated type path still has a static scope for initial(T.field).
+    path_scope: Option<String>,
+    schema: Option<super::field_annotation::Ty>,
     declared: Option<Decl>,
     param: bool,
     assigns: Vec<&'a Expression>,
     /// Filled by a `for (x in L)` loop: the element read.
     loop_elem: Option<Vec<St>>,
+    // Independent untyped loop bindings can share a spelling. Keep the
+    // aggregate for reads that cannot be assigned to a lexical scope.
+    loop_scopes: Option<Box<HashMap<u32, Vec<St>>>>,
     /// Declared more than once in the proc with different types (two blocks), or a parameter's name declared as a local: one entry
     /// stands for several locations of different types, so the strict pass (typed_locations.rs) trusts none of them.
     redeclared: bool,
@@ -571,6 +651,9 @@ struct ProcCx<'a, 's> {
     busy: std::cell::RefCell<HashSet<String>>,
     /// `istype(x, T)` narrowings in force at the statement being walked (innermost last).
     narrow: std::cell::RefCell<Vec<(String, St)>>,
+    excluded: std::cell::RefCell<Vec<(String, String)>>,
+    // Unlike a temporary istype() narrowing this is the declared write domain.
+    scopes: std::cell::RefCell<Vec<(String, Decl, u32)>>,
 }
 
 impl<'s> Census<'s> {
@@ -578,6 +661,30 @@ impl<'s> Census<'s> {
         let t = self.sem.ty(ty)?;
         let d = t.get_var_declaration(name)?;
         let owner = self.sem.var_owner(ty, name).unwrap_or_else(|| ty.to_string());
+        // A subtype can refine an inherited nullable reference by spelling
+        // the narrower contract on its null override. Preserve the base
+        // contract when the receiver's static type is not refined.
+        if self.strict.is_none() && self.refined_fields.contains(name) {
+            let mut at = Some(t);
+            while let Some(parent) = at {
+                let scope = type_path(parent);
+                if scope == owner { break; }
+                if let Some(&idx) = self.index.get(&(scope.clone(), name.to_owned())) {
+                    return Some((scope, self.fields[idx].decl.clone()));
+                }
+                at = parent.parent_type();
+            }
+        }
+        // Constants are excluded from the mutable field census. Read their
+        // evaluated values, including host constants such as NORTH.
+        if d.var_type.flags.contains(VarTypeFlags::CONST) {
+            use dreammaker::constants::Constant;
+            match t.get_value(name).and_then(|v| v.constant.as_ref()) {
+                Some(Constant::Float(_)) => return Some((owner, Decl::Num)),
+                Some(Constant::String(_)) => return Some((owner, Decl::Text)),
+                _ => {}
+            }
+        }
         let decl = decl_of_vartype(&d.var_type, d.var_type.input_type);
         // An untyped field keeps the kind its initializer fixes (from the census) for judging stores; reads still treat it as unknown.
         let decl = match decl {
@@ -646,6 +753,9 @@ impl<'s> Census<'s> {
         if let Decl::OneOf(ds) = decl {
             // Each value takes the alternative it fits best; the store is as good as its worst value.
             for a in alts {
+                if matches!(a, St::Null) {
+                    continue;
+                }
                 let v = ds.iter().map(|d| self.judge(d, std::slice::from_ref(a))).min_by_key(|v| rank(v)).unwrap_or(Verdict::Refused);
                 if rank(&v) > rank(&worst) {
                     worst = v;
@@ -667,8 +777,9 @@ impl<'s> Census<'s> {
                         },
                     }
                 }
-                (Decl::Obj(_), St::NewImplied) => Verdict::Proven,
-                (Decl::Obj(t), St::Res) if t == "/icon" || t == "/sound" || t == "/image" => Verdict::Proven,
+                (Decl::Obj(_) | Decl::List(_) | Decl::Alist, St::NewImplied) => Verdict::Proven,
+                (Decl::Obj(t), St::Proc) if t == "/proc" => Verdict::Proven,
+                (Decl::Obj(t), St::Res) if t == "/file" || t == "/icon" || t == "/sound" || t == "/image" => Verdict::Proven,
                 (Decl::Obj(t), St::List(_)) if t == "/list" => Verdict::Proven,
                 (Decl::Obj(_), _) => Verdict::Refused,
                 (Decl::List(_) | Decl::Alist | Decl::Untyped(Some(InitKind::List)), St::List(_)) => Verdict::Proven,
@@ -681,6 +792,7 @@ impl<'s> Census<'s> {
                 (Decl::Text | Decl::Untyped(Some(InitKind::Text)), St::Text) => Verdict::Proven,
                 (Decl::Untyped(Some(InitKind::Path)), St::Path) => Verdict::Proven,
                 (Decl::Untyped(Some(InitKind::Res)), St::Res) => Verdict::Proven,
+                (Decl::Untyped(Some(InitKind::Res)), St::Obj(path)) if path == "/file" => Verdict::Proven,
                 (Decl::Untyped(Some(_)), St::Obj(s) | St::New(s)) if s == "/datum" || s == "/atom" => Verdict::WiderClass,
                 _ => Verdict::Refused,
             };
@@ -709,9 +821,29 @@ impl<'a, 's> ProcCx<'a, 's> {
         self.eval(rhs)
     }
 
+    /// Only the right operand can be a truthy result of A && B.
+    /// This matters for conventional (guard && value) || fallback expressions.
+    fn truthy_value(&self, expr: &Expression) -> Vec<St> {
+        match expr {
+            Expression::BinaryOp { op: BinaryOp::And, rhs, .. } => self.truthy_value(rhs),
+            Expression::Base { term, follow } if follow.is_empty() => {
+                if let Term::Expr(inner) = &term.elem { return self.truthy_value(inner); }
+                self.eval(expr)
+            }
+            _ => self.eval(expr),
+        }
+    }
+
     fn eval<'e>(&self, e: &'e Expression) -> Vec<St> {
         match e {
             Expression::Base { term, follow } => {
+                if let Term::Ident(name) = &term.elem {
+                    if let Some(kinds) = self.locals.get(name)
+                        .and_then(|local| local.tested_slots.as_ref())
+                        .and_then(|slots| slots.get(&(e as *const Expression as usize))) {
+                        return kinds.clone();
+                    }
+                }
                 let mut cur = self.eval_term(&term.elem);
                 let mut global = matches!(&term.elem, Term::Ident(n) if n == "global");
                 let prefab = match &term.elem {
@@ -719,6 +851,12 @@ impl<'a, 's> ProcCx<'a, 's> {
                     _ => None,
                 };
                 for (i, f) in follow.iter().enumerate() {
+                    if i == 0 {
+                        if let Some(result) = self.cached_result(&term.elem, &f.elem) {
+                            cur = result;
+                            continue;
+                        }
+                    }
                     cur = match &f.elem {
                         Follow::Field(kind, name) => {
                             if matches!(kind, PropertyAccessKind::Colon | PropertyAccessKind::SafeColon) {
@@ -727,17 +865,43 @@ impl<'a, 's> ProcCx<'a, 's> {
                                 global = false;
                                 self.global_st(name.as_str())
                             } else {
-                                self.field_read(&cur, name.as_str())
+                                let request = if i == 0 && matches!(name.as_str(), "request" | "answer")
+                                    && matches!(&term.elem, Term::Ident(n) if self.locals.get(n.as_str()).is_some_and(|local| local.param))
+                                    && matches!(&cur[..], [St::Obj(t)] if t == "/datum/act/request") {
+                                    self.c.op_inputs.request_type(&self.owner_path(), &self.proc_name)
+                                        .filter(|t| self.c.subtype(t, "/datum/request") == Some(true))
+                                } else { None };
+                                match request {
+                                    Some(t) if name == "answer" => vec![St::Obj(t.into()), St::Null],
+                                    Some(t) => vec![St::Obj(t.into())],
+                                    None => self.field_read(&cur, name.as_str()),
+                                }
                             }
                         }
                         Follow::Call(kind, name, args) => {
                             if matches!(kind, PropertyAccessKind::Colon | PropertyAccessKind::SafeColon) {
                                 vec![St::Unk(Reason::Colon)]
+                            } else if global {
+                                global = false;
+                                self.call(None, name.as_str(), args)
                             } else {
-                                self.method_call(&cur, name.as_str(), args)
+                                let step = if i == 0 && self.c.strict.is_none() && name == "step_value"
+                                    && matches!(&term.elem, Term::Ident(id) if self.locals.get(id.as_str()).is_some_and(|l| l.param && !l.redeclared && !l.written && l.loop_elem.is_none())
+                                        && self.owner.get().procs.get(self.proc_name.as_str()).and_then(|p| p.value.get(self.ordinal))
+                                            .and_then(|v| v.parameters.first()).is_some_and(|first| first.name == id.as_str()))
+                                    && matches!(&cur[..], [St::Obj(t)] if t == "/datum/act/op") {
+                                    self.c.op_inputs.step_result(self,args)
+                                } else {None};
+                                step.unwrap_or_else(||self.method_call(&cur, name.as_str(), args))
                             }
                         }
-                        Follow::Index(_, ix) => self.index_read(&cur, ix),
+                        Follow::Index(_, ix) => {
+                            if self.c.strict.is_none() && matches!(cur.as_slice(), [St::List(None)] | [St::List(None), St::Null] | [St::Null, St::List(None)]) {
+                                self.schema_element(term, follow, i).unwrap_or_else(|| self.index_read(&cur, ix))
+                            } else {
+                                self.index_read(&cur, ix)
+                            }
+                        },
                         Follow::Unary(op) => match op {
                             UnaryOp::Not => vec![St::Num],
                             UnaryOp::Reference | UnaryOp::Dereference => vec![St::Unk(Reason::Other)],
@@ -751,7 +915,15 @@ impl<'a, 's> ProcCx<'a, 's> {
                         },
                         Follow::StaticField(name) => {
                             if i == 0 {
-                                if let Some(p) = &prefab {
+                                // A path-annotated local has the same declaration scope
+                                // for T::field as for initial(T.field).
+                                let scope = prefab.as_ref().or_else(|| {
+                                    let Term::Ident(id) = &term.elem else { return None };
+                                    let local = self.locals.get(id.as_str())?;
+                                    if local.redeclared { return None; }
+                                    local.path_scope.as_ref()
+                                });
+                                if let Some(p) = scope {
                                     match self.c.lookup_var(p, name.as_str()) {
                                         Some((_, d)) => self.strict_list(sts_of_decl(&d, Reason::UntypedFieldRead)),
                                         None => vec![St::Unk(Reason::UnresolvedName)],
@@ -773,7 +945,20 @@ impl<'a, 's> ProcCx<'a, 's> {
                 match op {
                     Eq | NotEq | Less | Greater | LessEq | GreaterEq | LessOrGreater | Equiv | NotEquiv | In | To => vec![St::Num],
                     And | Or => {
-                        let mut v = self.eval(lhs);
+                        let mut v = if *op == Or { self.truthy_value(lhs) } else { self.eval(lhs) };
+                        // DM returns the short-circuit operand. Only a falsy
+                        // left value escapes &&. A datum or list reference can
+                        // short circuit only when null (reads omit null in
+                        // some contexts), and a fresh allocation cannot.
+                        if *op == And {
+                            let nullable = v.iter().any(|s| matches!(s, St::Obj(_) | St::List(_) | St::Proc | St::Path | St::Res));
+                            v.retain(|s| matches!(s, St::Null | St::Num | St::Text | St::Unk(_)));
+                            if nullable && !v.contains(&St::Null) {
+                                v.push(St::Null);
+                            }
+                        } else {
+                            v.retain(|s| !matches!(s, St::Null));
+                        }
                         for s in self.eval(rhs) {
                             if !v.contains(&s) {
                                 v.push(s);
@@ -785,11 +970,15 @@ impl<'a, 's> ProcCx<'a, 's> {
                         let l = self.eval(lhs);
                         let r = self.eval(rhs);
                         let all = |v: &[St], f: &dyn Fn(&St) -> bool| !v.is_empty() && v.iter().all(f);
-                        if all(&l, &|s| matches!(s, St::Num)) && all(&r, &|s| matches!(s, St::Num | St::Null)) {
+                        if numeric_sum(&l, &r) {
                             vec![St::Num]
+                        } else if l.contains(&St::Num) && r.contains(&St::Num)
+                            && l.iter().chain(&r).all(|s| matches!(s, St::Num | St::Null)) {
+                            // Either call may return null. Keep the null + null case.
+                            vec![St::Num, St::Null]
                         } else if all(&l, &|s| matches!(s, St::Text)) || (all(&r, &|s| matches!(s, St::Text)) && all(&l, &|s| matches!(s, St::Text | St::Null))) {
                             vec![St::Text]
-                        } else if all(&l, &|s| matches!(s, St::List(_))) {
+                        } else if self.list_operand(lhs, &l) {
                             vec![self.list_result(&l, Some(&r))]
                         } else if l.is_empty() && !r.is_empty() && all(&r, &|s| matches!(s, St::Num | St::Text)) {
                             r
@@ -801,7 +990,7 @@ impl<'a, 's> ProcCx<'a, 's> {
                         let l = self.eval(lhs);
                         if !l.is_empty() && l.iter().all(|s| matches!(s, St::Num | St::Null)) {
                             vec![St::Num]
-                        } else if !l.is_empty() && l.iter().all(|s| matches!(s, St::List(_))) {
+                        } else if self.list_operand(lhs, &l) {
                             let added = (self.c.strict.is_some() && matches!(op, BitOr | BitXor)).then(|| self.eval(rhs));
                             vec![self.list_result(&l, added.as_deref())]
                         } else if l.is_empty() {
@@ -824,8 +1013,18 @@ impl<'a, 's> ProcCx<'a, 's> {
                 AssignOp::Assign | AssignOp::AssignInto => self.eval(rhs),
                 _ => self.eval(lhs),
             },
-            Expression::TernaryOp { if_, else_, .. } => {
-                let mut v = self.eval(if_);
+            Expression::TernaryOp { cond, if_, else_ } => {
+                let mut yes = Vec::new();
+                narrowings(cond, true, &mut yes);
+                let mut v = if let Some((_, narrowed)) = yes.iter().rev().find(|(n, _)| super::ast::as_ident(if_) == Some(n.as_str())) {
+                    vec![narrowed.clone()]
+                } else if let Some(s) = tested_field(cond, if_) {
+                    vec![s]
+                } else if let Some(values) = self.guarded_tuple_column(cond, if_) {
+                    values
+                } else {
+                    self.eval(if_)
+                };
                 for s in self.eval(else_) {
                     if !v.contains(&s) {
                         v.push(s);
@@ -833,6 +1032,43 @@ impl<'a, 's> ProcCx<'a, 's> {
                 }
                 v
             }
+        }
+    }
+
+    /// A positional lookup reads a list key, even on an associative DM list.
+    fn picked_values(&self, list: &Expression) -> Vec<St> {
+        // Subtracting items from a literal can only remove possible keys.
+        // Do not strip addition or symmetric difference, which can add keys.
+        let mut source = super::ast::strip_parens(list);
+        while let Expression::BinaryOp { op: BinaryOp::Sub, lhs, .. } = source {
+            source = super::ast::strip_parens(lhs);
+        }
+        if let Some(Term::List(items)) = source.as_term() {
+            let mut out = Vec::new();
+            for item in items.iter() {
+                let key = match item {
+                    Expression::AssignOp { op: AssignOp::Assign, lhs, .. } if matches!(lhs.as_term(), Some(Term::Ident(_))) => {
+                        if !out.contains(&St::Text) { out.push(St::Text); }
+                        continue;
+                    }
+                    Expression::AssignOp { op: AssignOp::Assign, lhs, .. } => lhs.as_ref(),
+                    _ => item,
+                };
+                for value in self.eval(key) {
+                    if !out.contains(&value) { out.push(value); }
+                }
+            }
+            return if out.is_empty() { vec![St::Null] } else { out };
+        }
+        // The single-list pick walks the same positions as a for-loop,
+        // including the keys of an associative list and copied collections.
+        if self.c.strict.is_none() {
+            return local_types::iteration(self, list, false)
+                .unwrap_or_else(|| vec![St::Unk(Reason::ListElement)]);
+        }
+        match self.eval(list).as_slice() {
+            [St::List(Some(t))] | [St::List(Some(t)), St::Null] => vec![St::Obj(t.clone())],
+            _ => vec![St::Unk(Reason::ListElement)],
         }
     }
 
@@ -860,7 +1096,10 @@ impl<'a, 's> ProcCx<'a, 's> {
             Term::GlobalCall(name, args) => self.call(None, name.as_str(), args),
             // `.()` dispatches on src like any call of the name; `..()` runs a definition this one overrides. Either returns what that
             // definition's declaration says only once its returns are proven.
-            Term::SelfCall(_) | Term::ParentCall(_) => match self.owner.get_proc_declaration(&self.proc_name).and_then(|d| return_st(&d.return_type)) {
+            Term::SelfCall(_) | Term::ParentCall(_) if self.owner.get_proc_declaration(&self.proc_name).is_some_and(|d| self.c.result_params.contains_key(&d.location)) => {
+                vec![St::Unk(Reason::UntypedParam)]
+            }
+            Term::SelfCall(_) | Term::ParentCall(_) => match self.owner.get_proc_declaration(&self.proc_name).and_then(|d| self.c.return_contract(d)) {
                 Some(_)
                     if self.c.strict.as_ref().is_some_and(|st| match t {
                         Term::ParentCall(_) => st.parent_return_distrusted(self.c, self.owner, &self.proc_name, self.ordinal),
@@ -869,7 +1108,7 @@ impl<'a, 's> ProcCx<'a, 's> {
                 {
                     vec![St::Unk(Reason::Distrusted)]
                 }
-                Some(s) => self.strict_list(vec![s]),
+                Some(s) => self.strict_list(result_values(&s)),
                 None => vec![St::Unk(Reason::UntypedProcReturn)],
             },
             Term::NewImplicit { .. } => vec![St::NewImplied],
@@ -878,7 +1117,52 @@ impl<'a, 's> ProcCx<'a, 's> {
                 Some(p) => vec![St::New(p)],
                 None => vec![St::Unk(Reason::NewComputed)],
             },
-            Term::NewMiniExpr { .. } => vec![St::Unk(Reason::NewComputed)],
+            Term::NewMiniExpr { expr, .. } => {
+                if expr.fields.is_empty() {
+                    if let Some(l) = self.locals.get(expr.ident.as_str()) {
+                        if let Some(path) = instance_flow::checked_path(self, t, expr.ident.as_str()) {
+                            return vec![St::New(path)];
+                        }
+                        if !l.redeclared && (l.assigns.is_empty() || matches!(l.declared, Some(Decl::Untyped(Some(InitKind::Path))))) {
+                            if let Some(path) = &l.path_scope {
+                                return vec![St::New(path.clone())];
+                            }
+                        }
+                    } else if expr.ident.as_str() == "type" && !self.owner.is_root() {
+                        return vec![St::New(self.owner_path())];
+                    }
+                } else if matches!(&expr.fields[..], [f] if f.ident.as_str() == "type") {
+                    let recv = self.ident(expr.ident.as_str());
+                    if recv.iter().any(|s| matches!(s, St::Obj(_) | St::New(_)))
+                        && recv.iter().all(|s| matches!(s, St::Obj(_) | St::New(_) | St::Null)) {
+                        return recv;
+                    }
+                }
+                // A projected type path has the declared lower bound on
+                // its instances, unlike an unconstrained text or path.
+                if self.c.strict.is_none() {
+                    let scope = |owner: &str, field: &str| {
+                        let key = (self.c.sem.var_owner(owner, field)?, field.to_owned());
+                        self.c.field_path_scopes.get(&key).cloned().map(St::New)
+                    };
+                    if expr.fields.is_empty() && !self.locals.contains_key(expr.ident.as_str()) {
+                        if let Some(s) = scope(&self.owner_path(), expr.ident.as_str()) {
+                            return vec![s];
+                        }
+                    } else if let [field] = &expr.fields[..] {
+                        let recv = self.ident(expr.ident.as_str());
+                        let mut out = vec![];
+                        for value in recv {
+                            if matches!(value, St::Null) { continue; }
+                            let (St::Obj(owner) | St::New(owner)) = value else { return vec![St::Unk(Reason::NewComputed)] };
+                            let Some(s) = scope(&owner, field.ident.as_str()) else { return vec![St::Unk(Reason::NewComputed)] };
+                            out.push(s);
+                        }
+                        if !out.is_empty() { return out; }
+                    }
+                }
+                vec![St::Unk(Reason::NewComputed)]
+            }
             Term::List(_) => vec![St::List(None)],
             Term::Input { input_type, in_list, .. } => {
                 if in_list.is_some() {
@@ -891,8 +1175,8 @@ impl<'a, 's> ProcCx<'a, 's> {
                 }
             }
             Term::Locate { args, in_list } => {
-                if args.len() == 1 {
-                    if let Some(Term::Prefab(p)) = args[0].as_term() {
+                if args.len() == 1 || (args.len() == 2 && in_list.is_none()) {
+                    if let Some(Term::Prefab(p)) = crate::sem::ast::strip_parens(&args[0]).as_term() {
                         if let Some(path) = prefab_abs(p) {
                             let _ = in_list;
                             return vec![St::Obj(path), St::Null];
@@ -902,10 +1186,27 @@ impl<'a, 's> ProcCx<'a, 's> {
                 if args.len() == 3 && in_list.is_none() {
                     return vec![St::Obj("/turf".into()), St::Null];
                 }
+                if let Some(container) = in_list.as_deref() {
+                    let recv = self.eval(container);
+                    let mut found = vec![];
+                    for item in recv {
+                        let ty = match item {
+                            St::Obj(t) | St::New(t) if t == "/area" || t.starts_with("/area/") => "/atom".into(),
+                            St::Obj(t) | St::New(t) if t == "/turf" || t.starts_with("/turf/") => "/atom/movable".into(),
+                            St::List(Some(t)) => t,
+                            St::Null => continue,
+                            _ => return vec![St::Unk(Reason::LocateRef)],
+                        };
+                        found.push(St::Obj(ty));
+                    }
+                    if !found.is_empty() { found.push(St::Null); return found; }
+                }
                 vec![St::Unk(Reason::LocateRef)]
             }
             Term::Pick(p) => {
-                if p.len() >= 2 {
+                if let [(None, list)] = &p[..] {
+                    self.picked_values(list)
+                } else if p.len() >= 2 {
                     let mut v = Vec::new();
                     for (_, e) in p.iter() {
                         for s in self.eval(e) {
@@ -919,27 +1220,80 @@ impl<'a, 's> ProcCx<'a, 's> {
                     vec![St::Unk(Reason::ListElement)]
                 }
             }
+            Term::DynamicCall(target, args) if target.len() == 2 && args.is_empty() => {
+                // TYPE_PROC_REF can resolve a zero-argument dispatch on a known receiver.
+                // Never project a computed name or an unknown receiver.
+                let unknown = || vec![St::Unk(Reason::DynamicCall)];
+                let Some(name) = crate::sem::cap_callbacks::proc_ref_name(&target[1]) else {
+                    return unknown();
+                };
+                let recv = self.eval(&target[0]);
+                match &recv[..] {
+                    [St::Obj(path)] | [St::New(path)] => self.c.sem.ty(path)
+                        .filter(|t| t.get_proc_declaration(&name).is_some())
+                        .map(|t| self.resolved_call(t, &name, args))
+                        .unwrap_or_else(unknown),
+                    _ => unknown(),
+                }
+            }
             Term::DynamicCall(..) => vec![St::Unk(Reason::DynamicCall)],
-            Term::ExternalCall { .. } => vec![St::Unk(Reason::CallExt)],
+            Term::ExternalCall { library: None, function, args } => self.external_result(function, args).unwrap_or_else(|| vec![St::Unk(Reason::CallExt)]),
+            Term::ExternalCall { library: Some(library), function, .. } => annotate_returns::rust_g_result(library, function).unwrap_or_else(|| vec![St::Unk(Reason::CallExt)]),
         }
     }
 
     fn ident(&self, name: &str) -> Vec<St> {
         match name {
             "src" => {
+                // A method inherited from a base type can first check its
+                // receiver. A broader guard must not erase the owner type.
+                if let Some((_, St::Obj(path))) = self.narrow.borrow().iter().rev().find(|(n, _)| n == name) {
+                    if !self.owner.is_root() && self.c.subtype(path, &self.owner_path()) == Some(true) {
+                        return vec![St::Obj(path.clone())];
+                    }
+                }
                 return if self.owner.is_root() { vec![St::Unk(Reason::UnresolvedName)] } else { vec![St::Obj(self.owner_path())] };
             }
             "usr" => return vec![St::Obj("/mob".into())],
             "world" => return vec![St::Obj("/world".into())],
             "args" => return vec![St::List(None)],
-            "." => return vec![St::Unk(Reason::DotVar)],
+            "." => {
+                // A compound expression may read the implicit result. Every
+                // assignment to it is itself checked against the contract.
+                if self.c.strict.is_none() {
+                    if let Some(d @ (Decl::Num | Decl::Text | Decl::List(_))) =
+                        self.owner.get_proc_declaration(&self.proc_name).and_then(|d| self.c.return_contract(d))
+                    {
+                        return result_values(&d);
+                    }
+                }
+                if let Some((_, st)) = self.narrow.borrow().iter().find(|(n, _)| n == ".") {
+                    return vec![st.clone(), St::Null];
+                }
+                return vec![St::Unk(Reason::DotVar)];
+            }
             _ => {}
         }
         if let Some((_, st)) = self.narrow.borrow().iter().rev().find(|(n, _)| n == name) {
             return vec![st.clone()];
         }
         if let Some(l) = self.locals.get(name) {
-            return self.local_st(name, l);
+            if l.loop_scopes.is_some() && self.c.strict.is_none() && self.busy.borrow().is_empty() {
+                if let Some(kinds) = self.scopes.borrow().iter().rev().find(|(n, _, _)| n == name)
+                    .and_then(|(_, _, line)| l.iteration_at(*line))
+                {
+                    return kinds.to_vec();
+                }
+            }
+            let mut values = self.local_st(name, l);
+            // Facts for a direct read in a later arm cannot be used to infer
+            // another local's initializer, which may precede this branch.
+            if self.busy.borrow().is_empty() {
+                for (_, path) in self.excluded.borrow().iter().filter(|(local, _)| local == name) {
+                    values.retain(|v| !matches!(v, St::Obj(p) | St::New(p) if p == path));
+                }
+            }
+            return values;
         }
         if !self.owner.is_root() {
             if let Some((owner, d)) = self.c.lookup_var(&self.owner_path(), name) {
@@ -1017,6 +1371,9 @@ impl<'a, 's> ProcCx<'a, 's> {
         let mut out = Vec::new();
         for r in recv {
             let s = match r {
+                // A turf is contained by its area, even though the common
+                // atom.loc declaration must also cover movable containers.
+                St::Obj(t) | St::New(t) if name == "loc" && (t == "/turf" || t.starts_with("/turf/")) => St::Obj("/area".into()),
                 St::Obj(t) | St::New(t) => match self.c.lookup_var(t, name) {
                     Some((owner, d)) => {
                         for s in self.field_sts(&owner, name, &d, Reason::UntypedFieldRead) {
@@ -1029,6 +1386,7 @@ impl<'a, 's> ProcCx<'a, 's> {
                     None => St::Unk(Reason::UnresolvedName),
                 },
                 St::List(_) if name == "len" => St::Num,
+                St::Path if name == "parent_type" => St::Path,
                 St::Null => continue,
                 St::Unk(r) => St::Unk(*r),
                 _ => St::Unk(Reason::OperatorOnUnknown),
@@ -1043,11 +1401,119 @@ impl<'a, 's> ProcCx<'a, 's> {
         out
     }
 
+    // A numeric list index reads a position (the key for a DM association).
+    // Only a key matching the declared domain reads the associated value.
+    fn schema_element(&self, term: &dreammaker::ast::Spanned<Term>, follow: &[dreammaker::ast::Spanned<Follow>], i: usize) -> Option<Vec<St>> {
+        if let (0, Term::List(entries), Follow::Index(_, ix)) = (i, &term.elem, &follow[i].elem) {
+            // A numeric subscript enumerates the keys instead. Only literal
+            // text keys and a text index prove a read of the associated values.
+            if self.eval(ix).iter().all(|t| matches!(t, St::Text | St::Null)) {
+                let mut result = vec![St::Null];
+                for item in entries {
+                    let Expression::AssignOp { op: AssignOp::Assign, lhs, rhs } = item else { return None };
+                    if !matches!(lhs.as_term(), Some(Term::String(_) | Term::Ident(_))) { return None; }
+                    for value in self.eval(rhs) {
+                        if !result.contains(&value) { result.push(value); }
+                    }
+                }
+                return Some(result);
+            }
+        }
+        if let (1, Term::Ident(name), Follow::Index(_, ix)) = (i, &term.elem, &follow[i].elem) {
+            if matches!(&follow[0].elem, Follow::Field(_, field) if field == "args")
+                && self.locals.get(name.as_str()).is_some_and(|local| local.param
+                    && matches!(&self.local_st(name, local)[..], [St::Obj(t)] if t == "/datum/act/op"))
+            {
+                if let Some(result) = self.c.op_inputs.ui_result(&self.owner_path(), &self.proc_name, ix) {
+                    return Some(result);
+                }
+            }
+        }
+        if let (0, Term::Ident(name), Follow::Index(_, ix)) = (i, &term.elem, &follow[i].elem) {
+            if let Some(kind) = self.sight_head(name, ix) {
+                return Some(vec![kind]);
+            }
+        }
+        if let Some(ty) = local_types::chain_schema(self, term, &follow[..=i]) {
+            return Self::schema_values(ty);
+        }
+        let parent = local_types::chain_schema(self, term, &follow[..i])?;
+        // A computed text key can denote any declared field or the open
+        // record's fallback. Numeric indices enumerate keys instead.
+        if let [super::field_annotation::Alt::Record(fields)] = parent.non_null()[..] {
+            let Follow::Index(_, ix) = &follow[i].elem else { return None };
+            let kinds = self.eval(ix);
+            if kinds.contains(&St::Text) && kinds.iter().all(|k| matches!(k, St::Text | St::Null)) {
+                let mut values = local_types::union_of_values(fields.iter().map(|(_, ty)| ty))?;
+                if !values.contains(&St::Null) { values.push(St::Null); }
+                return Some(values);
+            }
+        }
+        let [super::field_annotation::Alt::Nested(leaf)] = parent.non_null()[..] else {
+            return None;
+        };
+        let mut values = Self::schema_values(leaf)?;
+        values.push(St::List(None));
+        Some(values)
+    }
+
+    /// A shorter tuple cannot reach L[n] in length(L) >= n ? L[n] : fallback.
+    /// Require the same unmodified parameter on both sides and retain every
+    /// possible value of that position across all remaining tuple variants.
+    fn guarded_tuple_column(&self, cond: &Expression, arm: &Expression) -> Option<Vec<St>> {
+        use super::ast::{as_ident, strip_parens};
+        use super::field_annotation::Alt;
+        if self.c.strict.is_some() { return None; }
+        let Expression::BinaryOp { op: BinaryOp::GreaterEq, lhs, rhs } = strip_parens(cond) else { return None };
+        let Term::Call(name, args) = strip_parens(lhs).as_term()? else { return None };
+        if name != "length" || !self.owner.get_proc(name).or_else(|| self.c.sem.objtree.root().get_proc(name))?.is_builtin() {
+            return None;
+        }
+        let [value] = &args[..] else { return None };
+        let id = as_ident(strip_parens(value))?;
+        let local = self.locals.get(id)?;
+        if !local.param || local.redeclared || local.written || local.loop_elem.is_some() { return None; }
+        let Term::Int(bound) = strip_parens(rhs).as_term()? else { return None };
+        let Expression::Base { term, follow } = strip_parens(arm) else { return None };
+        if !matches!(&term.elem, Term::Ident(n) if n == id) { return None; }
+        let [step] = &follow[..] else { return None };
+        let Follow::Index(_, key) = &step.elem else { return None };
+        if !matches!(strip_parens(key).as_term(), Some(Term::Int(i)) if i == bound) { return None; }
+        let slot = usize::try_from(*bound).ok()?.checked_sub(1)?;
+        let mut result = Vec::new();
+        for variant in local.schema.as_ref()?.non_null() {
+            let Alt::Tuple(row) = variant else { return None };
+            if let Some(column) = row.get(slot) {
+                for kind in Self::schema_values(column)? {
+                    if !result.contains(&kind) { result.push(kind); }
+                }
+            }
+        }
+        (!result.is_empty()).then_some(result)
+    }
+
+    fn schema_values(ty: &super::field_annotation::Ty) -> Option<Vec<St>> {
+        let decl = decl_of_ty(ty)?;
+        if matches!(decl, Decl::Untyped(None)) { return None; }
+        let mut values = sts_of_decl(&decl, Reason::ListElement);
+        if ty.nullable() || ty.0.iter().any(|a| matches!(a, super::field_annotation::Alt::Json)) {
+            values.push(St::Null);
+        }
+        Some(values)
+    }
+
     fn index_read(&self, recv: &[St], ix: &Expression) -> Vec<St> {
+        // BVM index_value returns a one-byte string on a successful text read.
+        // A string key, unlike a numeric position, is never a text subscript.
+        if matches!(recv, [St::Text] | [St::Text, St::Null])
+            && matches!(self.eval(ix).as_slice(), [St::Num])
+        {
+            return vec![St::Text];
+        }
         // A `var/list/T` element read is its declared element type (DM itself types `L[i].x` by it). In the strict pass a read keeps the
         // element type only from a location whose element stores were all judged (`list_elements.rs`), and only a number index reads an
         // element: another index reads the key's association, which no rule judges.
-        if let [St::List(Some(e))] = recv {
+        if let [St::List(Some(e))] | [St::List(Some(e)), St::Null] = recv {
             if self.c.strict.is_none() || self.eval(ix).iter().all(|s| matches!(s, St::Num)) {
                 return vec![St::Obj(e.clone())];
             }
@@ -1065,14 +1531,16 @@ impl<'a, 's> ProcCx<'a, 's> {
         for r in recv {
             let s = match r {
                 St::List(_) => match name {
-                    "Copy" if self.c.strict.is_some() => r.clone(),
-                    "Copy" => St::List(None),
+                    "Copy" => r.clone(),
                     "Join" => St::Text,
                     "Find" | "Remove" | "RemoveAll" | "Cut" | "Insert" | "Swap" | "Splice" => St::Num,
                     "Add" | "Clear" => St::Null,
                     _ => St::Unk(Reason::BuiltinReturn),
                 },
                 St::Obj(t) | St::New(t) => {
+                    if t == "/regex" && matches!(name, "Replace" | "Replace_char") {
+                        return vec![St::Text];
+                    }
                     let ty = if t.starts_with("/list") { "/list" } else { t.as_str() };
                     match self.c.sem.ty(ty) {
                         Some(tr) => return self.resolved_call(tr, name, args),
@@ -1105,17 +1573,7 @@ impl<'a, 's> ProcCx<'a, 's> {
             }
         }
         let root = self.c.sem.objtree.root();
-        match root.get_proc(name) {
-            Some(p) if p.is_builtin() => {
-                let a: Vec<St> = args.iter().flat_map(|e| self.eval(e)).collect();
-                match name {
-                    "initial" => args.first().map(|e| self.initial_of(e)).unwrap_or_else(|| vec![St::Unk(Reason::Other)]),
-                    _ => builtin_result(name, &a),
-                }
-            }
-            Some(_) => self.resolved_call(root, name, args),
-            None => vec![St::Unk(Reason::UnresolvedName)],
-        }
+        self.resolved_call(root, name, args)
     }
 
     /// `initial(v)` of a field: the compile-time value of its declaration, so what the declaration (or, untyped, its initializer) fixes,
@@ -1129,12 +1587,25 @@ impl<'a, 's> ProcCx<'a, 's> {
             Expression::Base { term, follow } => match follow.last().map(|f| &f.elem) {
                 Some(Follow::Field(_, n)) => {
                     let prefix = Expression::Base { term: term.clone(), follow: follow[..follow.len() - 1].to_vec().into_boxed_slice() };
-                    let recv = self.eval(&prefix);
+                    // A scoped type path has no instance to read, but initial()
+                    // resolves the path's field just as it does an instance's.
+                    let path_scope = match prefix.as_term() {
+                        Some(Term::Ident(id)) => self.locals.get(id.as_str()).and_then(|l| l.path_scope.as_ref()),
+                        _ => None,
+                    };
+                    let recv = path_scope.map_or_else(|| self.eval(&prefix), |p| vec![St::Obj(p.clone())]);
                     let mut ds = Vec::new();
                     for r in &recv {
                         match r {
                             St::Obj(t) | St::New(t) => match self.c.lookup_var(t, n.as_str()) {
-                                Some((_, d)) => ds.push(d),
+                                Some((owner, d)) => ds.push(match host_kind(&owner, n.as_str()) {
+                                    Some(St::Text) => Decl::Text,
+                                    Some(St::Num) => Decl::Num,
+                                    Some(St::Path) => Decl::Untyped(Some(InitKind::Path)),
+                                    Some(St::Obj(p)) => Decl::Obj(p),
+                                    Some(St::List(e)) => Decl::List(e),
+                                    _ => d,
+                                }),
                                 None => return vec![St::Unk(Reason::UnresolvedName)],
                             },
                             St::Null => {}
@@ -1153,7 +1624,7 @@ impl<'a, 's> ProcCx<'a, 's> {
         for d in &ds {
             for s in sts_of_decl(d, Reason::BuiltinReturn) {
                 if let St::Unk(_) = s {
-                    return vec![s];
+                    return self.eval(e);
                 }
                 if !out.contains(&s) {
                     out.push(s);
@@ -1177,35 +1648,150 @@ impl<'a, 's> ProcCx<'a, 's> {
         let mut out = vec![St::Null];
         for n in names {
             for t in self.c.sem.objtree.iter_types().filter(|t| t.get().procs.contains_key(n.as_str())) {
-                let st = match t.get_proc_declaration(n).and_then(|d| return_st(&d.return_type)) {
-                    Some(_) if self.c.strict.as_ref().is_some_and(|st| st.return_distrusted(self.c, t, n)) => St::Unk(Reason::Distrusted),
-                    Some(s) => self.strict_list(vec![s]).remove(0),
-                    None => St::Unk(Reason::UntypedProcReturn),
-                };
-                if let St::Unk(_) = st {
-                    return Some(vec![st]);
+                if t.get_proc_declaration(n).is_some_and(|d| self.c.result_params.contains_key(&d.location)) {
+                    return Some(vec![St::Unk(Reason::UntypedParam)]);
                 }
-                if !out.contains(&st) {
-                    out.push(st);
+                let Some(contract) = t.get_proc_declaration(n).and_then(|d| self.c.return_contract(d)) else {
+                    return Some(vec![St::Unk(Reason::UntypedProcReturn)]);
+                };
+                if self.c.strict.as_ref().is_some_and(|st| st.return_distrusted(self.c, t, n)) {
+                    return Some(vec![St::Unk(Reason::Distrusted)]);
+                }
+                for st in self.strict_list(result_values(&contract)) {
+                    if !out.contains(&st) {
+                        out.push(st);
+                    }
                 }
             }
         }
         Some(out)
     }
 
-    fn resolved_call(&self, t: TypeRef<'s>, name: &str, _args: &[Expression]) -> Vec<St> {
+    fn resolved_call(&self, t: TypeRef<'s>, name: &str, args: &[Expression]) -> Vec<St> {
         let Some(p) = t.get_proc(name) else { return vec![St::Unk(Reason::UnresolvedName)] };
+        if name == "ready" && args.is_empty() && self.c.strict.is_none()
+            && self.c.ready_returns_receiver && self.c.sem.is_subtype(&type_path(t), "/datum/system")
+        {
+            return vec![St::Obj(type_path(t))];
+        }
+        // STATE_PEEK reads the same field on the feature row and on its
+        // prototype. A computed feature, different fallback or shadowing
+        // implementation has no such guarantee.
+        if name == "lazy_state_get" && p.ty().is_root() && self.c.strict.is_none()
+            && self.c.sem.file_of(p.get().location) == Some("code/engine/declare/lazy_state.dm")
+        {
+            if let Some((owner, key)) = local_types::lazy_state_slot(args) {
+                if self.c.lookup_var(&owner, key).is_some() {
+                    return self.field_read(&[St::Obj(owner)], key);
+                }
+            }
+        }
+        // A single-statement getter indexing a record by an interpolated
+        // integer preserves the declared type of that specific text key.
+        // Check the implementation before projecting a caller's literal.
+        if self.c.strict.is_none() && !t.is_root() && args.len() == 1 {
+            if let Some(Term::Int(n)) = args[0].as_term() {
+                if let Some(values) = self.record_getter(t, name, *n) {
+                    return values;
+                }
+            }
+        }
         if p.is_builtin() {
+            match (type_path(t).as_str(), name) {
+                ("/regex", "Find" | "Find_char") | ("/icon", "Width" | "Height") => return vec![St::Num],
+                ("/matrix", "Add" | "Subtract" | "Multiply" | "Invert" | "Scale" | "Translate" | "Turn") => return vec![St::Obj("/matrix".into())],
+                _ => {}
+            }
+            // Global builtins inherited by a type must see the same arguments as root calls.
+            if name == "initial" {
+                return args.first().map(|e| self.initial_of(e)).unwrap_or_else(|| vec![St::Unk(Reason::Other)]);
+            }
+            if name == "turn" && args.len() == 2 {
+                let source = self.eval(&args[0]);
+                if source.iter().any(|s| matches!(s, St::Obj(t) if t == "/matrix" || t == "/icon"))
+                    && source.iter().all(|s| matches!(s, St::Null) || matches!(s, St::Obj(t) if t == "/matrix" || t == "/icon")) {
+                    return source;
+                }
+            }
+            if matches!(name, "max" | "min" | "turn") {
+                // Recursive accumulator reads contribute no new alternatives.
+                // Only syntax distinguishes min(list) from min(best, value).
+                if name != "turn" && args.len() == 1 {
+                    return vec![St::Unk(Reason::ListElement)];
+                }
+                let kinds: Vec<St> = args.iter().flat_map(|e| self.eval(e)).collect();
+                return builtin_result(name, &kinds);
+            }
             return builtin_result(name, &[]);
+        }
+        // SYSTEM_ACCESSOR emits a direct global field read. Share its
+        // declaration with the expression evaluator as well as list indexing.
+        if self.c.strict.is_none() && args.is_empty() && p.ty().is_root()
+            && self.c.sem.file_of(p.get().location) == Some("code/engine/_generated/system_accessors.dm")
+        {
+            if let Some((global, key)) = annotate_returns::system_accessor(p) {
+                return self.field_read(&self.global_st(global), key);
+            }
+        }
+        // A lazy system initializes once, then returns its receiver. Keep the
+        // concrete type for calls chained through ready(), provided this is
+        // still the inherited implementation and only returns src.
+        if name == "ready" && !t.is_root() && self.c.sem.ty("/datum/system").and_then(|s| s.get_proc(name)).is_some_and(|root| root.get().location == p.get().location) {
+            if let Some(block) = &*p.get().code {
+                fn returns_src(block: &Block) -> bool {
+                    block.iter().all(|s| {
+                        match &s.elem {
+                            Statement::Return(value) => value.as_ref().and_then(super::ast::as_ident) == Some("src"),
+                            _ => super::ast::stmt_blocks(&s.elem).into_iter().all(returns_src),
+                        }
+                    })
+                }
+                if matches!(block.last().map(|s| &s.elem), Some(Statement::Return(_))) && returns_src(block) {
+                    return vec![St::Obj(type_path(t))];
+                }
+            }
+        }
+        // The generated make() forwards its first positional argument to make_build().
+        // A VARIANT reference is text, so only narrow an actual type path here.
+        if name == "make" && self.c.strict.is_none() && p.ty().is_root()
+            && self.c.sem.file_of(p.get().location) == Some("code/engine/_generated/declare.dm")
+            && self.c.sem.objtree.root().get_proc("make_build").is_some_and(|builder|
+                self.c.sem.file_of(builder.get().location) == Some("code/engine/lifeforms/params.dm"))
+        {
+            if let Some(scope) = args.first().and_then(|e| instance_flow::construction_scope(self, e)) {
+                return vec![St::Obj(scope), St::Null];
+            }
+        }
+        // part_make interns by part_type and constructs exactly the requested
+        // subtype on a miss. A literal path therefore gives a more specific
+        // result than the common /datum/entry/part return declaration.
+        if name == "part_make" && self.c.sem.file_of(p.get().location) == Some("code/engine/parts/part.dm") {
+            if let Some(Term::Prefab(prefab)) = args.first().and_then(Expression::as_term) {
+                if let Some(path) = prefab_abs(prefab).filter(|ty| self.c.sem.is_subtype(ty, "/datum/entry/part")) {
+                    return vec![St::Obj(path)];
+                }
+            }
         }
         // `text2type()` (code/host/helpers/text2type.dm) is the one caller of `text2path()` and returns its result or null: a path, as
         // `text2path()` reads above (runtime/docs/typed_contracts.md section 8). DM has no `as` return that spells a path. Only the global proc has the name, so a call from a type proc's scope is it too.
         if name == "text2type" {
             return vec![St::Path, St::Null];
         }
-        match t.get_proc_declaration(name).and_then(|d| return_st(&d.return_type)) {
+        let Some(d) = t.get_proc_declaration(name) else { return vec![St::Unk(Reason::UntypedProcReturn)] };
+        match self.c.return_contract(d) {
             Some(_) if self.c.strict.as_ref().is_some_and(|st| st.return_distrusted(self.c, t, name)) => vec![St::Unk(Reason::Distrusted)],
-            Some(s) => self.strict_list(vec![s, St::Null]),
+            Some(s) if name == "link_get" && matches!(&s, Decl::Obj(path) if path == "/datum")
+                && self.c.sem.objtree.root().get_proc_declaration(name).is_some_and(|root| root.location == d.location) =>
+                self.c.op_inputs.link_result(args).unwrap_or_else(|| self.at_call(d, &s, args)),
+            Some(s) if matches!(name, "type_trait_of" | "type_trait_of_type")
+                && self.c.sem.objtree.root().get_proc_declaration(name).is_some_and(|root| root.location == d.location)
+                && matches!(&s, Decl::Obj(path) if path == "/datum/type_trait") =>
+                    self.trait_result(args).unwrap_or_else(|| self.at_call(d, &s, args)),
+            Some(s) if matches!(name, "read_preference" | "read_preference_raw" | "preference_or_default")
+                && matches!(s,Decl::OneOf(_))
+                && self.c.sem.file_of(d.location) == Some("code/content/client/preferences/_preference.dm") =>
+                    self.preference_value(name,args).unwrap_or_else(||self.at_call(d, &s,args)),
+            Some(s) => self.at_method(t, d, &s, args),
             None => vec![St::Unk(Reason::UntypedProcReturn)],
         }
     }
@@ -1253,10 +1839,22 @@ impl<'a, 's> ProcCx<'a, 's> {
     /// the run assumes stage 2 (`--assume-init-kinds`: every such field declared with its initializer's kind).
     /// A field or global read through its declaration; in the strict pass only a field the last pass proved reads as its kind.
     fn field_sts(&self, owner: &str, name: &str, d: &Decl, reason: Reason) -> Vec<St> {
+        if name == "color" && matches!(owner, "/atom" | "/image" | "/mutable_appearance" | "/appearance") {
+            // A colour string or a colour-transform matrix.
+            return vec![St::Text, St::List(None), St::Null];
+        }
+        if owner == "/world" && name == "view" {
+            // A tile radius or a WIDTHxHEIGHT view rectangle.
+            return vec![St::Num, St::Text];
+        }
         if let Some(k) = host_kind(owner, name) {
             return vec![k];
         }
-        let v = sts_of_decl(&self.read_decl(d), reason);
+        // An explicit path annotation is a declaration, unlike a path
+        // inferred only from the field's initial value.
+        let annotated_path = matches!(d, Decl::Untyped(Some(InitKind::Path)))
+            && self.c.index.get(&(owner.to_owned(), name.to_owned())).is_some_and(|&i| self.c.fields[i].init_decl.is_some());
+        let v = if annotated_path { vec![St::Path] } else { sts_of_decl(&self.read_decl(d), reason) };
         match &self.c.strict {
             None => v,
             Some(st) if st.field_trusted(self.c, owner, name) => {
@@ -1279,8 +1877,20 @@ impl<'a, 's> ProcCx<'a, 's> {
 /// them: read as that kind, trusted or not. The one table of host-kept vars; any other built-in var reads as unknown in the strict pass.
 fn host_kind(owner: &str, name: &str) -> Option<St> {
     match (owner, name) {
-        ("/world", "time" | "timeofday" | "realtime" | "tick_usage" | "cpu" | "map_cpu" | "tick_lag" | "fps" | "maxx" | "maxy" | "maxz") => Some(St::Num),
-        ("/atom", "x" | "y" | "z") => Some(St::Num),
+        ("/regex", "next" | "index") => Some(St::Num),
+        ("/regex", "match") => Some(St::Text),
+        ("/atom" | "/image" | "/mutable_appearance", "appearance") => Some(St::Obj("/appearance".into())),
+        ("/world", "area" | "mob" | "turf") => Some(St::Path),
+        ("/world", "icon_size" | "time" | "timeofday" | "realtime" | "tick_usage" | "cpu" | "map_cpu" | "tick_lag" | "fps" | "maxx" | "maxy" | "maxz") => Some(St::Num),
+        ("/atom", "x" | "y" | "z" | "opacity" | "density" | "luminosity" | "invisibility" | "mouse_opacity") => Some(St::Num),
+        ("/atom" | "/image" | "/mutable_appearance" | "/appearance", "dir" | "pixel_x" | "pixel_y" | "pixel_w" | "pixel_z" | "alpha" | "layer" | "plane" | "vis_flags" | "appearance_flags" | "blend_mode") => Some(St::Num),
+        ("/atom" | "/image" | "/mutable_appearance" | "/appearance", "name" | "icon_state") => Some(St::Text),
+        ("/client", "inactivity") => Some(St::Num),
+        ("/atom", "desc" | "gender") => Some(St::Text),
+        ("/matrix", "a" | "b" | "c" | "d" | "e" | "f") => Some(St::Num),
+        ("/atom" | "/image" | "/mutable_appearance" | "/appearance", "maptext_width" | "maptext_height" | "maptext_x" | "maptext_y") => Some(St::Num),
+        ("/mob" | "/client", "ckey" | "key") => Some(St::Text),
+        ("/mob", "sight" | "see_in_dark" | "see_invisible") => Some(St::Num),
         ("/atom", "loc") => Some(St::Obj("/atom".into())),
         // The host refuses a non-atom element (an area's contents hold turfs too).
         ("/atom", "contents") => Some(St::List(Some("/atom".into()))),
@@ -1289,6 +1899,13 @@ fn host_kind(owner: &str, name: &str) -> Option<St> {
         ("/datum", "vars") => Some(St::List(None)),
         _ => None,
     }
+}
+
+// A typed proc result includes null. DM treats null as zero on either side of a number
+// (vm-semantics: coerce.null.plus). Keep null + null and overloaded additions separate.
+fn numeric_sum(l: &[St], r: &[St]) -> bool {
+    let numeric = |v: &[St]| !v.is_empty() && v.iter().all(|s| matches!(s, St::Num));
+    (numeric(l) || numeric(r)) && !l.is_empty() && !r.is_empty() && l.iter().chain(r).all(|s| matches!(s, St::Num | St::Null))
 }
 
 fn first_unk(l: &[St], r: &[St]) -> St {
@@ -1308,9 +1925,17 @@ fn add_var<'a>(locals: &mut HashMap<String, Local<'a>>, vt: &VarType, name: &str
     };
     // A second declaration of the same type (`for (var/obj/item/I in a)` then `for (var/obj/item/I in b)`) is another location of the
     // same declared type, judged and read alike: only a different type, or a parameter's name declared again, is redeclared.
+    let duplicate_untyped = locals.contains_key(name) && declared.is_none();
+    let duplicate_list = locals.contains_key(name) && matches!(declared, Some(Decl::List(None) | Decl::Alist));
     let differs = locals.get(name).is_some_and(|l| l.param || l.declared != declared);
-    let e = locals.entry(name.to_string()).or_insert(Local { declared, param: false, assigns: Vec::new(), loop_elem: None, redeclared: false });
+    let e = locals.entry(name.to_string()).or_insert(Local { written: false, tested_slots: None, collection_scopes: None, scope_annotations: None, schema: None, path_scope: None, declared, param: false, assigns: Vec::new(), loop_elem: None, loop_scopes: None, redeclared: false });
     e.redeclared |= differs;
+    if duplicate_untyped && !e.redeclared {
+        e.loop_scopes.get_or_insert_with(Default::default);
+    }
+    if duplicate_list && !e.redeclared {
+        e.collection_scopes.get_or_insert_with(Default::default);
+    }
     if let Some(v) = value {
         e.assigns.push(v);
     }
@@ -1352,18 +1977,86 @@ fn collect_stmt<'a>(s: &'a Statement, locals: &mut HashMap<String, Local<'a>>) {
     }
 }
 
-/// Second pass: assignments into untyped locals and loop variables (after every declaration is known).
-fn collect_assigns<'a>(b: &'a Block, locals: &mut HashMap<String, Local<'a>>, list_elem: &dyn Fn(&'a Expression, &HashMap<String, Local<'a>>) -> Vec<St>) {
-    for st in b.iter() {
-        let s = &st.elem;
-        let mut exprs = super::ast::stmt_exprs(s);
-        if let Statement::ForLoop { init, inc, .. } = s {
-            for x in [init, inc].into_iter().flatten() {
-                exprs.extend(super::ast::stmt_exprs(x));
+impl Local<'_> {
+    fn record_iteration(&mut self, line: u32, declares: bool, kinds: Vec<St>) {
+        if let Some(scopes) = &mut self.loop_scopes {
+            if declares {
+                scopes.entry(line).or_default().extend(kinds.iter().cloned());
+            } else {
+                // A loop reusing an existing binding can overwrite its enclosing value.
+                self.loop_scopes = None;
             }
         }
-        for e in exprs {
+        self.loop_elem.get_or_insert_with(Vec::new).extend(kinds);
+    }
+
+    fn iteration_at(&self, line: u32) -> Option<&[St]> {
+        // A sibling var declaration may have an initializer. Rebinding an
+        // existing name, including by reference, sets written separately.
+        if self.written || self.redeclared || self.param || self.declared.is_some()
+            || self.schema.is_some() {
+            return None;
+        }
+        self.loop_scopes.as_deref()?.get(&line).map(Vec::as_slice)
+    }
+}
+
+/// Second pass: assignments into untyped locals and loop variables (after every declaration is known).
+fn collect_assigns<'a>(b: &'a Block, locals: &mut HashMap<String, Local<'a>>, list_elem: &dyn Fn(&'a Expression, bool) -> Vec<St>) {
+    for (i, st) in b.iter().enumerate() {
+        let s = &st.elem;
+        if let Statement::If { arms, .. } = s {
+            if let Some((name, read, kinds)) = b.get(i + 1)
+                .and_then(|next| local_types::checked_append(s, &next.elem))
+            {
+                if let Some(local) = locals.get_mut(name).filter(|l| !l.redeclared) {
+                    local.tested_slots.get_or_insert_with(Default::default)
+                        .insert(read as *const Expression as usize, kinds);
+                }
+            }
+            let mut initializer = |condition: &Expression, positive: bool, first: &Statement| {
+                if let Some((name, read, kind)) = local_types::tested_initializer(condition, positive, first) {
+                    if let Some(local) = locals.get_mut(name) {
+                        local.tested_slots.get_or_insert_with(Default::default)
+                            .insert(read as *const Expression as usize, vec![kind]);
+                    }
+                }
+            };
+            for (guard, branch) in arms {
+                if let Some(first) = branch.first() {
+                    initializer(&guard.elem, true, &first.elem);
+                }
+            }
+            if matches!(s, Statement::If { else_arm: None, .. }) {
+                if let ([(guard, branch)], Some(next)) = (arms.as_slice(), b.get(i + 1)) {
+                    if matches!(branch.last().map(|s| &s.elem), Some(Statement::Return(_) | Statement::Crash(_) | Statement::Throw(_))) {
+                        initializer(&guard.elem, false, &next.elem);
+                    }
+                }
+            }
+            for (guard, branch) in arms {
+                let Some((name, read, kind)) = parameter_contracts::tested_slot(&guard.elem, branch) else { continue };
+                let Some(local) = locals.get_mut(name) else { continue };
+                if !local.redeclared && matches!(local.declared, Some(Decl::List(_))) {
+                    local.tested_slots.get_or_insert_with(Default::default)
+                        .insert(read as *const Expression as usize, vec![kind]);
+                }
+            }
+        }
+        for e in stmt_all_exprs(s) {
             walk_stores(e, &mut |x| {
+                let written = match x {
+                    Expression::AssignOp { lhs, .. } => super::ast::as_ident(lhs),
+                    Expression::BinaryOp { op: BinaryOp::RShift, rhs, .. } => super::ast::as_ident(rhs),
+                    Expression::Base { term, follow } if matches!(follow.first().map(|f| &f.elem),
+                        Some(Follow::Unary(UnaryOp::Reference | UnaryOp::PreIncr | UnaryOp::PostIncr | UnaryOp::PreDecr | UnaryOp::PostDecr))) => {
+                        if let Term::Ident(n) = &term.elem { Some(n.as_str()) } else { None }
+                    }
+                    _ => None,
+                };
+                if let Some(l) = written.and_then(|n| locals.get_mut(n)) {
+                    l.written = true;
+                }
                 if let Expression::AssignOp { op, lhs, rhs } = x {
                     if let Some(Term::Ident(n)) = lhs.as_term() {
                         if let Some(l) = locals.get_mut(n.as_str()) {
@@ -1381,30 +2074,29 @@ fn collect_assigns<'a>(b: &'a Block, locals: &mut HashMap<String, Local<'a>>, li
         };
         if let Some((name, in_list, vt, input)) = loopvar {
             let elem = match in_list {
-                Some(l) => list_elem(l, locals),
+                Some(l) => list_elem(l, false),
                 None => vec![St::Unk(Reason::ListElement)],
             };
             if let Some(l) = locals.get_mut(name) {
                 // A typed loop without `as anything` filters by istype: its variable holds the declared type, proven.
                 let filtered = vt.is_some_and(|v| !v.type_path.is_empty()) && !input.is_some_and(|i| i.contains(InputType::ANYTHING));
                 if !filtered && l.declared.is_none() {
-                    l.loop_elem.get_or_insert_with(Vec::new).extend(elem);
+                    l.record_iteration(st.location.line, vt.is_some(), elem);
                 }
             }
         }
         if let Statement::ForKeyValue(fk) = s {
-            if let Some(l) = locals.get_mut(fk.key.as_str()) {
-                if l.declared.is_none() {
-                    l.loop_elem.get_or_insert_with(Vec::new).push(St::Unk(Reason::ListElement));
+            for (name, associated) in [(fk.key.as_str(), false), (fk.value.as_str(), true)] {
+                if let Some(l) = locals.get_mut(name).filter(|l| l.declared.is_none()) {
+                    let kinds = fk.in_list.as_ref().map(|e| list_elem(e, associated))
+                        .unwrap_or_else(|| vec![St::Unk(Reason::ListElement)]);
+                    l.record_iteration(st.location.line, fk.var_type.is_some(), kinds);
                 }
-            }
-            if let Some(l) = locals.get_mut(fk.value.as_str()) {
-                l.loop_elem.get_or_insert_with(Vec::new).push(St::Unk(Reason::ListElement));
             }
         }
         if let Statement::ForRange(fr) = s {
             if let Some(l) = locals.get_mut(fr.name.as_str()) {
-                l.loop_elem.get_or_insert_with(Vec::new).push(St::Num);
+                l.record_iteration(st.location.line, fr.var_type.is_some(), vec![St::Num]);
             }
         }
         for nb in super::ast::stmt_blocks(s) {
@@ -1447,6 +2139,7 @@ impl<'s> Census<'s> {
     fn new(sem: &'s Sem, with_tests: bool, assume_init: bool) -> Self {
         Census {
             sem,
+            unique_methods: Default::default(),
             fields: Vec::new(),
             index: HashMap::new(),
             sites: Vec::new(),
@@ -1457,10 +2150,28 @@ impl<'s> Census<'s> {
             colon_stores: 0,
             unresolved_receiver_stores: BTreeMap::new(),
             params: BTreeMap::new(),
+            local_contracts: None,
+            return_elements: None,
+            collection_evidence: None,
+            parameter_contracts: None,
+            parameter_annotations: Default::default(),
+            result_annotations: BTreeMap::new(),
+            result_generics: BTreeMap::new(),
+            result_schemas: BTreeMap::new(),
+            collection_results: HashSet::new(),
+            collection_fields: HashSet::new(),
+            op_inputs: Default::default(),
+            entry_args: Default::default(),
+            result_params: BTreeMap::new(),
             locals: BTreeMap::new(),
             returns_declared: 0,
             procs_seen: 0,
             schema_kinds: BTreeMap::new(),
+            ready_returns_receiver: instance_flow::ready_returns_receiver(sem),
+            field_path_scopes: HashMap::new(),
+            refined_fields: HashSet::new(),
+            list_schemas: HashMap::new(),
+            record_setters: HashSet::new(),
             strict: None,
             proc_facts: HashMap::new(),
             blind_store_names: HashSet::new(),
@@ -1638,19 +2349,41 @@ impl<'s> Census<'s> {
         file.is_empty() || (!self.with_tests && (file.starts_with("code/tests/") || file.starts_with("code/tests\\")))
     }
 
+    fn return_contract(&self, decl: &dreammaker::objtree::ProcDeclaration) -> Option<Decl> {
+        if decl.return_type.is_empty() {
+            self.result_annotations.get(&decl.location).cloned()
+        } else {
+            return_st(&decl.return_type)
+        }
+    }
+
     /// Pass 1: every declared field.
     fn declare_fields(&mut self) {
         let schema = self.schema_vars();
+        for (key, text) in &schema {
+            if let Ok(a) = super::field_annotation::parse(text) {
+                if let [super::field_annotation::Alt::Path(Some(scope))] = a.ty.non_null().as_slice() {
+                    self.field_path_scopes.insert(key.clone(), scope.clone());
+                }
+                if a.ty.0.iter().any(|alt| matches!(alt, super::field_annotation::Alt::List(..) | super::field_annotation::Alt::Alist(..) | super::field_annotation::Alt::Tuple(..) | super::field_annotation::Alt::Record(..) | super::field_annotation::Alt::Nested(_) | super::field_annotation::Alt::Json)) {
+                    self.collection_fields.insert(key.1.clone());
+                    self.list_schemas.insert(key.clone(), a.ty);
+                }
+            }
+        }
         let sem = self.sem;
         let mut fields = Vec::new();
-        for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
+        // iter_types() includes node zero (the global scope) exactly once.
+        for t in sem.objtree.iter_types() {
             let tpath = type_path(t);
             for (name, v) in &t.get().vars {
-                let Some(d) = &v.declaration else { continue };
-                if d.location.is_builtins() {
+                let annotation = schema.get(&(tpath.clone(), name.clone()));
+                let Some(d) = v.declaration.as_ref().or_else(|| annotation.and_then(|_| t.get_var_declaration(name))) else {continue};
+                let location = if v.declaration.is_some() { d.location } else { v.value.location };
+                if location.is_builtins() {
                     continue;
                 }
-                let Some(file) = sem.file_of(d.location).map(|s| s.to_string()) else { continue };
+                let Some(file) = sem.file_of(location).map(|s| s.to_string()) else { continue };
                 if self.skip_file(&file) {
                     continue;
                 }
@@ -1669,13 +2402,22 @@ impl<'s> Census<'s> {
                 };
                 let mut decl = decl_of_vartype(&d.var_type, d.var_type.input_type);
                 let expr = v.value.expression.as_ref();
-                let cx = ProcCx { c: self, owner: t, proc_name: String::new(), ordinal: 0, locals: HashMap::new(), memo: Default::default(), busy: Default::default(), narrow: Default::default() };
+                let cx = ProcCx { c: self, owner: t, proc_name: String::new(), ordinal: 0, locals: HashMap::new(), memo: Default::default(), busy: Default::default(), narrow: Default::default(), excluded: Default::default(), scopes: Default::default() };
                 let alts = expr.map(|e| cx.eval(e));
                 let init_none = expr.is_none();
                 let init_null = expr.is_some_and(is_null_expr);
                 let init_new = alts.as_ref().is_some_and(|a| a.iter().all(|s| matches!(s, St::New(_) | St::NewImplied | St::List(_))) && !a.is_empty());
                 let keyed_init = expr.is_some_and(is_keyed_list_literal) || matches!(decl, Decl::Alist);
-                let annotation = schema.get(&(tpath.clone(), name.clone()));
+                if v.declaration.is_none() {
+                    let Some(Decl::Obj(narrow)) = annotation.and_then(|a|decl_of_annotation(a)) else {continue};
+                    if init_null && !flags.contains(VarTypeFlags::STATIC)
+                        && super::field_annotation::refinement_allowed(sem, &tpath, name, &narrow, |scope,_| {
+                            super::field_annotation::parse(schema.get(&(scope.into(),name.clone()))?).ok()
+                        }) {
+                        self.refined_fields.insert(name.clone());
+                        decl = Decl::Obj(narrow);
+                    } else { continue; }
+                }
                 let has_schema = annotation.is_some();
                 let shape = match &decl {
                     Decl::Obj(p) => {
@@ -1725,7 +2467,7 @@ impl<'s> Census<'s> {
                     owner: tpath.clone(),
                     name: name.clone(),
                     file,
-                    line: d.location.line,
+                    line: location.line,
                     scope,
                     decl,
                     init_decl,
@@ -1761,19 +2503,26 @@ impl<'s> Census<'s> {
         let sem = self.sem;
         let mut out = HashMap::new();
         let mut texts: HashMap<String, Vec<String>> = HashMap::new();
-        for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
+        for t in sem.objtree.iter_types() {
             let tpath = type_path(t);
             for (name, v) in &t.get().vars {
-                let Some(d) = &v.declaration else { continue };
-                if d.location.is_builtins() {
+                let location = match &v.declaration {
+                    Some(d) => d.location,
+                    None if v.value.expression.as_ref().is_some_and(is_null_expr) => v.value.location,
+                    None => continue,
+                };
+                if location.is_builtins() {
                     continue;
                 }
-                let Some(file) = sem.file_of(d.location) else { continue };
+                let Some(file) = sem.file_of(location) else { continue };
                 let lines = texts.entry(file.to_string()).or_insert_with(|| {
                     let text = std::fs::read_to_string(sem.root.join(file)).unwrap_or_default();
                     if text.contains("//:") { text.lines().map(str::to_string).collect() } else { Vec::new() }
                 });
-                let Some(ann) = lines.get((d.location.line as usize).wrapping_sub(1)).and_then(|l| super::field_annotation::annotation_text(l)) else { continue };
+                if (name.starts_with("_sch_") || name.starts_with("_sc_")) && v.declaration.as_ref().and_then(|d| d.var_type.type_path.first()).is_none_or(|t| t != "list") {
+                    continue;
+                }
+                let Some(ann) = lines.get((location.line as usize).wrapping_sub(1)).and_then(|l| super::field_annotation::annotation_text(l)) else { continue };
                 out.insert((tpath.clone(), name.clone()), ann.to_string());
                 let head: String = ann.chars().take_while(|c| c.is_alphanumeric() || *c == '_' || *c == '/').collect();
                 *self.schema_kinds.entry(head).or_default() += 1;
@@ -1805,6 +2554,9 @@ impl<'s> Census<'s> {
             AssignOp::Assign | AssignOp::AssignInto => self.judge(&decl, alts),
             AssignOp::AndAssign | AssignOp::OrAssign => self.judge(&decl, alts),
             _ => match &decl {
+                // Icon += color blends the color into the icon. The RHS
+                // isn't a replacement for the icon stored in this field.
+                Decl::Obj(t) if t == "/icon" && matches!(op, AssignOp::AddAssign) && alts.iter().all(|s| matches!(s, St::Text)) => Verdict::Proven,
                 Decl::List(_) | Decl::Alist | Decl::Untyped(Some(InitKind::List)) => Verdict::ListOpNullable,
                 Decl::Num | Decl::Untyped(Some(InitKind::Num)) => {
                     if alts.iter().all(|s| matches!(s, St::Num | St::Null)) {
@@ -1923,7 +2675,7 @@ impl<'s> Census<'s> {
     /// Pass 2: initializers and overrides (type-body stores).
     fn type_body_stores(&mut self) {
         let sem = self.sem;
-        for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
+        for t in sem.objtree.iter_types() {
             let tpath = type_path(t);
             for (name, v) in &t.get().vars {
                 let Some(expr) = v.value.expression.as_ref() else { continue };
@@ -1934,10 +2686,13 @@ impl<'s> Census<'s> {
                 if self.skip_file(&file) {
                     continue;
                 }
-                let owner = if v.declaration.is_some() { tpath.clone() } else { sem.var_owner(&tpath, name).unwrap_or_default() };
+                let owner = if v.declaration.is_some() { tpath.clone() } else { self.lookup_var(&tpath, name).map(|(o,_)|o).unwrap_or_default() };
                 let Some(&fi) = self.index.get(&(owner, name.clone())) else { continue };
-                let cx = ProcCx { c: self, owner: t, proc_name: String::new(), ordinal: 0, locals: HashMap::new(), memo: Default::default(), busy: Default::default(), narrow: Default::default() };
+                let cx = ProcCx { c: self, owner: t, proc_name: String::new(), ordinal: 0, locals: HashMap::new(), memo: Default::default(), busy: Default::default(), narrow: Default::default(), excluded: Default::default(), scopes: Default::default() };
                 let alts = cx.eval_field_rhs(fi, expr);
+                if let Some(rows) = &self.collection_evidence {
+                    rows.borrow_mut().whole(&cx, fi, expr);
+                }
                 let fresh = cx.fresh_list(expr);
                 let origin = if v.declaration.is_some() { "initializer" } else { "override" };
                 let mut elem_bad = Vec::new();
@@ -1966,16 +2721,87 @@ impl<'s> Census<'s> {
     /// Pass 3: every proc body.
     fn proc_stores(&mut self) {
         let sem = self.sem;
+        let mut parameter_lines = HashMap::new();
+        // TRACKED_DATA expands in the record's own file. Judge the typed
+        // field at every setter call just like an auto-generated setter.
+        let mut sources = HashMap::new();
         let mut work: Vec<(TypeRef<'s>, String, usize)> = Vec::new();
-        for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
+        for t in sem.objtree.iter_types() {
             for (pname, tp) in &t.get().procs {
                 for (i, pv) in tp.value.iter().enumerate() {
                     if pv.location.is_builtins() {
                         continue;
                     }
+                    if pname.starts_with("set_") && type_path(t).starts_with("/datum/record/") {
+                        if let Some(file) = sem.file_of(pv.location) {
+                            let lines = sources.entry(file).or_insert_with(|| {
+                                std::fs::read_to_string(sem.root.join(file)).unwrap_or_default().lines().map(str::to_owned).collect::<Vec<_>>()
+                            });
+                            if lines.get((pv.location.line as usize).wrapping_sub(1)).is_some_and(|s| s.trim_start().starts_with("TRACKED_DATA(")) {
+                                self.record_setters.insert((type_path(t), pname.clone()));
+                                if let Some((_, decl)) = self.lookup_var(&type_path(t), &pname[4..]) {
+                                    if let [p] = pv.parameters.as_ref() {
+                                        self.parameter_annotations.record_setter(p, decl);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if !pv.parameters.is_empty() || pv.code.is_some() {
+                        if let Some(file) = sem.file_of(pv.location) {
+                            let lines = parameter_lines.entry(file).or_insert_with(|| {
+                                std::fs::read_to_string(sem.root.join(file)).unwrap_or_default().lines().enumerate()
+                                    .filter(|(_, s)| s.contains("/*:") || s.contains("/*returns:"))
+                                    .map(|(i, s)| (i as u32 + 1, s.to_owned())).collect::<HashMap<_, _>>()
+                            });
+                            if !lines.is_empty() {
+                                self.parameter_annotations.record(&pv.parameters, lines);
+                                if let Some(decl) = &tp.declaration {
+                                    if let Some((contract, param)) = lines.get(&decl.location.line).and_then(|line| annotate_returns::inline_contract(line)) {
+                                        if let Some(projection) = param {
+                                            if let Some(idx) = projection.bind(|name| pv.parameters.iter().position(|p| p.name == name && p.default.is_none())) {
+                                                self.result_params.insert(decl.location, idx);
+                                                self.result_annotations.insert(decl.location, contract);
+                                            }
+                                        } else {
+                                            if (decl.return_type.is_empty() || matches!(return_st(&decl.return_type), Some(Decl::List(_)))) && decl.location == pv.location {
+                                                if lines[&decl.location.line].split_once("/*returns:")
+                                                    .and_then(|(_, tail)| tail.split_once("*/"))
+                                                    .is_some_and(|(body, _)| body.trim() == "list(T)") {
+                                                    if let Some(idx) = pv.parameters.iter().position(|p| {
+                                                        lines.get(&p.location.line).and_then(|line| parameter_contracts::inline_annotation(line, &p.name)) == Some("list(T)")
+                                                    }) {
+                                                        self.result_generics.insert(decl.location, idx);
+                                                    }
+                                                } else if let Some(schema) = lines[&decl.location.line].split_once("/*returns:")
+                                                    .and_then(|(_, tail)| tail.split_once("*/"))
+                                                    .and_then(|(body, _)| super::field_annotation::parse(body.trim()).ok())
+                                                    .filter(|ann| field_contracts::complete(&ann.ty)) {
+                                                    if field_contracts::collection(&contract) {
+                                                        self.collection_results.insert(pname.to_string());
+                                                    }
+                                                    self.result_schemas.insert(decl.location, schema.ty);
+                                                }
+                                            }
+                                            self.result_annotations.insert(decl.location, contract);
+                                        }
+                                    }
+                                }
+                            }
+                            if file == TRACKED_SETTERS {
+                                self.record_generated_setter(t, pname, &pv.parameters);
+                            }
+                        }
+                    }
                     work.push((t, pname.clone(), i));
                 }
             }
+        }
+        self.parameter_annotations.inherit(sem);
+        field_contracts::type_tables(self);
+        if self.strict.is_none() {
+            self.op_inputs = op_returns::OpInputs::gather(self, &work);
+            self.entry_args = entry_args::EntryArgs::gather(self, &work);
         }
         for (t, pname, i) in work {
             let pv = &t.get().procs[&pname].value[i];
@@ -1984,37 +2810,53 @@ impl<'s> Census<'s> {
                 continue;
             }
             self.procs_seen += 1;
+            if let Some(rows) = &self.parameter_contracts {
+                parameter_contracts::parameters(rows, t, &pname, &file, pv.location.line, &pv.parameters, &self.parameter_annotations);
+            }
             let ar = area(&file);
             for p in pv.parameters.iter() {
-                let k = param_kind(p);
+                let k = param_kind(p, self.parameter_annotations.get(p));
                 *self.params.entry((ar, k)).or_default() += 1;
             }
-            let declared_ret = t.get_proc_declaration(&pname).and_then(|d| return_st(&d.return_type));
+            let declared_ret = t.get_proc_declaration(&pname).and_then(|d| self.return_contract(d));
             if declared_ret.is_some() {
                 self.returns_declared += 1;
             }
             let Some(code) = pv.code.as_ref() else { continue };
-            self.walk_proc(t, &pname, i, &pv.parameters, code, &file, declared_ret);
+            self.walk_proc(t, &pname, i, &pv.parameters, code, &file, declared_ret, parameter_lines.get(file.as_str()));
         }
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn walk_proc(&mut self, t: TypeRef<'s>, pname: &str, ordinal: usize, params: &[Parameter], code: &Block, file: &str, declared_ret: Option<St>) {
+    fn walk_proc(&mut self, t: TypeRef<'s>, pname: &str, ordinal: usize, params: &[Parameter], code: &Block, file: &str, declared_ret: Option<Decl>, lines: Option<&HashMap<u32, String>>) {
         let mut locals: HashMap<String, Local<'_>> = HashMap::new();
         for p in params {
-            let declared = match decl_of_vartype(&p.var_type, p.input_type.unwrap_or_default()) {
-                Decl::Untyped(_) => None,
+            let declared = match self.parameter_annotations.get(p) {
+                Decl::Untyped(None) => None,
                 d => Some(d),
             };
-            locals.insert(p.name.clone(), Local { declared, param: true, assigns: Vec::new(), loop_elem: None, redeclared: false });
+            let schema = lines.and_then(|l| l.get(&p.location.line))
+                .and_then(|line| parameter_contracts::inline_annotation(line, &p.name))
+                .and_then(parameter_contracts::schema).filter(field_contracts::complete)
+                .or_else(|| self.parameter_annotations.collection(p));
+            let path_scope = schema.as_ref().and_then(|ty| match ty.non_null().as_slice() {
+                [super::field_annotation::Alt::Path(Some(path))] => Some(path.clone()),
+                _ => None,
+            });
+            let schema = schema.filter(|ty| ty.0.iter().any(|alt| matches!(alt, super::field_annotation::Alt::List(..) | super::field_annotation::Alt::Alist(..) | super::field_annotation::Alt::Tuple(..) | super::field_annotation::Alt::Record(..) | super::field_annotation::Alt::Nested(_) | super::field_annotation::Alt::Json)));
+            locals.insert(p.name.clone(), Local { written: false, tested_slots: None, collection_scopes: None, scope_annotations: None, schema, path_scope, declared, param: true, assigns: Vec::new(), loop_elem: None, loop_scopes: None, redeclared: false });
         }
         collect_locals(code, &mut locals);
+        if let Some(lines) = lines.filter(|l| !l.is_empty()) { local_types::apply_annotations(code, lines, &mut locals); }
         // The declared locals (not parameters), for the typed-locations sidecar.
         let declared_locals: Vec<(String, Decl)> = locals.iter().filter(|(_, l)| !l.param).filter_map(|(n, l)| l.declared.clone().map(|d| (n.clone(), d))).collect();
         let redeclared: Vec<String> = locals.iter().filter(|(_, l)| l.redeclared).map(|(n, _)| n.clone()).collect();
         // Stores the walk cannot judge: into `.` other than `. = v` (judged as a return), through an unknown field, by the host (a
         // savefile `>>`, a pointer `&x`), or `x++` into a non-number.
+        let generic = t.get_proc_declaration(pname).and_then(|d| self.result_params.get(&d.location)).copied();
         let mut dot_stored = false;
+        let mut projection_mutated = false;
+        let mut accumulator = None;
         let mut blind_names: Vec<String> = Vec::new();
         let mut blind_valued: Vec<(String, Vec<St>, AssignOp, u32)> = Vec::new();
         let mut blind_loose: Vec<(String, u32)> = Vec::new();
@@ -2031,15 +2873,42 @@ impl<'s> Census<'s> {
         // Loop element types need the locals' declarations; evaluate them with a context that has those.
         let snapshot = locals.clone();
         let this: &Census<'s> = self;
-        let list_elem = |l: &Expression, _locals: &HashMap<String, Local<'_>>| -> Vec<St> {
-            let cx = ProcCx { c: this, owner: t, proc_name: pname.to_string(), ordinal, locals: snapshot.clone(), memo: Default::default(), busy: Default::default(), narrow: Default::default() };
-            let v = cx.eval(l);
-            match &v[..] {
-                [St::List(Some(e))] => vec![St::Obj(e.clone()), St::Null],
-                _ => vec![St::Unk(Reason::ListElement)],
-            }
+        let list_elem = |snapshot: &HashMap<String, Local<'_>>, l: &Expression, associated: bool| -> Vec<St> {
+            let cx = ProcCx { c: this, owner: t, proc_name: pname.to_string(), ordinal, locals: snapshot.clone(), memo: Default::default(), busy: Default::default(), narrow: Default::default(), excluded: Default::default(), scopes: Default::default() };
+            local_types::iteration(&cx, l, associated).unwrap_or_else(|| vec![St::Unk(Reason::ListElement)])
         };
-        collect_assigns(code, &mut locals, &list_elem);
+        collect_assigns(code, &mut locals, &|l, assoc| list_elem(&snapshot, l, assoc));
+        // A nested loop may index an associative table with an outer loop's
+        // key. Re-evaluate using every assignment to that key, including
+        // later assignments, before trusting a non-numeric index domain.
+        if this.strict.is_none() && locals.values().any(|l| l.loop_elem.as_ref()
+            .is_some_and(|kinds| kinds.contains(&St::Unk(Reason::ListElement)))) {
+            let complete = std::mem::replace(&mut locals, snapshot.clone());
+            collect_assigns(code, &mut locals, &|l, assoc| list_elem(&complete, l, assoc));
+        }
+        // Recompute dependent loop reads after each new collection schema.
+        // Only already established source types participate in a round.
+        if this.strict.is_none() && locals.values().any(|local| local_types::needs_inference(local, this)) {
+            let mut template = snapshot;
+            loop {
+                let mut cx = ProcCx { c: this, owner: t, proc_name: pname.to_string(), ordinal, locals, memo: Default::default(), busy: Default::default(), narrow: Default::default(), excluded: Default::default(), scopes: Default::default() };
+                let changed = local_types::infer(&mut cx, code);
+                locals = cx.locals;
+                if !changed {break;}
+                for (n, l) in &locals {
+                    let dst = template.get_mut(n).unwrap();
+                    dst.schema.clone_from(&l.schema);
+                    dst.collection_scopes.clone_from(&l.collection_scopes);
+                }
+                if locals.values().any(|l| l.loop_elem.is_some()) {
+                    let complete = std::mem::replace(&mut locals, template.clone());
+                    collect_assigns(code, &mut locals, &|l, assoc| list_elem(&complete, l, assoc));
+                }
+            }
+        }
+        let binding = generic.and_then(|projection| projection.bind(|i| params.get(i)
+            .filter(|p| p.default.is_none() && locals.get(&p.name).is_some_and(|l| l.param && !l.redeclared && l.assigns.is_empty() && l.loop_elem.is_none()))
+            .map(|p| p.name.as_str())));
         // Collect the stores first (immutable walk), then record them.
         // (target, value, op, line, key and value of an index store, fresh: see `field_store`, a compound list op on a list known non-null).
         #[allow(clippy::type_complexity)]
@@ -2059,10 +2928,72 @@ impl<'s> Census<'s> {
         let votes = self.param_static.is_some();
         let mut elem_bad: Vec<(ElemLoc, Why, u32)> = Vec::new();
         {
-            let cx = ProcCx { c: self, owner: t, proc_name: pname.to_string(), ordinal, locals, memo: Default::default(), busy: Default::default(), narrow: Default::default() };
+            let cx = ProcCx { c: self, owner: t, proc_name: pname.to_string(), ordinal, locals, memo: Default::default(), busy: Default::default(), narrow: Default::default(), excluded: Default::default(), scopes: Default::default() };
             let mut local_judged: Vec<(Verdict, u32, String)> = Vec::new();
             let nonnull = cx.nonnull_list_ops(code);
+            // Seed the same primitive-result inference available on a declared
+            // proc. Every replacement and every compound update is checked.
+            if declared_ret.is_none() && cx.c.strict.is_none() {
+                if let Some(i) = annotate_returns::result_init(code, |_|true) {
+                    if let Statement::Expr(Expression::AssignOp { rhs, .. }) = &code[i].elem {
+                        let seed = cx.eval(rhs);
+                        let kind = seed.iter().find(|v| matches!(v, St::Num | St::Text));
+                        if let Some(kind) = kind.filter(|k|seed.iter().all(|v|matches!(v, St::Null) || v == *k)) {
+                            cx.narrow.borrow_mut().push((".".into(), kind.clone()));
+                            accumulator = Some(kind.clone());
+                        }
+                    }
+                }
+            }
+            // Merge every override into one proposal at its declaration.
+            let collection = cx.c.return_elements.as_ref()
+                .zip(t.get_proc_declaration(pname))
+                .filter(|(_, decl)| (matches!(declared_ret, Some(Decl::List(None) | Decl::Alist))
+                    || matches!(&declared_ret, Some(Decl::OneOf(alts)) if alts.iter().any(|a| matches!(a, Decl::List(None) | Decl::Alist))))
+                    && !cx.c.result_generics.contains_key(&decl.location)
+                    && !decl.location.is_builtins() && !cx.c.result_schemas.contains_key(&decl.location)
+                    && !cx.c.result_params.contains_key(&decl.location));
             walk_narrowed(code, &cx, &mut |st, line| {
+                if let Some((rows, decl)) = collection {
+                    let mut rows = rows.borrow_mut();
+                    let row = rows.entry(decl.location).or_insert_with(|| (pname.to_string(), matches!(declared_ret, Some(Decl::Alist)), Default::default()));
+                    let elements = &mut row.2;
+                    if let Statement::Return(Some(e)) = st {
+                        if super::ast::as_ident(e) != Some(".") {
+                            elements.direct(&cx, e);
+                        }
+                    }
+                    for top in stmt_all_exprs(st) {
+                        walk_stores(top, &mut |e| match e {
+                            Expression::AssignOp { op, lhs, rhs } if super::ast::as_ident(lhs) == Some(".") => match op {
+                                AssignOp::Assign | AssignOp::AssignInto | AssignOp::OrAssign => elements.direct(&cx, rhs),
+                                AssignOp::AddAssign | AssignOp::BitOrAssign | AssignOp::BitXorAssign => elements.append(&cx, rhs),
+                                AssignOp::SubAssign | AssignOp::BitAndAssign => (),
+                                _ => elements.unknown_source = true,
+                            },
+                            Expression::AssignOp { op, lhs, rhs } => {
+                                if let Expression::Base { term, follow } = &**lhs {
+                                    if matches!(&term.elem, Term::Ident(n) if n == ".") {
+                                        match &follow[..] {
+                                            [key] if matches!(op, AssignOp::Assign) => {
+                                                if let Follow::Index(_, k) = &key.elem {
+                                                    elements.index(&cx, k, rhs, row.1);
+                                                } else { elements.unknown_source = true; }
+                                            }
+                                            _ => elements.unknown_source = true,
+                                        }
+                                    }
+                                }
+                            }
+                            Expression::Base { term, follow } if matches!(&term.elem, Term::Ident(n) if n == ".") => {
+                                if follow.iter().any(|f| matches!(&f.elem, Follow::Call(..))) {
+                                    elements.unknown_source = true;
+                                }
+                            }
+                            _ => (),
+                        });
+                    }
+                }
                 // A verb a type's own block lists (a top-level verb_entry(), not one inside a scope that hands it to another holder).
                 if in_block {
                     if let Statement::Expr(Expression::Base { term, follow }) = st {
@@ -2082,12 +3013,17 @@ impl<'s> Census<'s> {
                 // too: what they all are is its inferred return (`annotate_returns.rs`).
                 {
                     if let Statement::Return(Some(e)) = st {
-                        if super::ast::as_ident(e) != Some(".") {
-                            rets.push((cx.eval(e), line));
+                        // A direct parent/self pass-through adds no value to the family union.
+                        // Only do this when inferring the declaration; once written, validate
+                        // the call through its inherited contract like every other value.
+                        if super::ast::as_ident(e) != Some(".")
+                            && !(declared_ret.is_none() && matches!(e.as_term(), Some(Term::ParentCall(_) | Term::SelfCall(_))))
+                        {
+                            rets.push((cx.result_expr(e, binding), line));
                         }
                     }
                 }
-                local_stores_of_stmt(st, line, &cx, &nonnull, &mut local_judged);
+                local_stores_of_stmt(st, line, &cx, lines.and_then(|rows| rows.get(&line)).map(String::as_str), &nonnull, &mut local_judged);
                 if cx.c.strict.is_some() {
                     let mut bad = Vec::new();
                     cx.elem_stmt(st, &mut bad);
@@ -2151,11 +3087,17 @@ impl<'s> Census<'s> {
                 let mut host_store = |x: &Expression, incr: bool| {
                     if let Some(Term::Ident(n)) = x.as_term() {
                         if n.as_str() == "." {
-                            dot_stored = true;
+                            if incr {
+                                if matches!(accumulator, Some(St::Text)) { dot_stored = true; }
+                                accumulator = Some(St::Num);
+                            } else {
+                                dot_stored = true;
+                            }
                             return;
                         }
                         if let Some(l) = cx.locals.get(n.as_str()) {
-                            if !(incr && matches!(l.declared, Some(Decl::Num))) {
+                            if !(incr && (matches!(l.declared, Some(Decl::Num)) ||
+                                (!l.param && l.declared.is_none() && local_types::single_kind(&cx.local_st(n, l)) == Some(Decl::Num)))) {
                                 host_locals.push(n.to_string());
                             }
                             return;
@@ -2190,19 +3132,52 @@ impl<'s> Census<'s> {
                 }
                 if let Expression::AssignOp { op, lhs, rhs } = e {
                     if let Some(Term::Ident(n)) = lhs.as_term() {
+                        if !matches!((binding, op), (Some(annotate_returns::Projection::Element(_)), AssignOp::SubAssign))
+                            && binding.is_some_and(|projection|projection.bind(|name| (name != n.as_str()).then_some(())).is_none()) {
+                            // A parameter overwritten with one of the fixed
+                            // alternatives remains within param(x)|... .
+                            // Judge every replacement. A computed dispatch
+                            // name must always remain the original value.
+                            if matches!(binding, Some(annotate_returns::Projection::Param(_))) {
+                                match op {
+                                    AssignOp::Assign => rets.push((cx.result_expr(rhs, binding), line)),
+                                    _ if is_list_op(*op) && matches!(cx.locals.get(n.as_str()).and_then(|l| l.declared.as_ref()), Some(Decl::List(_))) => {
+                                        rets.push((vec![St::List(None)], line))
+                                    }
+                                    _ => projection_mutated = true,
+                                }
+                            } else {
+                                projection_mutated = true;
+                            }
+                        }
                         // The return value: a bare `return` and the end of the proc return what `. = v` stored, so each is judged as a
                         // return; a compound op keeps a number a number and text text.
                         if n.as_str() == "." {
                             let v = cx.eval(rhs);
                             match op {
-                                AssignOp::Assign | AssignOp::AssignInto => rets.push((v, line)),
-                                _ if v.iter().all(|s| matches!(s, St::Num)) && matches!(declared_ret, Some(St::Num)) => rets.push((vec![St::Num], line)),
-                                AssignOp::AddAssign if v.iter().all(|s| matches!(s, St::Text)) && matches!(declared_ret, Some(St::Text)) => rets.push((vec![St::Text], line)),
+                                AssignOp::Assign if declared_ret.is_none() && matches!(rhs.as_term(), Some(Term::ParentCall(_) | Term::SelfCall(_))) => {}
+                                AssignOp::Assign | AssignOp::AssignInto => rets.push((if binding.is_some() { cx.result_expr(rhs, binding) } else { v }, line)),
+                                op if is_list_op(*op) && nonnull.contains(&(e as *const Expression)) => rets.push((vec![St::List(None)], line)),
+                                _ if v.contains(&St::Num) && v.iter().all(|s| matches!(s, St::Num | St::Null)) => {
+                                    if matches!(accumulator, Some(St::Text)) { dot_stored = true; }
+                                    accumulator = Some(St::Num);
+                                }
+                                AssignOp::AddAssign if v.contains(&St::Text) && v.iter().all(|s| matches!(s, St::Text | St::Null)) => {
+                                    if matches!(accumulator, Some(St::Num)) { dot_stored = true; }
+                                    accumulator = Some(St::Text);
+                                }
                                 _ => dot_stored = true,
                             }
                         }
                     }
                     let target = cx.store_target(lhs);
+                    if let Some(rows) = &cx.c.collection_evidence {
+                        // Generated setters forward an argument. Use the value at its
+                        // calling site, not the forwarding formal, as source evidence.
+                        if !matches!(file, BYNAME_SETTERS | TRACKED_SETTERS | "code/engine/_generated/tracked_lists.dm") {
+                            rows.borrow_mut().assignment(&cx, &target, *op, lhs, rhs);
+                        }
+                    }
                     let alts = match (&target, op) {
                         (StoreTarget::Field(fi), AssignOp::Assign) => cx.eval_field_rhs(*fi, rhs),
                         _ => cx.eval(rhs),
@@ -2230,18 +3205,31 @@ impl<'s> Census<'s> {
                     let on_nonnull = nonnull.contains(&(e as *const Expression));
                     stores.push((target, alts, *op, line, keyed, fresh, on_nonnull));
                 }
+                // walk_expr visits the inner call separately from its parentheses.
+                if matches!(e.as_term(), Some(Term::Expr(_))) { return; }
                 if let Some((pt, pn, args)) = cx.call_target(e) {
                     if let Some(p) = pt.get_proc(&pn) {
                         let params = &p.get().parameters;
                         if args.iter().any(|a| matches!(a.as_term(), Some(Term::Call(n, _)) if n.as_str() == "arglist")) {
                             args_judged.push((Verdict::NoContract, line, "arglist".into()));
                         } else {
-                            let setter_field = if cx.c.sem.file_of(p.get().location) == Some(TRACKED_SETTERS) {
+                            if cx.c.sem.file_of(p.get().location) == Some("code/engine/_generated/tracked_lists.dm") {
+                                if let Some(rows) = &cx.c.collection_evidence {
+                                    rows.borrow_mut().mutation(&cx, &type_path(pt), &pn, args);
+                                }
+                            }
+                            let setter_field = if cx.c.sem.file_of(p.get().location) == Some(TRACKED_SETTERS)
+                                || cx.c.record_setters.contains(&(type_path(pt), pn.clone())) {
                                 pn.strip_prefix("set_").and_then(|v| cx.field_index(&type_path(pt), v))
                             } else {
                                 None
                             };
                             if let (Some(fi), Some(a)) = (setter_field, args.first()) {
+                                if !matches!(file, BYNAME_SETTERS | TRACKED_SETTERS | "code/engine/_generated/tracked_lists.dm") {
+                                    if let Some(rows) = &cx.c.collection_evidence {
+                                        rows.borrow_mut().whole(&cx, fi, a);
+                                    }
+                                }
                                 setter_stores.push((fi, cx.eval(a), line, cx.fresh_list(a)));
                                 return;
                             }
@@ -2252,16 +3240,33 @@ impl<'s> Census<'s> {
                                         Some(Term::String(n)) => (params.iter().find(|p| &p.name == n), &**rhs),
                                         _ => (None, a),
                                     },
-                                    _ => (params.get(ai), a),
+                                    _ => (params.get(ai).or_else(|| params.last().filter(|p| p.name == "...")), a),
                                 };
                                 let Some(param) = param else { continue };
-                                let d = decl_of_vartype(&param.var_type, param.input_type.unwrap_or_default());
-                                if let Decl::Untyped(_) = d {
+                                let actual = if ai == 0 {
+                                    parameter_contracts::guarded_first(&cx, top, e, value)
+                                } else { None }.unwrap_or_else(|| cx.eval(value));
+                                if let Some(rows) = &cx.c.parameter_contracts {
+                                    parameter_contracts::call(&cx, rows, cx.c.sem.file_of(p.get().location).unwrap_or_default(), p.get().location.line,
+                                        param, &actual, file, line, value);
+                                }
+                                if let Some(v) = cx.c.parameter_annotations.bound_argument(&cx, param, args, value) {
+                                    args_judged.push((v, line, format!("{}/proc/{}({})", type_path(pt), pn, param.name)));
+                                    continue;
+                                }
+                                let d = if let Some((formal, index, owner)) = cx.c.parameter_annotations.field_value(param, cx.c.sem.file_of(p.get().location).unwrap_or_default()) {
+                                    let owner = if owner.is_empty() { type_path(pt) } else { owner.clone() };
+                                    parameter_contracts::field_name(args, formal, *index)
+                                        .and_then(|key| cx.c.lookup_var(&owner, key))
+                                        .map_or(Decl::Untyped(None), |(_, decl)| decl)
+                                } else {
+                                    cx.c.parameter_annotations.get(param)
+                                };
+                                if let Decl::Untyped(None) = d {
                                     args_judged.push((Verdict::NoContract, line, String::new()));
                                     continue;
                                 }
-                                let v = cx.eval(value);
-                                args_judged.push((cx.c.judge(&d, &v), line, format!("{}/proc/{}({})", type_path(pt), pn, param.name)));
+                                args_judged.push((cx.c.judge(&d, &actual), line, format!("{}/proc/{}({})", type_path(pt), pn, param.name)));
                             }
                         }
                     }
@@ -2280,6 +3285,9 @@ impl<'s> Census<'s> {
                         p_bad.push(key);
                     }
                 }
+            }
+            if let Some(rows) = &cx.c.local_contracts {
+                local_types::collect(&cx, code, file, &host_locals, rows);
             }
             let mut local_ok: HashMap<String, bool> = declared_locals.iter().map(|(n, _)| (n.clone(), true)).collect();
             let mut local_why: BTreeMap<String, (u32, String)> = BTreeMap::new();
@@ -2330,7 +3338,9 @@ impl<'s> Census<'s> {
         for (target, alts, op, line, keyed, fresh, on_nonnull) in stores {
             match target {
                 StoreTarget::Field(fi) => {
-                    if file == BYNAME_SETTERS || file == TRACKED_SETTERS {
+                    if file == BYNAME_SETTERS || file == TRACKED_SETTERS
+                        || (pname.strip_prefix("set_") == Some(self.fields[fi].name.as_str())
+                            && self.record_setters.contains(&(type_path(t), pname.to_string()))) {
                         // The generated by-name setter and tracked setter bodies: `src.v = value`. Their callers are judged instead (the
                         // tracked setter's argument below; a by-name write is the boundary check of set_var_by_name).
                         let v = self.judge(&self.fields[fi].decl.clone(), &alts);
@@ -2387,36 +3397,45 @@ impl<'s> Census<'s> {
             }
             self.sites.push(Site { file: file.to_string(), line, stage: "argument", target, op: "arg", verdict: v });
         }
+        if let Some(kind) = accumulator {
+            // Adding text also preserves an existing list. Keep that alternative
+            // in rets so a text-only or list-only contract still fails.
+            dot_stored |= rets.iter().any(|(v, _)| v.iter().any(|s| {
+                s != &kind && !matches!(s, St::Null)
+                    && !(kind == St::Text && matches!(s, St::List(_)))
+            }));
+            rets.push((vec![kind], 0));
+        }
+        if generic.is_some() && (projection_mutated || binding.is_none() || binding.is_some_and(|proj| proj.bind(|n| (!host_locals.iter().any(|x| x == n)).then_some(())).is_none())) {
+            rets.push((vec![St::Unk(Reason::UntypedParam)], 0));
+        }
         if declared_ret.is_none() {
             let mut all: Vec<St> = Vec::new();
             let mut known = !dot_stored;
-            for (alts, _) in &rets {
+            let mut why = dot_stored.then(|| (0, "stores into `.`".to_string()));
+            for (alts, line) in &rets {
                 for a in alts {
                     if matches!(a, St::Unk(_) | St::NewImplied) {
                         known = false;
+                        why.get_or_insert_with(|| (*line, format!("{a:?}")));
                     }
                     if !all.contains(a) {
                         all.push(a.clone());
                     }
                 }
             }
-            self.proc_facts.entry((type_path(t), pname.to_string(), ordinal)).or_default().inferred = known.then_some(all);
+            let facts = self.proc_facts.entry((type_path(t), pname.to_string(), ordinal)).or_default();
+            facts.inferred = known.then_some(all);
+            facts.ret_why = why;
         }
-        if let Some(r) = declared_ret {
-            let d = match &r {
-                St::Obj(p) => Decl::Obj(p.clone()),
-                St::List(e) => Decl::List(e.clone()),
-                St::Num => Decl::Num,
-                St::Text => Decl::Text,
-                _ => Decl::Untyped(None),
-            };
+        if let Some(d) = declared_ret {
             let mut ok = !dot_stored;
             let mut why = dot_stored.then(|| (0, "stores into `.`".to_string()));
             for (alts, line) in rets {
                 let v = self.judge(&d, &alts);
                 ok &= v == Verdict::Proven;
                 if v != Verdict::Proven && why.is_none() {
-                    why = Some((line, verdict_label(v)));
+                    why = Some((line, format!("[{alts:?} into {d:?}] {}", verdict_label(v))));
                 }
                 self.sites.push(Site { file: file.to_string(), line, stage: "return", target: format!("{}/proc/{}", type_path(t), pname), op: "return", verdict: v });
             }
@@ -2481,18 +3500,19 @@ fn cx_kind(v: &[St]) -> &'static str {
 }
 
 fn cx_eval_static<'s>(c: &Census<'s>, t: TypeRef<'s>, e: &Expression) -> Vec<St> {
-    let cx = ProcCx { c, owner: t, proc_name: String::new(), ordinal: 0, locals: HashMap::new(), memo: Default::default(), busy: Default::default(), narrow: Default::default() };
+    let cx = ProcCx { c, owner: t, proc_name: String::new(), ordinal: 0, locals: HashMap::new(), memo: Default::default(), busy: Default::default(), narrow: Default::default(), excluded: Default::default(), scopes: Default::default() };
     cx.eval(e)
 }
 
-fn param_kind(p: &Parameter) -> &'static str {
-    match decl_of_vartype(&p.var_type, p.input_type.unwrap_or_default()) {
+fn param_kind(p: &Parameter, decl: Decl) -> &'static str {
+    match decl {
         Decl::Obj(_) => "path type",
         Decl::List(None) | Decl::Alist => "list",
         Decl::List(Some(_)) => "list/T",
         Decl::Num => "as num",
         Decl::Text => "as text",
-        Decl::OneOf(_) => "untyped",
+        Decl::OneOf(_) => "union",
+        Decl::Untyped(Some(_)) => "annotated kind",
         Decl::Untyped(_) => {
             if p.input_type.is_some_and(|i| !i.is_empty()) {
                 "as other"
@@ -2965,22 +3985,91 @@ pub fn run(sem: &Sem, _root: &Path, args: &[String]) -> ExitCode {
     let examples: usize = flag("--examples").and_then(|s| s.parse().ok()).unwrap_or(3);
     let sites_out = flag("--sites");
     let mut c = Census::new(sem, args.iter().any(|a| a == "--with-tests"), args.iter().any(|a| a == "--assume-init-kinds"));
+    let require_all = args.iter().any(|a| a == "--require-contracts");
+    let require_locals = require_all || args.iter().any(|a| a == "--require-local-contracts");
+    if flag("--locals").is_some() || require_locals {
+        c.local_contracts = Some(Default::default());
+    }
+    if flag("--parameters").is_some() {
+        c.parameter_contracts = Some(Default::default());
+    }
+    let return_path = flag("--return-collections");
+    let require_returns = require_all || args.iter().any(|a| a == "--require-return-contracts");
+    if return_path.is_some() || require_returns {
+        c.return_elements = Some(Default::default());
+    }
+    let contracts = flag("--field-contracts");
+    let require_contracts = require_all || args.iter().any(|a| a == "--require-field-contracts");
+    if contracts.is_some() || require_contracts {
+        c.collection_evidence = Some(Default::default());
+    }
     let t = std::time::Instant::now();
     c.declare_fields();
     c.type_body_stores();
     c.proc_stores();
     c.settle_list_ops();
     eprintln!("census: {:.2?}, {} fields, {} procs, {} judged sites", t.elapsed(), c.fields.len(), c.procs_seen, c.sites.len());
+    let mut field_failure = false;
+    if let Some(rows) = c.return_elements.take() {
+        let mut report = String::new();
+        for (loc, (name, alist, elements)) in rows.into_inner() {
+            let Some(file) = c.sem.file_of(loc) else { continue };
+            if file.contains("_generated/") || file.starts_with("code/__defines/verdigris/") || file.starts_with("code/tests/") { continue; }
+            let suggestion = elements.candidate(alist).unwrap_or_default();
+            report.push_str(&format!("{file}:{}\t{name}\t{suggestion}\n", loc.line));
+        }
+        eprintln!("return collections: {} incomplete declarations", report.lines().count());
+        if let Some(path) = return_path {
+            if let Err(e) = std::fs::write(path, &report) {
+                eprintln!("return collections: {e}");
+                return ExitCode::FAILURE;
+            }
+        }
+        if require_returns && !report.is_empty() {
+            eprint!("{report}");
+            field_failure = true;
+        }
+    }
+    if let Some(rows) = c.collection_evidence.take() {
+        let (report, missing) = rows.into_inner().report(&c);
+        if let Some(path) = contracts {
+            if let Err(e) = std::fs::write(path, &report) {
+                eprintln!("field contracts: {e}");
+                return ExitCode::FAILURE;
+            }
+        }
+        eprintln!("field contracts: {missing} incomplete declarations");
+        if require_contracts && missing != 0 {
+            eprint!("{report}");
+            field_failure = true;
+        }
+    }
+    let parameter_failure = (require_all || args.iter().any(|a| a == "--require-parameter-contracts")) && parameter_contracts::check(&c) != 0;
+    let return_failure = require_returns
+        && annotate_returns::check(&c, c.with_tests) != ExitCode::SUCCESS;
+    let local_failure = require_locals && local_types::check(&c) != 0;
+    if let (Some(path), Some(rows)) = (flag("--locals"), c.local_contracts.take()) {
+        if let Err(e) = std::fs::write(path, rows.into_inner()) {
+            eprintln!("local contracts: {e}");
+            return ExitCode::FAILURE;
+        }
+    }
+    if let (Some(path), Some(rows)) = (flag("--parameters"), c.parameter_contracts.take()) {
+        if let Err(e) = std::fs::write(path, rows.into_inner()) {
+            eprintln!("parameter contracts: {e}");
+            return ExitCode::FAILURE;
+        }
+    }
     let mut o = String::new();
     report(&c, examples, &mut o);
     print!("{o}");
     if let Some(p) = flag("--fields") {
-        let mut s = String::from("owner\tname\tfile\tscope\tshape\tstores\tproven\trefused\tunproven\tnull_default\tnull_stored\tkinds\n");
+        let mut s = String::from("owner\tname\tfile\tscope\tshape\tstores\tproven\trefused\tunproven\tnull_default\tnull_stored\tkinds\tdecl\tline\n");
         for f in &c.fields {
             let n = |pred: &dyn Fn(&Verdict) -> bool| f.verdicts.iter().filter(|(v, _)| pred(v)).map(|(_, n)| n).sum::<usize>();
             let _ = writeln!(
                 s,
-                "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{:?}\t{}",
                 f.owner,
                 f.name,
                 f.file,
@@ -2992,7 +4081,8 @@ pub fn run(sem: &Sem, _root: &Path, args: &[String]) -> ExitCode {
                 n(&|v| matches!(v, Verdict::Unproven(_) | Verdict::WiderClass | Verdict::ListOpNullable)),
                 f.init_none || f.init_null_explicit,
                 f.store_null,
-                f.kinds.iter().cloned().collect::<Vec<_>>().join("|")
+                f.kinds.iter().cloned().collect::<Vec<_>>().join("|"),
+                f.decl, f.line
             );
         }
         if let Err(e) = std::fs::write(&p, s) {
@@ -3011,7 +4101,7 @@ pub fn run(sem: &Sem, _root: &Path, args: &[String]) -> ExitCode {
         }
     }
     let _ = c.calls_unresolved;
-    ExitCode::SUCCESS
+    if local_failure || parameter_failure || field_failure || return_failure { ExitCode::FAILURE } else { ExitCode::SUCCESS }
 }
 
 fn report(c: &Census, examples: usize, o: &mut String) {
@@ -3321,16 +4411,12 @@ fn report(c: &Census, examples: usize, o: &mut String) {
 
 /// The expressions a statement holds directly, `var` values and `for (init; ; inc)` parts included.
 fn stmt_all_exprs(st: &Statement) -> Vec<&Expression> {
+    // stmt_exprs already includes both single and grouped var initializers.
     let mut exprs = super::ast::stmt_exprs(st);
-    match st {
-        Statement::Var(v) => exprs.extend(v.value.as_ref()),
-        Statement::Vars(vs) => exprs.extend(vs.iter().filter_map(|v| v.value.as_ref())),
-        Statement::ForLoop { init, inc, .. } => {
-            for x in [init, inc].into_iter().flatten() {
-                exprs.extend(stmt_all_exprs(x));
-            }
+    if let Statement::ForLoop { init, inc, .. } = st {
+        for x in [init, inc].into_iter().flatten() {
+            exprs.extend(stmt_all_exprs(x));
         }
-        _ => {}
     }
     exprs
 }
@@ -3387,6 +4473,7 @@ fn narrowings(cond: &Expression, positive: bool, out: &mut Vec<(String, St)>) {
                         ("istext", 1) => St::Text,
                         ("ispath", 1) => St::Path,
                         ("isicon", 1) => St::Obj("/icon".into()),
+                        ("isfile", 1) => St::Obj("/file".into()),
                         _ => return,
                     };
                     out.push((x.clone(), st));
@@ -3410,19 +4497,38 @@ fn is_list_op(op: AssignOp) -> bool {
 /// The built-ins that always return a new list.
 const LIST_BUILTINS: &[&str] = &["view", "oview", "range", "orange", "hearers", "ohearers", "viewers", "oviewers", "splittext", "typesof", "flist", "params2list", "icon_states", "bounds", "obounds", "block"];
 
-/// An expression that reads no proc and runs no code: a name, a literal, a type path, a chain of `.` field reads (DM has no field
-/// accessors), `!`. Evaluating it cannot change any var.
-fn quiet(e: &Expression) -> bool {
-    match e {
-        Expression::Base { term, follow } => {
-            let t = match &term.elem {
-                Term::Ident(_) | Term::Null | Term::Int(_) | Term::Float(_) | Term::String(_) | Term::Prefab(_) | Term::Resource(_) => true,
-                Term::Expr(x) => quiet(x),
-                _ => false,
-            };
-            t && follow.iter().all(|f| matches!(f.elem, Follow::Field(PropertyAccessKind::Dot, _) | Follow::Unary(UnaryOp::Not)))
+impl ProcCx<'_, '_> {
+    // No intervening writes between the lazy-list guard and its operation.
+    // A call must resolve to the host builtin, never a user override.
+    fn quiet(&self, e: &Expression) -> bool {
+        match e {
+            Expression::Base { term, follow } => {
+                let ok = match &term.elem {
+                    Term::Ident(_) | Term::Null | Term::Int(_) | Term::Float(_) | Term::String(_) | Term::Prefab(_) | Term::Resource(_) => true,
+                    Term::Expr(x) => self.quiet(x),
+                    Term::List(items) => items.iter().all(|x| match x {
+                        Expression::AssignOp { op: AssignOp::Assign, lhs, rhs } => self.quiet(lhs) && self.quiet(rhs),
+                        _ => self.quiet(x),
+                    }),
+                    Term::InterpString(_, parts) => parts.iter().all(|(x, _)| x.as_ref().is_none_or(|v| self.quiet(v))),
+                    Term::Call(name, args) => matches!(name.as_str(), "islist" | "length" | "round" | "num2text" | "text2num" | "splittext" | "copytext")
+                        && self.owner.get_proc(name).or_else(|| self.c.sem.objtree.root().get_proc(name)).is_some_and(|p| p.is_builtin())
+                        && args.iter().all(|v| self.quiet(v)),
+                    _ => false,
+                };
+                ok && follow.iter().enumerate().all(|(i, f)| match &f.elem {
+                    Follow::Field(PropertyAccessKind::Dot | PropertyAccessKind::SafeDot, _) | Follow::Unary(UnaryOp::Not | UnaryOp::Neg | UnaryOp::BitNot) => true,
+                    Follow::Index(_, ix) => self.quiet(ix) && self.eval(&Expression::Base {
+                        term: term.clone(), follow: follow[..i].to_vec().into_boxed_slice()
+                    }).iter().all(|v| matches!(v, St::List(_) | St::Text)),
+                    _ => false,
+                })
+            }
+            Expression::TernaryOp { cond, if_, else_ } => self.quiet(cond) && self.quiet(if_) && self.quiet(else_),
+            Expression::BinaryOp { op: BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Mod | BinaryOp::And | BinaryOp::Or, lhs, rhs } =>
+                self.quiet(lhs) && self.quiet(rhs) && self.eval(lhs).iter().all(|v| matches!(v, St::Num | St::Text | St::Null)),
+            _ => false,
         }
-        _ => false,
     }
 }
 
@@ -3461,6 +4567,39 @@ impl<'a, 's> ProcCx<'a, 's> {
         })
     }
 
+    fn list_operand(&self, expr: &Expression, values: &[St]) -> bool {
+        values.iter().any(|s| matches!(s, St::List(_)))
+            && values.iter().all(|s| matches!(s, St::List(_) | St::Null))
+            && (!values.contains(&St::Null) || self.result_list(expr))
+    }
+
+    /// A bare parent call is non-null only if the actual definition it
+    /// invokes returns a constructed list on every exit.
+    fn result_list(&self, e: &Expression) -> bool {
+        if let Expression::TernaryOp { if_, else_, .. } = e {
+            return self.result_list(if_) && self.result_list(else_);
+        }
+        if let Expression::BinaryOp { op: BinaryOp::Add | BinaryOp::Sub | BinaryOp::BitOr | BinaryOp::BitAnd | BinaryOp::BitXor, lhs, .. } = e {
+            return self.result_list(lhs);
+        }
+        if let Some((target, name, _)) = self.call_target(e).filter(|_| matches!(e.as_term(), Some(Term::Call(..)))) {
+            // Check actual bodies, never a nullable list declaration.
+            if target.get_proc(&name).is_some_and(|p| annotate_returns::fixed_dispatch(self.c, p)
+                && annotate_returns::always_list(self.c, p, 1)) {
+                return true;
+            }
+        }
+        if !matches!(e.as_term(), Some(Term::ParentCall(_))) {
+            return self.fresh_list(e);
+        }
+        let Some(mut here) = self.owner.get_proc(&self.proc_name) else { return false };
+        while here.index() > self.ordinal {
+            let Some(previous) = here.parent_proc() else { return false };
+            here = previous;
+        }
+        here.parent_proc().is_some_and(|p| annotate_returns::always_list(self.c, p, 1))
+    }
+
     /// The compound list ops (`is_list_op`) of a body that run on a list known not to be null, so they keep it the same list:
     ///
     /// - right after `if (!L) { L = <fresh> }` (the `LAZYADD`/`LAZYOR` shape), when `L` and the added value are `quiet`;
@@ -3470,22 +4609,46 @@ impl<'a, 's> ProcCx<'a, 's> {
         let mut out = HashSet::new();
         let mut never_null: HashMap<&'a str, bool> = HashMap::new();
         let mut ops: Vec<(&'a str, *const Expression)> = Vec::new();
-        self.nonnull_scan(code, &mut out, &mut never_null, &mut ops);
+        self.nonnull_scan(code, &mut out, &mut never_null, &mut ops, false);
         for (n, p) in ops {
-            if never_null.get(n).copied().unwrap_or(false) && self.locals.get(n).is_some_and(|l| !l.param && !l.redeclared && matches!(l.declared, Some(Decl::List(_) | Decl::Alist))) {
+            let list = n == "."
+                || self.locals.get(n).is_some_and(|l| !l.param && !l.redeclared && matches!(l.declared, Some(Decl::List(_) | Decl::Alist)));
+            if never_null.get(n).copied().unwrap_or(false) && list {
                 out.insert(p);
             }
         }
         out
     }
 
-    fn nonnull_scan(&self, b: &'a Block, out: &mut HashSet<*const Expression>, never_null: &mut HashMap<&'a str, bool>, ops: &mut Vec<(&'a str, *const Expression)>) {
+    fn nonnull_scan(&self, b: &'a Block, out: &mut HashSet<*const Expression>, never_null: &mut HashMap<&'a str, bool>, ops: &mut Vec<(&'a str, *const Expression)>, inherited_list: bool) {
+        // A fresh result initialized inside an arm dominates later statements
+        // in this arm and its children, never siblings or the continuation.
+        // All replacements still have to be non-null lists across the body.
+        // Earlier arms may have initialized and used their own result before
+        // returning. Each preceding operation is judged separately. Any goto,
+        // invalid replacement or address escape invalidates never_null below.
+        let init = b.iter().position(|s| matches!(&s.elem,
+            Statement::Expr(Expression::AssignOp { op: AssignOp::Assign, lhs, .. })
+                if super::ast::as_ident(lhs) == Some(".")));
         let list_op_on = |st: &'a Statement, target: &Expression| -> Option<*const Expression> {
             let Statement::Expr(x @ Expression::AssignOp { op, lhs, rhs }) = st else { return None };
-            (is_list_op(*op) && **lhs == *target && quiet(rhs)).then_some(x as *const Expression)
+            if !is_list_op(*op) || **lhs != *target { return None; }
+            // Unlike a field, the implicit result lives only in this call frame.
+            // A call on the right cannot rebind it. Reject expressions mentioning
+            // the result itself, including a nested assignment to it.
+            if super::ast::as_ident(target) == Some(".") {
+                let mut mentions_result = false;
+                super::ast::walk_expr(rhs, &mut |e| {
+                    mentions_result |= super::ast::as_ident(e) == Some(".");
+                });
+                if !mentions_result { return Some(x as *const Expression); }
+            }
+            self.quiet(rhs).then_some(x as *const Expression)
         };
         for (i, st) in b.iter().enumerate() {
+            let result_ready = inherited_list || init.is_some_and(|at| at < i);
             match &st.elem {
+                Statement::Goto(_) => { never_null.insert(".", false); }
                 Statement::If { arms, else_arm } if arms.len() == 1 => {
                     let (cond, body) = &arms[0];
                     // `if (!L) { L = <fresh> }` then `L op= v`.
@@ -3493,32 +4656,50 @@ impl<'a, 's> ProcCx<'a, 's> {
                         if else_arm.is_none() && matches!(follow.last().map(|f| &f.elem), Some(Follow::Unary(UnaryOp::Not))) {
                             let target = Expression::Base { term: term.clone(), follow: follow[..follow.len() - 1].to_vec().into_boxed_slice() };
                             let made = matches!(&body[..], [only] if matches!(&only.elem, Statement::Expr(Expression::AssignOp { op: AssignOp::Assign, lhs, rhs }) if **lhs == target && self.fresh_list(rhs)));
-                            if made && quiet(&target) {
+                            if made && self.quiet(&target) {
                                 if let Some(p) = b.get(i + 1).and_then(|next| list_op_on(&next.elem, &target)) {
-                                    out.insert(p);
+                                    if super::ast::as_ident(&target) == Some(".") {
+                                        ops.push((".", p));
+                                    } else {
+                                        out.insert(p);
+                                    }
                                 }
                             }
                         }
                     }
                     // `if (L) { L op= v; ... }`.
-                    if quiet(&cond.elem) && !matches!(&cond.elem, Expression::Base { follow, .. } if matches!(follow.last().map(|f| &f.elem), Some(Follow::Unary(_)))) {
+                    if self.quiet(&cond.elem) && !matches!(&cond.elem, Expression::Base { follow, .. } if matches!(follow.last().map(|f| &f.elem), Some(Follow::Unary(_)))) {
                         if let Some(p) = body.first().and_then(|first| list_op_on(&first.elem, &cond.elem)) {
-                            out.insert(p);
+                            // A truthy implicit result can also be text or a number.
+                            // Require list replacements throughout before treating it as a list.
+                            if super::ast::as_ident(&cond.elem) == Some(".") {
+                                ops.push((".", p));
+                            } else {
+                                out.insert(p);
+                            }
                         }
                     }
                 }
                 _ => {}
             }
             // Declared locals that are never null.
+            // A helper returning a list on every exit is also non-null.
+            // Analyze its body only for relevant locals, and only for the
+            // source census. Runtime trust still uses the strict pass.
+            let list_value = |name: &str, expr: &Expression| {
+                self.fresh_list(expr) || (self.c.strict.is_none()
+                    && self.locals.get(name).is_some_and(|l| matches!(l.declared, Some(Decl::List(_))))
+                    && self.result_list(expr))
+            };
             let mut note = |n: &'a str, ok: bool| {
                 let e = never_null.entry(n).or_insert(true);
                 *e &= ok;
             };
             match &st.elem {
-                Statement::Var(v) => note(v.name.as_str(), v.value.as_ref().is_some_and(|x| self.fresh_list(x))),
+                Statement::Var(v) => note(v.name.as_str(), v.value.as_ref().is_some_and(|x| list_value(v.name.as_str(), x))),
                 Statement::Vars(vs) => {
                     for v in vs.iter() {
-                        note(v.name.as_str(), v.value.as_ref().is_some_and(|x| self.fresh_list(x)));
+                        note(v.name.as_str(), v.value.as_ref().is_some_and(|x| list_value(v.name.as_str(), x)));
                     }
                 }
                 Statement::ForList(fl) => note(fl.name.as_str(), false),
@@ -3530,7 +4711,7 @@ impl<'a, 's> ProcCx<'a, 's> {
                 // `for (var/list/L = x; ...)`: its declaration.
                 Statement::ForLoop { init: Some(init), .. } => {
                     if let Statement::Var(v) = &**init {
-                        note(v.name.as_str(), v.value.as_ref().is_some_and(|x| self.fresh_list(x)));
+                        note(v.name.as_str(), v.value.as_ref().is_some_and(|x| list_value(v.name.as_str(), x)));
                     }
                 }
                 _ => {}
@@ -3540,9 +4721,15 @@ impl<'a, 's> ProcCx<'a, 's> {
                     Expression::AssignOp { op, lhs, rhs } => {
                         if let Some(Term::Ident(n)) = lhs.as_term() {
                             match op {
-                                AssignOp::Assign | AssignOp::AssignInto | AssignOp::AndAssign => note(n.as_str(), self.fresh_list(rhs)),
+                                AssignOp::Assign if n.as_str() == "." => note(".", self.result_list(rhs)),
+                                AssignOp::Assign | AssignOp::AssignInto | AssignOp::AndAssign => note(n.as_str(), list_value(n.as_str(), rhs)),
+                                AssignOp::OrAssign if n.as_str() == "." => note(".", self.result_list(rhs)),
                                 AssignOp::OrAssign => {}
-                                o if is_list_op(*o) => ops.push((n.as_str(), x as *const Expression)),
+                                o if is_list_op(*o) => {
+                                    if n.as_str() != "." || result_ready {
+                                        ops.push((n.as_str(), x as *const Expression));
+                                    }
+                                }
                                 _ => note(n.as_str(), false),
                             }
                         }
@@ -3562,8 +4749,72 @@ impl<'a, 's> ProcCx<'a, 's> {
                 });
             }
             for nb in super::ast::stmt_blocks(&st.elem) {
-                self.nonnull_scan(nb, out, never_null, ops);
+                self.nonnull_scan(nb, out, never_null, ops, result_ready);
             }
+        }
+    }
+}
+
+/// A returning primitive guard eliminates one arm of a parameter union.
+/// Only unchanged parameters can carry that information beyond the if.
+fn after_guard(cx: &ProcCx<'_, '_>, cond: &Expression, out: &mut Vec<(String, St)>) {
+    // An early exit on !key rules out null, but does not by itself
+    // establish a type. Only a single stable binding with exactly one
+    // possible non-null kind can be narrowed by this test.
+    if let Expression::Base { term, follow } = cond {
+        if let Term::Ident(name) = &term.elem {
+            if follow.len() == 1 && matches!(follow[0].elem, Follow::Unary(UnaryOp::Not)) {
+                if let Some(local) = cx.locals.get(name.as_str()) {
+                    if !local.param && !local.redeclared && local.assigns.len() == 1 && local.loop_elem.is_none() {
+                        let mut values = cx.local_st(name, local);
+                        if values.contains(&St::Null) {
+                            values.retain(|s| !matches!(s, St::Null));
+                            if matches!(values.as_slice(), [St::Text | St::Num | St::Path]) {
+                                out.push((name.clone(), values.remove(0)));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let Some(Term::Call(test, args)) = cond.as_term() else { return };
+    let [arg] = &args[..] else { return };
+    let Some(name) = super::ast::as_ident(arg) else { return };
+    let Some(l) = cx.locals.get(name) else { return };
+    if !l.param || l.written || !l.assigns.is_empty() || l.redeclared || l.loop_elem.is_some() {
+        return;
+    }
+    let kind = match test.as_str() {
+        "isnum" => St::Num,
+        "istext" => St::Text,
+        _ => return,
+    };
+    let Some(d @ Decl::OneOf(_)) = &l.declared else { return };
+    let values = sts_of_decl(d, Reason::UntypedParam);
+    if let [a, b] = values.as_slice() {
+        if a == &kind || b == &kind {
+            out.push((name.to_string(), if a == &kind { b.clone() } else { a.clone() }));
+        }
+    }
+}
+
+/// On the selected arm of "istype(obj.field, /T) ? obj.field : ...",
+/// the last test is also valid for the same side-effect-free field chain.
+fn tested_field(cond: &Expression, result: &Expression) -> Option<St> {
+    match cond {
+        Expression::BinaryOp { op: BinaryOp::And, rhs, .. } => tested_field(rhs, result),
+        _ => match cond.as_term()? {
+            Term::Call(test, args) if test == "istype" && args.len() == 2 && &args[0] == result => {
+                let Expression::Base { term, follow } = result else { return None };
+                if !matches!(term.elem, Term::Ident(_)) || !follow.iter().all(|f| matches!(f.elem, Follow::Field(..))) {
+                    return None;
+                }
+                let Term::Prefab(p) = args[1].as_term()? else { return None };
+                prefab_abs(p).map(St::Obj)
+            }
+            Term::Expr(inner) => tested_field(inner, result),
+            _ => None,
         }
     }
 }
@@ -3572,11 +4823,15 @@ impl<'a, 's> ProcCx<'a, 's> {
 /// `if (!istype(x, T)) return` (or `continue`, `break`, `CRASH`) for the rest of the block. No check is added: the test is already there.
 fn walk_narrowed<'a, 's>(b: &'a Block, cx: &ProcCx<'a, 's>, f: &mut dyn FnMut(&'a Statement, u32)) {
     let depth = cx.narrow.borrow().len();
+    let excluded_depth = cx.excluded.borrow().len();
+    let lexical_depth = cx.scopes.borrow().len();
     for st in b.iter() {
         let line = st.location.line;
+        let loop_scope = local_types::enter_scope(cx, &st.elem, line);
         f(&st.elem, line);
         match &st.elem {
             Statement::If { arms, else_arm } => {
+                let previous = cx.excluded.borrow().len();
                 for (cond, block) in arms {
                     let mut n = Vec::new();
                     narrowings(&cond.elem, true, &mut n);
@@ -3584,15 +4839,56 @@ fn walk_narrowed<'a, 's>(b: &'a Block, cx: &ProcCx<'a, 's>, f: &mut dyn FnMut(&'
                     cx.narrow.borrow_mut().extend(n);
                     walk_narrowed(block, cx, f);
                     cx.narrow.borrow_mut().truncate(k);
+                    // On a failed istype(x, /T), a subsequent else-if or else
+                    // cannot read an instance of exactly T. Keep paths and
+                    // other types, and never apply this to a mutable binding.
+                    if let Some(Term::Call(test, args)) = cond.elem.as_term() {
+                        if test == "istype" && args.len() == 2 {
+                            if let (Some(x), Some(Term::Prefab(p))) = (super::ast::as_ident(&args[0]), args[1].as_term()) {
+                                if let (Some(local), Some(path)) = (cx.locals.get(x), prefab_abs(p)) {
+                                    if !local.written && !local.redeclared && local.loop_elem.is_none()
+                                        && local.assigns.len() == usize::from(!local.param)
+                                    {
+                                        cx.excluded.borrow_mut().push((x.to_string(), path));
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 if let Some(e) = else_arm {
+                    let k = cx.narrow.borrow().len();
+                    if arms.len() == 1 {
+                        narrowings(&arms[0].0.elem, false, &mut cx.narrow.borrow_mut());
+                    }
                     walk_narrowed(e, cx, f);
+                    cx.narrow.borrow_mut().truncate(k);
                 }
                 if arms.len() == 1 && else_arm.is_none() && exits(&arms[0].1) {
+                    // Only the failed test can reach the next statement.
+                    // Keep its exact class exclusion until this block ends.
                     let mut n = Vec::new();
                     narrowings(&arms[0].0.elem, false, &mut n);
+                    after_guard(cx, &arms[0].0.elem, &mut n);
                     cx.narrow.borrow_mut().extend(n);
+                } else {
+                    cx.excluded.borrow_mut().truncate(previous);
                 }
+            }
+            Statement::TryCatch { try_block, catch_params, catch_block } => {
+                walk_narrowed(try_block, cx, f);
+                // Catch bindings belong only to the handler, even if an outer
+                // local has the same spelling or another catch reuses it.
+                let k = cx.narrow.borrow().len();
+                for param in catch_params.iter() {
+                    let Some((name, prefix)) = param.split_last() else { continue };
+                    let ty = if prefix.first().is_some_and(|s| s.as_str() == "var") { &prefix[1..] } else { prefix };
+                    if !ty.is_empty() {
+                        cx.narrow.borrow_mut().push((name.to_string(), St::Obj(format!("/{}", ty.join("/")))));
+                    }
+                }
+                walk_narrowed(catch_block, cx, f);
+                cx.narrow.borrow_mut().truncate(k);
             }
             other => {
                 for nb in super::ast::stmt_blocks(other) {
@@ -3600,56 +4896,90 @@ fn walk_narrowed<'a, 's>(b: &'a Block, cx: &ProcCx<'a, 's>, f: &mut dyn FnMut(&'
                 }
             }
         }
+        if let Some((n, lexical)) = loop_scope {
+            cx.narrow.borrow_mut().truncate(n);
+            cx.scopes.borrow_mut().truncate(lexical);
+        }
     }
     cx.narrow.borrow_mut().truncate(depth);
+    cx.excluded.borrow_mut().truncate(excluded_depth);
+    cx.scopes.borrow_mut().truncate(lexical_depth);
 }
 
 /// Stores into typed locals made by one statement (not its nested blocks): `var/T/x = v`, `x = v`, `for (var/T/x as anything in L)`.
 /// `nonnull`: the compound list ops on a list known non-null there (`ProcCx::nonnull_list_ops`).
-fn local_stores_of_stmt<'a, 's>(st: &'a Statement, line: u32, cx: &ProcCx<'a, 's>, nonnull: &HashSet<*const Expression>, out: &mut Vec<(Verdict, u32, String)>) {
-    let judge_into = |name: &str, e: &'a Expression, out: &mut Vec<(Verdict, u32, String)>| {
-        if let Some(l) = cx.locals.get(name) {
-            if l.param {
-                return;
+fn local_stores_of_stmt<'a, 's>(st: &'a Statement, line: u32, cx: &ProcCx<'a, 's>, source: Option<&str>, nonnull: &HashSet<*const Expression>, out: &mut Vec<(Verdict, u32, String)>) {
+    // A store on the declaration line is scoped to that variable. A separate
+    // block's local with the same spelling must not supply its contract.
+    let target_decl = |name: &str, vt: Option<&VarType>| -> Option<Decl> {
+        let l = cx.locals.get(name)?;
+        if let Some(vt) = vt.filter(|_| l.redeclared) {
+            if let Some(d) = source.and_then(|line| parameter_contracts::inline_decl(line, name)) { return Some(d); }
+            return match decl_of_vartype(vt, vt.input_type) {
+                Decl::Untyped(None) => None,
+                d => Some(d),
+            };
+        }
+        if l.redeclared && cx.c.strict.is_none() {
+            return cx.scopes.borrow().iter().rev().find(|(n, _, _)| n == name)
+                .and_then(|(_, d, _)| (!matches!(d, Decl::Untyped(None))).then(|| d.clone()));
+        }
+        if l.param { return None; }
+        l.declared.clone()
+    };
+    let judge_into = |name: &str, vt: Option<&VarType>, e: &'a Expression, out: &mut Vec<(Verdict, u32, String)>| {
+        if let Some(d) = target_decl(name, vt) {
+            let mut verdict = cx.c.judge(&d, &cx.eval(e));
+            if verdict != Verdict::Proven && vt.is_some() && cx.c.strict.is_none() {
+                if let Some(kinds) = cx.locals.get(name)
+                    .and_then(|local| local.tested_slots.as_ref())
+                    .and_then(|slots| slots.get(&(e as *const Expression as usize))) {
+                    if cx.c.judge(&d, kinds) == Verdict::Proven {
+                        verdict = Verdict::Proven;
+                    }
+                }
             }
-            if let Some(d) = &l.declared {
-                out.push((cx.c.judge(d, &cx.eval(e)), line, format!("local {name}")));
-            }
+            out.push((verdict, line, format!("local {name}")));
         }
     };
     match st {
         Statement::Var(v) => {
             if let Some(e) = &v.value {
-                judge_into(&v.name, e, out);
+                judge_into(&v.name, Some(&v.var_type), e, out);
             }
         }
         Statement::Vars(vs) => {
             for v in vs {
                 if let Some(e) = &v.value {
-                    judge_into(&v.name, e, out);
+                    judge_into(&v.name, Some(&v.var_type), e, out);
                 }
             }
         }
         Statement::ForList(fl) => {
-            if let (Some(vt), Some(l)) = (&fl.var_type, cx.locals.get(fl.name.as_str())) {
-                if l.declared.is_some() && fl.input_type.is_some_and(|i| i.contains(InputType::ANYTHING)) && !vt.type_path.is_empty() {
-                    let elem = fl.in_list.as_ref().map(|il| cx.eval(il));
-                    let v = match elem.as_deref() {
-                        Some([St::List(Some(e))]) => cx.c.judge(l.declared.as_ref().unwrap(), &[St::Obj(e.clone())]),
-                        _ => Verdict::Unproven(Reason::ListElement),
-                    };
+            if let Some(vt) = &fl.var_type {
+                // A comment-only type never adds a runtime filter. Judge
+                // its element source just like an explicit "as anything".
+                let unfiltered = vt.type_path.is_empty() || fl.input_type.is_some_and(|i| i.contains(InputType::ANYTHING));
+                if let Some(decl) = target_decl(fl.name.as_str(), Some(vt)).filter(|_| unfiltered) {
+                    let v = fl.in_list.as_ref().and_then(|il| local_types::iteration(cx, il, false))
+                        .map(|el| cx.c.judge(&decl, &el))
+                        .unwrap_or(Verdict::Unproven(Reason::ListElement));
                     out.push((v, line, format!("local {} (for as anything)", fl.name.as_str())));
                 }
             }
         }
         // `for (var/T k, v in L)`: the key is an element read; `for (var/n in 1 to 10)`: a number.
         Statement::ForKeyValue(fk) => {
-            if cx.locals.get(fk.key.as_str()).is_some_and(|l| l.declared.is_some() && !l.param) {
-                out.push((Verdict::Unproven(Reason::ListElement), line, format!("local {} (for key)", fk.key.as_str())));
+            for (name, associated) in [(fk.key.as_str(), false), (fk.value.as_str(), true)] {
+                if let Some(d) = target_decl(name, None).as_ref() {
+                    let v = fk.in_list.as_ref().and_then(|il| local_types::iteration(cx, il, associated))
+                        .map(|el| cx.c.judge(d, &el)).unwrap_or(Verdict::Unproven(Reason::ListElement));
+                    out.push((v, line, format!("local {name} (for key/value)")));
+                }
             }
         }
         Statement::ForRange(fr) => {
-            if let Some(d) = cx.locals.get(fr.name.as_str()).filter(|l| !l.param).and_then(|l| l.declared.as_ref()) {
+            if let Some(d) = target_decl(fr.name.as_str(), None).as_ref() {
                 out.push((cx.c.judge(d, &[St::Num]), line, format!("local {} (for range)", fr.name.as_str())));
             }
         }
@@ -3660,13 +4990,21 @@ fn local_stores_of_stmt<'a, 's>(st: &'a Statement, line: u32, cx: &ProcCx<'a, 's
             if let Expression::AssignOp { op, lhs, rhs } = x {
                 if let Some(Term::Ident(n)) = lhs.as_term() {
                     match op {
-                        AssignOp::Assign => judge_into(n, rhs, out),
+                        AssignOp::Assign | AssignOp::OrAssign | AssignOp::AndAssign => judge_into(n, None, rhs, out),
                         // A compound op keeps a number a number and text text (`+=`); anything else is not proven.
                         _ => {
-                            if let Some(d) = cx.locals.get(n.as_str()).filter(|l| !l.param).and_then(|l| l.declared.as_ref()) {
+                            if let Some(d) = target_decl(n.as_str(), None).as_ref() {
                                 let alts = cx.eval(rhs);
                                 let v = match d {
-                                    Decl::List(_) | Decl::Alist if is_list_op(*op) && nonnull.contains(&(x as *const Expression)) => Verdict::Proven,
+                                    Decl::List(_) | Decl::Alist if is_list_op(*op)
+                                        && (nonnull.contains(&(x as *const Expression)) || local_types::list_ready(cx, n, x)) => Verdict::Proven,
+                                    // Subtracting a value from a proven list only removes slots.
+                                    // For unions, both the branch type and the unchanged
+                                    // non-null list proof must hold at the compound write.
+                                    Decl::OneOf(ds) if *op == AssignOp::SubAssign
+                                        && ds.iter().any(|d| matches!(d, Decl::List(_)))
+                                        && matches!(cx.eval(lhs).as_slice(), [St::List(_)])
+                                        && local_types::list_ready(cx, n, x) => Verdict::Proven,
                                     Decl::Num if alts.iter().all(|s| matches!(s, St::Num)) => Verdict::Proven,
                                     Decl::Text if matches!(op, AssignOp::AddAssign) && alts.iter().all(|s| matches!(s, St::Text)) => Verdict::Proven,
                                     _ => Verdict::Unproven(Reason::OperatorOnUnknown),
@@ -3728,6 +5066,19 @@ fn walk_stores<'a>(e: &'a Expression, f: &mut dyn FnMut(&'a Expression)) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nullable_clock_plus_duration_is_numeric() {
+        let clock = [St::Num, St::Null];
+        assert!(numeric_sum(&clock, &[St::Num]));
+        assert!(numeric_sum(&clock, &builtin_result("max", &[St::Num, St::Num])));
+        assert!(!numeric_sum(&clock, &builtin_result("min", &[St::Num, St::Text])));
+        assert!(numeric_sum(&[St::Num], &clock));
+        assert!(!numeric_sum(&clock, &clock));
+        assert!(!numeric_sum(&[St::Text], &[St::Num]));
+        assert!(!numeric_sum(&[St::Unk(Reason::Other)], &[St::Num]));
+        assert!(!numeric_sum(&[], &[St::Num]));
+    }
 
     #[test]
     fn annotation_unions_become_one_of() {

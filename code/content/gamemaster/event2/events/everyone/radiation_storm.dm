@@ -26,7 +26,7 @@
 /datum/event2/event/radiation_storm/event_tick()
 	radiate()
 
-/datum/event2/event/radiation_storm/proc/radiate()
+/datum/event2/event/radiation_storm/proc/radiate() as null
 	//This sucks. Just mutate.
 
 	for(var/mob/living/carbon/C in REGISTRY_MEMBERS(REGISTRY_LIVING_MOBS))
@@ -57,7 +57,7 @@
 	access again shortly.", "Anomaly Alert")
 	after(src, 2 MINUTES, PROC_REF(maint_callback))
 
-/datum/event2/event/radiation_storm/proc/maint_callback()
+/datum/event2/event/radiation_storm/proc/maint_callback() as null
 	revoke_maint_all_access()
 
 // There is no actual radiation during a fake storm.

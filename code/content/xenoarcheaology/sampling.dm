@@ -16,7 +16,7 @@ CAPABILITIES(/obj/item/rocksliver)
 	rolls(ROLL_PIXEL, PIXEL_JITTER(PROC_REF(randpixel_range)))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/item/rocksliver/proc/roll_icon_state(datum/roller/R)
+/obj/item/rocksliver/proc/roll_icon_state(datum/roller/R) as text
 	return "sliver[R.number(1, 3)]"
 
 /datum/geosample
@@ -27,17 +27,17 @@ CAPABILITIES(/obj/item/rocksliver)
 	var/artifact_id = "" as text
 	var/artifact_distance = -1 as num
 	var/source_mineral = REAGENT_ID_CHLORINE as text
-	var/list/find_presence
+	var/list/find_presence //: list(text = num)
 
 /// A geosample of `container` (a mine turf): its ages, mineral and nearby finds.
-/proc/geosample_of(turf/simulated/mineral/container)
+/proc/geosample_of(turf/simulated/mineral/container) as /datum/geosample
 	var/datum/geosample/G = new /datum/geosample
 	G.UpdateTurf(container)
 	return G
 
 /// A private copy: a mine turf, each ore dug from it and each sample own their own geosample
 /// (never one shared owned instance).
-/datum/geosample/proc/copy()
+/datum/geosample/proc/copy() as /datum/geosample
 	var/datum/geosample/G = new /datum/geosample
 	G.age = age
 	G.age_thousand = age_thousand
@@ -49,14 +49,14 @@ CAPABILITIES(/obj/item/rocksliver)
 	G.find_presence = LAZYCOPY(find_presence)
 	return G
 
-/datum/geosample/proc/UpdateTurf(turf/simulated/mineral/container)
+/datum/geosample/proc/UpdateTurf(turf/simulated/mineral/container) as null
 	if(!istype(container))
 		return
 
 	age = rand(1, 999)
 
 	if(container.mineral())
-		var/list/ages = TYPE_TABLE_GET(container.mineral(), ore_xarch_ages)
+		var/list/ages /*: list(text = num) */ = TYPE_TABLE_GET(container.mineral(), ore_xarch_ages)
 		if(islist(ages))
 			if(ages["thousand"])
 				age_thousand = rand(1, ages["thousand"])
@@ -86,7 +86,7 @@ CAPABILITIES(/obj/item/rocksliver)
 	for(var/carrier in find_presence)
 		LAZYSET(find_presence, carrier, LAZYACCESS(find_presence, carrier) / total_presence)
 
-/datum/geosample/proc/UpdateNearbyArtifactInfo(turf/simulated/mineral/container)
+/datum/geosample/proc/UpdateNearbyArtifactInfo(turf/simulated/mineral/container) as null
 	if(!container || !istype(container))
 		return
 
@@ -97,7 +97,7 @@ CAPABILITIES(/obj/item/rocksliver)
 		if(SSxenoarch) //Sanity check due to runtimes ~Z
 			for(var/turf/simulated/mineral/T in SSxenoarch.artifact_spawning_turfs)
 				if(T.artifact_find)
-					var/cur_dist = get_dist(container, T) * 2
+					var/cur_dist = exterior_dist(container, T) * 2
 					if( (artifact_distance < 0 || cur_dist < artifact_distance))
 						artifact_distance = cur_dist + rand() * 2 - 1
 						artifact_id = T.artifact_find.artifact_id
@@ -124,12 +124,12 @@ CAPABILITIES(/obj/item/core_sampler)
 
 /obj/item/core_sampler/examine(mob/user)
 	. = ..()
-	if(get_dist(user, src) <= 2)
+	if(exterior_dist(user, src) <= 2)
 		. += span_notice("Used to extract geological core samples - this one is [sampled_turf ? "full" : "empty"], and has [num_stored_bags] bag[num_stored_bags != 1 ? "s" : ""] remaining.")
 
 /// Old attackby.
-/obj/item/core_sampler/proc/interaction_item(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/core_sampler/proc/interaction_item(datum/act/op/A) as num
+	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(istype(I, /obj/item/evidencebag))
 		if(contents_count(I))
@@ -145,7 +145,7 @@ CAPABILITIES(/obj/item/core_sampler)
 		return OP_DECLINE
 	return OP_PASS
 
-/obj/item/core_sampler/proc/sample_item(item_to_sample, mob/user)
+/obj/item/core_sampler/proc/sample_item(item_to_sample, mob/user) as null
 	var/datum/geosample/geo_data
 
 	if(ismineralturf(item_to_sample))
@@ -184,7 +184,7 @@ CAPABILITIES(/obj/item/core_sampler)
 		to_chat(user, span_warning("You are unable to take a sample of [item_to_sample]."))
 
 /// Old attack_self.
-/obj/item/core_sampler/proc/interaction_self(datum/act/op/A)
+/obj/item/core_sampler/proc/interaction_self(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(filled_bag)
 		to_chat(user, span_notice("You eject the full sample bag."))

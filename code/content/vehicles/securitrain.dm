@@ -59,10 +59,10 @@
 // Standard procs
 //-------------------------------------------
 
-/obj/vehicle/train/security/engine/proc/stop_initial_security_train()
+/obj/vehicle/train/security/engine/proc/stop_initial_security_train() as null
 	turn_off()	//so engine verbs are correctly set
 
-/obj/vehicle/train/security/engine/Move(atom/newloc, direct = 0, movetime)
+/obj/vehicle/train/security/engine/Move(atom/newloc, direct = 0 as num, movetime as num)
 	if(on && cell.charge < charge_use)
 		turn_off()
 		update_stats()
@@ -92,7 +92,7 @@ CAPABILITIES(/obj/vehicle/train/security/engine)
 	owns_one(nameof(cell), starts = /obj/item/cell/high, on_destroy = ON_DESTROY_CONTAINED)
 
 /// Requirement (was REQ pred_security_engine_has_key): the legacy check answers TRUE to pass.
-/obj/vehicle/train/security/engine/proc/pred_security_engine_has_key_holds(datum/act/op/A)
+/obj/vehicle/train/security/engine/proc/pred_security_engine_has_key_holds(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	var/answer = pred_security_engine_has_key(A.actor, src, A.held)
 	if(!istext(answer) && answer)
 		return null
@@ -100,7 +100,7 @@ CAPABILITIES(/obj/vehicle/train/security/engine)
 
 /// Why pred_security_engine_has_key refuses: the legacy check text, else the clause reason.
 /// Old attackby: the key goes in the ignition (a key is always used up here, even with one already in).
-/obj/vehicle/train/security/engine/proc/interaction_security_engine_key(datum/act/op/A)
+/obj/vehicle/train/security/engine/proc/interaction_security_engine_key(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(!istype(W, key_type))
@@ -149,7 +149,7 @@ CAPABILITIES(/obj/vehicle/train/security/engine)
 	..()
 
 /obj/vehicle/train/security/RunOver(mob/living/M)
-	var/list/parts = list(BP_HEAD, BP_TORSO, BP_L_LEG, BP_R_LEG, BP_L_ARM, BP_R_ARM)
+	var/list/parts /*: list(text) */ = list(BP_HEAD, BP_TORSO, BP_L_LEG, BP_R_LEG, BP_L_ARM, BP_R_ARM)
 
 	M.apply_effects(5, 5)
 	for(var/i = 0, i < rand(1,3), i++)
@@ -157,7 +157,8 @@ CAPABILITIES(/obj/vehicle/train/security/engine)
 
 /obj/vehicle/train/security/trolley/RunOver(mob/living/M)
 	..()
-	attack_log += text("\[[time_stamp()]\] [span_red("ran over [M.name] ([M.ckey])")]")
+	var/impact_note = text("\[[time_stamp()]\] [span_red("ran over [M.name] ([M.ckey])")]")
+	LAZYADD(attack_log, impact_note)
 
 /obj/vehicle/train/security/engine/RunOver(mob/living/M)
 	..()
@@ -167,15 +168,17 @@ CAPABILITIES(/obj/vehicle/train/security/engine)
 		to_chat(D, span_danger("You ran over \the [M]!"))
 		visible_message(span_danger("\The [src] ran over \the [M]!"))
 		add_attack_logs(D,M,"Ran over with [src.name]")
-		attack_log += text("\[[time_stamp()]\] [span_red("ran over [M.name] ([M.ckey]), driven by [D.name] ([D.ckey])")]")
+		var/impact_note = text("\[[time_stamp()]\] [span_red("ran over [M.name] ([M.ckey]), driven by [D.name] ([D.ckey])")]")
+		LAZYADD(attack_log, impact_note)
 	else
-		attack_log += text("\[[time_stamp()]\] [span_red("ran over [M.name] ([M.ckey])")]")
+		var/impact_note = text("\[[time_stamp()]\] [span_red("ran over [M.name] ([M.ckey])")]")
+		LAZYADD(attack_log, impact_note)
 
 
 //-------------------------------------------
 // Interaction procs
 //-------------------------------------------
-/obj/vehicle/train/security/engine/relaymove(mob/user, direction)
+/obj/vehicle/train/security/engine/relaymove(mob/user, direction as num)
 	if(user != load)
 		return 0
 
@@ -196,7 +199,7 @@ CAPABILITIES(/obj/vehicle/train/security/engine)
 		. += "The charge meter reads [cell? round(cell.percent(), 0.01) : 0]%"
 
 /// Old verb "Start engine".
-/obj/vehicle/train/security/engine/proc/security_engine_start_engine(datum/act/op/A)
+/obj/vehicle/train/security/engine/proc/security_engine_start_engine(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!ishuman(user))
 		return
@@ -211,7 +214,7 @@ CAPABILITIES(/obj/vehicle/train/security/engine)
 			to_chat(user, "[src]'s engine won't start.")
 
 /// Old verb "Stop engine".
-/obj/vehicle/train/security/engine/proc/security_engine_stop_engine(datum/act/op/A)
+/obj/vehicle/train/security/engine/proc/security_engine_stop_engine(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!ishuman(user))
 		return
@@ -221,7 +224,7 @@ CAPABILITIES(/obj/vehicle/train/security/engine)
 		to_chat(user, "You stop [src]'s engine.")
 
 /// Old verb "Remove key".
-/obj/vehicle/train/security/engine/proc/security_engine_remove_key(datum/act/op/A)
+/obj/vehicle/train/security/engine/proc/security_engine_remove_key(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!ishuman(user))
 		return
@@ -269,7 +272,7 @@ CAPABILITIES(/obj/vehicle/train/security/engine)
 
 /// Loads the object "inside" the trolley, shown as an overlay: in the trolley's contents it cannot be interacted with until it is
 /// unloaded, and a move leaves it where it is (/obj/vehicle Move() carries only a load that sits on the turf).
-/obj/vehicle/train/security/trolley/proc/load_object(atom/movable/C)
+/obj/vehicle/train/security/trolley/proc/load_object(atom/movable/C) as num
 	if(!isturf(C.loc)) //To prevent loading things from someone's inventory, which wouldn't get handled properly.
 		return 0
 	if(load || C.anchored)
@@ -284,7 +287,7 @@ CAPABILITIES(/obj/vehicle/train/security/engine)
 		set_load_image(look_overlay_image(of = C, layer = layer, pixel_x = C.pixel_x + load_offset_x, pixel_y = C.pixel_y + load_offset_y))
 	return 1
 
-/obj/vehicle/train/security/trolley/unload(mob/user, direction)
+/obj/vehicle/train/security/trolley/unload(mob/user, direction /*: /mob|num */)
 	if(load?.loc == src)
 		set_load_image(null)
 	return ..()
@@ -320,7 +323,7 @@ CAPABILITIES(/obj/vehicle/train/security/engine)
 // more engines increases this limit by car_limit per
 // engine.
 //-------------------------------------------------------
-/obj/vehicle/train/security/engine/update_car(train_length, active_engines)
+/obj/vehicle/train/security/engine/update_car(train_length as num, active_engines as num)
 	src.train_length = train_length
 	src.active_engines = active_engines
 
@@ -330,10 +333,10 @@ CAPABILITIES(/obj/vehicle/train/security/engine)
 	else
 		move_delay = max(0, (-car_limit * active_engines) + train_length - active_engines)	//limits base overweight so you cant overspeed trains
 		move_delay *= (1 / max(1, active_engines)) * 2 										//overweight penalty (scaled by the number of engines)
-		move_delay += CONFIG_GET(number/run_speed) // base reference speed //
+		move_delay += CONFIG_GET_NUMBER(run_speed) // base reference speed //
 		move_delay *= 1.1																	//makes cargo trains 10% slower than running when not overweight
 
-/obj/vehicle/train/security/trolley/update_car(train_length, active_engines)
+/obj/vehicle/train/security/trolley/update_car(train_length as num, active_engines as num)
 	src.train_length = train_length
 	src.active_engines = active_engines
 
@@ -344,7 +347,7 @@ CAPABILITIES(/obj/vehicle/train/security/engine)
 
 
 /// Engine Menu requirements (old start/stop/remove_key verb toggling in turn_on/turn_off/key insert).
-/obj/vehicle/train/security/engine/proc/pred_security_engine_has_key(mob/actor, atom/target, obj/item/held)
+/obj/vehicle/train/security/engine/proc/pred_security_engine_has_key(mob/actor, atom/target, obj/item/held) as num
 	return !!key
 
 /obj/vehicle/train/security/engine/draw(datum/look/look)

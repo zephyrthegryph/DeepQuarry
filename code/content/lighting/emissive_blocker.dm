@@ -22,7 +22,7 @@ CAPABILITIES(/atom/movable/emissive_blocker)
 	param(nameof(render_source), pos = 1, apply = PROC_REF(block_colour))
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). The blocker draws its source in the blocking colour.
-/atom/movable/emissive_blocker/proc/block_colour(source)
+/atom/movable/emissive_blocker/proc/block_colour(source) as null
 	set_color(GLOB.em_block_color)
 
 
@@ -37,6 +37,6 @@ CAPABILITIES(/atom/movable/emissive_blocker)
 	return
 
 //Prevents people from moving these after creation, because they shouldn't be.
-/atom/movable/emissive_blocker/forceMove(atom/destination, direction, movetime, no_tp=FALSE, harderforce = FALSE)
+/atom/movable/emissive_blocker/forceMove(atom/destination, direction as num, movetime as num, no_tp=FALSE as num, harderforce = FALSE as num)
 	if(harderforce)
 		return ..(destination, direction, movetime)

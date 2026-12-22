@@ -3,7 +3,7 @@
  * Try to keep this in sync with __DEFINES/traits.dm
  * Not to be confused with character creator traits
 */
-GLOBAL_LIST_INIT(traits_by_type, list(
+GLOBAL_LIST_INIT(traits_by_type, list( //: list(path = list(text = text))
 	/mob = list(
 		"TRAIT_THINKING_IN_CHARACTER" = TRAIT_THINKING_IN_CHARACTER,
 		/*
@@ -36,9 +36,9 @@ GLOBAL_LIST_INIT(traits_by_type, list(
 	))
 
 /// value -> trait name, generated on use from trait_by_type global
-GLOBAL_LIST(trait_name_map)
+GLOBAL_LIST(trait_name_map) //: list(text = text)
 
-/proc/generate_trait_name_map()
+/proc/generate_trait_name_map() as /list /*returns: list(text = text)*/
 	. = list()
 	for(var/key in GLOB.traits_by_type)
 		for(var/tname in GLOB.traits_by_type[key])

@@ -21,17 +21,17 @@
 MSG_DEF_SELF(keycard_auth/unpowered, "this device is not powered")
 
 /// Old attack_ai: refuse silicons.
-/obj/machinery/keycard_auth/proc/keycard_auth_silicon_refuse(datum/act/op/A)
+/obj/machinery/keycard_auth/proc/keycard_auth_silicon_refuse(datum/act/op/A) as num
 	to_chat(A.actor, span_warning("A firewall prevents you from interfacing with this device!"))
 	return OP_OK
 
-/obj/machinery/keycard_auth/proc/screwdriver_started(datum/act/op/A)
+/obj/machinery/keycard_auth/proc/screwdriver_started(datum/act/op/A) as null
 	playsound(src, sounds_of(A.held).use, 50, TRUE)
 
-/obj/machinery/keycard_auth/proc/screwdriver_begins(datum/act/op/A)
+/obj/machinery/keycard_auth/proc/screwdriver_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text("You begin removing the faceplate from the [src]", null)
 
-/obj/machinery/keycard_auth/proc/screwdriver_act_tool_done(datum/act/op/A)
+/obj/machinery/keycard_auth/proc/screwdriver_act_tool_done(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, "You remove the faceplate from the [src]")
 	var/obj/structure/frame/frame = new /obj/structure/frame(loc)
@@ -55,7 +55,7 @@ MSG_DEF_SELF(keycard_auth/unpowered, "this device is not powered")
 	return OP_OK
 
 /// Old attackby never called ..(): every item is swallowed by this, id cards checked for access.
-/obj/machinery/keycard_auth/proc/interaction_swipe(datum/act/op/A)
+/obj/machinery/keycard_auth/proc/interaction_swipe(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W,/obj/item/card/id))
@@ -79,7 +79,7 @@ MSG_DEF_SELF(keycard_auth/unpowered, "this device is not powered")
 // TGUI migration. attack_hand opens KeycardAuth.tsx;
 // Topic event/reset actions move to tgui_act.
 /// Requirement: TRUE, or why the panel can't be opened. Non-dexterous users fall through in the effect.
-/obj/machinery/keycard_auth/proc/can_open_panel(mob/user, atom/target, obj/item/held)
+/obj/machinery/keycard_auth/proc/can_open_panel(mob/user, atom/target, obj/item/held) as num|text
 	if(user.stat || !operable())
 		return "this device is not powered"
 	if(user.IsAdvancedToolUser() && work_busy(src))
@@ -87,7 +87,7 @@ MSG_DEF_SELF(keycard_auth/unpowered, "this device is not powered")
 	return TRUE
 
 /// Requirement: the panel can be opened.
-/obj/machinery/keycard_auth/proc/can_open_panel_holds(datum/act/op/A)
+/obj/machinery/keycard_auth/proc/can_open_panel_holds(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	var/answer = can_open_panel(A.actor, src, A.held)
 	if(!istext(answer) && answer)
 		return null
@@ -95,10 +95,10 @@ MSG_DEF_SELF(keycard_auth/unpowered, "this device is not powered")
 
 /// Why can_open_panel_holds refuses: the check's own text.
 /// Requirement: the device is powered.
-/obj/machinery/keycard_auth/proc/swipe_powered(datum/act/op/A)
+/obj/machinery/keycard_auth/proc/swipe_powered(datum/act/op/A) /*returns: path*/
 	return (operable()) ? null : MSG(keycard_auth/unpowered)
 
-/obj/machinery/keycard_auth/proc/interaction_open_ui_impl(datum/act/op/A)
+/obj/machinery/keycard_auth/proc/interaction_open_ui_impl(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!user.IsAdvancedToolUser())
 		return OP_DECLINE
@@ -129,40 +129,40 @@ CAPABILITIES(/obj/machinery/keycard_auth)
 	var/list/data = list()
 	data["screen"] = screen
 	data["event"] = event
-	var/list/merged_1 = ui_data_obj_machinery_keycard_auth(A.actor, null, null)
+	var/list/merged_1 /*: list(text = num) */ = ui_data_obj_machinery_keycard_auth(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /obj/machinery/keycard_auth's window data.
-/obj/machinery/keycard_auth/proc/ui_data_obj_machinery_keycard_auth(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/data = list()
+/obj/machinery/keycard_auth/proc/ui_data_obj_machinery_keycard_auth(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = num)*/
+	var/list/data /*: list(text = num) */ = list()
 	data["ert_admin_only"] = CONFIG_GET(flag/ert_admin_call_only) ? 1 : 0
 	return data
 
 /// The window's buttons refuse while the device is busy or unpowered, or the user is not conscious.
-/obj/machinery/keycard_auth/proc/controls_refusal(datum/act/op/A)
+/obj/machinery/keycard_auth/proc/controls_refusal(datum/act/op/A) /*returns: path*/
 	if(work_busy(src))
 		return /datum/msg/keycard_auth/busy
 	if(A.actor?.stat || !operable())
 		return /datum/msg/keycard_auth/no_power
 	return null
 
-/obj/machinery/keycard_auth/proc/ui_act_triggerevent(datum/act/op/A, event_arg)
+/obj/machinery/keycard_auth/proc/ui_act_triggerevent(datum/act/op/A, event_arg as text) as num
 	var/mob/user = A.actor
 	set_event(event_arg)
 	set_screen(2)
 	add_fingerprint(user)
 	return TRUE
 
-/obj/machinery/keycard_auth/proc/ui_act_reset(datum/act/op/A)
+/obj/machinery/keycard_auth/proc/ui_act_reset(datum/act/op/A) as num
 	var/mob/user = A.actor
 	reset()
 	add_fingerprint(user)
 	return TRUE
 
-/obj/machinery/keycard_auth/proc/reset()
+/obj/machinery/keycard_auth/proc/reset() as null
 	set_active(0)
 	set_event("")
 	set_screen(1)
@@ -172,7 +172,7 @@ CAPABILITIES(/obj/machinery/keycard_auth)
 	rel_clear(src, nameof(event_triggered_by))
 	rel_clear(src, nameof(event_confirmed_by))
 
-/obj/machinery/keycard_auth/proc/broadcast_request(mob/user)
+/obj/machinery/keycard_auth/proc/broadcast_request(mob/user) as null
 	set_icon_state("auth_on")
 	for(var/obj/machinery/keycard_auth/KA in REGISTRY_MEMBERS(REGISTRY_MACHINES))
 		if(KA == src) continue
@@ -182,7 +182,7 @@ CAPABILITIES(/obj/machinery/keycard_auth)
 	after(src, confirm_delay, PROC_REF(request_window_closed), with = list(user))
 
 /// The confirmation window is over: fire the event if someone confirmed it.
-/obj/machinery/keycard_auth/proc/request_window_closed(mob/user)
+/obj/machinery/keycard_auth/proc/request_window_closed(mob/user) as null
 	if(confirmed)
 		confirmed = 0
 		trigger_event(user)
@@ -190,7 +190,7 @@ CAPABILITIES(/obj/machinery/keycard_auth)
 		message_admins("[key_name(event_triggered_by())] triggered and [key_name(event_confirmed_by())] confirmed event [event]", 1)
 	reset()
 
-/obj/machinery/keycard_auth/proc/receive_request(obj/machinery/keycard_auth/source)
+/obj/machinery/keycard_auth/proc/receive_request(obj/machinery/keycard_auth/source) as null
 	if(!operable())
 		return
 	rel_set(src, nameof(event_source), source)
@@ -200,12 +200,12 @@ CAPABILITIES(/obj/machinery/keycard_auth)
 	set_icon_state("auth_on")
 	hold_busy(src, confirm_delay, PROC_REF(receive_window_closed))
 
-/obj/machinery/keycard_auth/proc/receive_window_closed()
+/obj/machinery/keycard_auth/proc/receive_window_closed() as null
 	rel_clear(src, nameof(event_source))
 	set_icon_state("auth_off")
 	set_active(0)
 
-/obj/machinery/keycard_auth/proc/trigger_event(mob/user)
+/obj/machinery/keycard_auth/proc/trigger_event(mob/user) as null
 	switch(event)
 		if("Red alert")
 			set_security_level(SEC_LEVEL_RED)
@@ -224,18 +224,18 @@ CAPABILITIES(/obj/machinery/keycard_auth)
 			trigger_armed_response_team(1)
 			feedback_inc("alert_keycard_auth_ert",1)
 
-/obj/machinery/keycard_auth/proc/is_ert_blocked()
+/obj/machinery/keycard_auth/proc/is_ert_blocked() as num
 	if(CONFIG_GET(flag/ert_admin_call_only)) return 1
 	return ticker_mode() && ticker_mode().ert_disabled
 
-GLOBAL_VAR_INIT(maint_all_access, FALSE)
+GLOBAL_VAR_INIT(maint_all_access, FALSE) //: num|null
 
-/proc/make_maint_all_access()
+/proc/make_maint_all_access() as null
 	GLOB.maint_all_access = TRUE
 	to_chat(world, span_alert(span_red(span_huge("Attention!"))))
 	to_chat(world, span_alert(span_red("The maintenance access requirement has been revoked on all airlocks.")))
 
-/proc/revoke_maint_all_access()
+/proc/revoke_maint_all_access() as null
 	GLOB.maint_all_access = FALSE
 	to_chat(world, span_alert(span_red(span_huge("Attention!"))))
 	to_chat(world, span_alert(span_red("The maintenance access requirement has been readded on all maintenance airlocks.")))

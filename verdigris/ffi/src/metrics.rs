@@ -119,6 +119,9 @@ pub fn refresh_sampled() {
                     ("kept_local", st.kept_local),
                     ("compacted_chunks", st.compacted_chunks),
                     ("substeps", st.substeps),
+                    ("bulk_steps", st.bulk_steps),
+                    ("peak_bulk_hz", st.peak_bulk_hz),
+                    ("implicit_sweeps", st.implicit_sweeps),
                     ("stride", st.stride),
                     ("slow_edges", st.slow_edges),
                     ("edges", st.edges),
@@ -257,12 +260,14 @@ pub fn panel_json(prefixes: &str) -> String {
 /// number (counters, gauges) or `{count,sum,max,bounds,buckets}`
 /// (histograms). Includes `alloc.<tag>.current_bytes` / `peak_bytes` per
 /// allocator tag and `alloc.heap.*` for the whole Rust heap.
+/// @dm-signature () -> text
 #[auxmacros::bind("/proc/verdigris_metrics")]
 fn verdigris_metrics() -> Result<HostValue> {
     Ok(crate::held::Held::new_str(snapshot_json())?.leak())
 }
 
 /// The MC Health panel's read: the families named in `prefixes` (comma-separated), with the sampled gauges refreshed first.
+/// @dm-signature (prefixes: text) -> text
 #[auxmacros::bind("/proc/verdigris_metrics_panel")]
 fn verdigris_metrics_panel(prefixes: HostValue) -> Result<HostValue> {
     Ok(crate::held::Held::new_str(panel_json(&prefixes.get_string()?))?.leak())
@@ -270,6 +275,7 @@ fn verdigris_metrics_panel(prefixes: HostValue) -> Result<HostValue> {
 
 /// The metrics whose names start with `prefix`, as one JSON object, without refreshing the sampled gauges: a cheap read of one family
 /// (the slow-frame report reads `frame.` on every slow frame, when a full snapshot would stall the tick it reports on).
+/// @dm-signature (prefix: text) -> text
 #[auxmacros::bind("/proc/verdigris_metrics_prefixed")]
 fn verdigris_metrics_prefixed(prefix: HostValue) -> Result<HostValue> {
     Ok(crate::held::Held::new_str(

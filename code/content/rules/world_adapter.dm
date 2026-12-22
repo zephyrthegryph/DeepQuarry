@@ -26,32 +26,33 @@
 // rest the object reads its surroundings' temperature and costs nothing.
 
 /// Called with the merged reasons of a wake. Read the current state; never count wakes.
-/datum/proc/rule_wake(reason, source)
+/datum/proc/rule_wake(reason as num, source) as null
 	return
 
 /// A world watch made for a rule binding fired.
-/datum/rule_binding/proc/on_world_wake(datum/native_watch/world/watch, reason, source, source_kind)
+/datum/rule_binding/proc/on_world_wake(datum/native_watch/world/watch, reason as text, source, source_kind as text) as null
 	rule_wake(reason, source)
 
 /// Subscribes `D` to DM-owned key `kind`. The token is text; rx_cancel() gives it back.
-/proc/rx_on_key(datum/rule_binding/D, kind)
+/proc/rx_on_key(datum/rule_binding/D, kind as num) as text
 	LAZYINITLIST(D.key_subs)
 	D.key_subs["[kind]"]++
 	return "key:[kind]"
 
 /// DM-owned state of `binding` under key `kind` changed: the binding re-evaluates once per tick.
-/proc/rx_publish(datum/rule_binding/binding, kind)
+/proc/rx_publish(datum/rule_binding/binding, kind as num) as null
 	binding.key_published(kind)
 
 /// Every world subscription is a watch (cancelling it is deleting it); a key token is text.
-/proc/rx_cancel(datum/rule_binding/D, held)
+/proc/rx_cancel(datum/rule_binding/D, held) as null
 	if(istext(held))
 		if(istype(D) && D.key_subs)
 			var/kind = copytext(held, 5)
 			if(D.key_subs[kind] > 1)
 				D.key_subs[kind]--
 			else
-				D.key_subs -= kind
+				if(D.key_subs)
+					D.key_subs -= kind
 			UNSETEMPTY(D.key_subs)
 		return
 	var/datum/token = held
@@ -60,7 +61,7 @@
 	if(istype(token) && !QDELETED(token))
 		spent(token)
 
-/proc/rx_clear(datum/rule_binding/D)
+/proc/rx_clear(datum/rule_binding/D) as null
 	for(var/datum/native_watch/W as anything in D.world_watches?.Copy())
 		rx_cancel(D, W)
 	rel_clear(D, nameof(D.world_watches))
@@ -74,7 +75,7 @@
 	/// The atom whose temperature this is: a one-sided back view (the atom is linked to us by LK_RX_NODE).
 	var/atom/node_atom
 	/// The node's sensings (/datum/sense_sub/heat).
-	var/list/watches
+	var/list/watches //: list(/datum/sense_sub/heat)
 
 CAPABILITIES(/datum/rx_node)
 	ref_one(nameof(node_atom))
@@ -84,7 +85,7 @@ CAPABILITIES(/datum/rx_node)
 	..()
 	rel_set(src, nameof(node_atom), A)
 
-/datum/rx_node/proc/atom_of()
+/datum/rx_node/proc/atom_of() as /atom
 	return QDELETED(node_atom) ? null : node_atom
 
 /// The atom's heat node (LK_RX_NODE, gone with the atom), if a rule made one.
@@ -93,14 +94,14 @@ CAPABILITIES(/datum/rx_node)
 
 
 /// A node's sensing heard a band change: wake the rule binding.
-/datum/proc/on_rx_node_heat(band, was)
+/datum/proc/on_rx_node_heat(band as num, was as num) as null
 	rule_wake(RX_REASON_CONDITION, null)
 
 /// A sensing that is told whenever its target gets a new heat body (a change watch between two heat nodes: at rest both follow their
 /// surroundings). It senses no level: it hears the arrival of the body, which hands every sensing of the atom its new body.
 /datum/sense_sub/heat/body_appears
 	/// The body it was last told about.
-	var/seen_body
+	var/seen_body //: num|null
 
 /datum/sense_sub/heat/body_appears/rearm(list/ignored_levels, list/ignored_stricts)
 	var/atom/target = heat_target
@@ -115,7 +116,7 @@ CAPABILITIES(/datum/rx_node)
 
 /// The rule's node watch on `node`'s atom: `levels` are the increasing levels of its temperature (a level counted only once the temperature is past
 /// it where `stricts` says so); the binding wakes on every band change.
-/proc/rx_node_watch(datum/D, datum/rx_node/node, list/levels, list/stricts)
+/proc/rx_node_watch(datum/D, datum/rx_node/node, list/levels /*: list(num) */, list/stricts /*: list(num) */) as /datum/sense_sub/heat
 	var/atom/A = node?.atom_of()
 	if(!A)
 		return null
@@ -132,17 +133,17 @@ CAPABILITIES(/datum/rx_node)
 	return W
 
 /// A rule's threshold: it fires at >= `level` (`above`) or at <= it.
-/proc/rx_when_threshold(datum/D, node, ch, above, level)
+/proc/rx_when_threshold(datum/D, node /*: /datum/rx_node */, ch as num, above as num, level as num) as /datum/sense_sub/heat
 	return rx_node_watch(D, node, list(level), list(above ? FALSE : TRUE))
 
-/proc/rx_when_band(datum/D, node, ch, list/levels)
+/proc/rx_when_band(datum/D, node /*: /datum/rx_node */, ch as num, list/levels /*: list(num) */) as /datum/sense_sub/heat
 	return rx_node_watch(D, node, levels.Copy())
 
-/proc/rx_on_change(datum/D, node, ch)
+/proc/rx_on_change(datum/D, node /*: /datum/rx_node */, ch as num) as /datum/sense_sub/heat
 	return rx_node_watch(D, node)
 
 /// A heat node for atom `A`.
-/proc/rx_node_new(atom/A)
+/proc/rx_node_new(atom/A) as /datum/rx_node
 	var/datum/rx_node/node = rx_node_of(A)
 	if(!node)
 		node = new /datum/rx_node(A)
@@ -151,7 +152,7 @@ CAPABILITIES(/datum/rx_node)
 
 /// Sets the node's temperature (tests and DM authority): the atom gets a body
 /// at `value`, isolated from its surroundings so the value holds.
-/proc/rx_node_write(datum/rx_node/node, ch, value)
+/proc/rx_node_write(datum/rx_node/node, ch as num, value) as null
 	var/atom/A = node?.atom_of()
 	if(A && A.create_heat_body())
 		heat_body_couple(A.heat_body, 0, HEAT_TARGET_NONE, 0, 0)
@@ -164,15 +165,15 @@ CAPABILITIES(/datum/rx_node)
 	rx_flush()
 #endif
 
-/proc/rx_node_read(datum/rx_node/node, ch)
+/proc/rx_node_read(datum/rx_node/node, ch as num) as num
 	var/atom/A = node?.atom_of()
 	return A ? A.get_temperature() : null
 
-/proc/rx_node_free(datum/rx_node/node)
+/proc/rx_node_free(datum/rx_node/node) as null
 	spent(node)
 
 /// Whether the node's watches are live heat-domain watches right now (tests).
-/proc/rx_node_live(datum/rx_node/node)
+/proc/rx_node_live(datum/rx_node/node) as num
 	for(var/datum/sense_sub/heat/W as anything in node?.watches)
 		if(!isnull(W.armed_cell))
 			return TRUE

@@ -4,49 +4,49 @@
 /datum/generated_station_module
 	var/id as text|null
 	var/department_node_id as text|null
-	var/role
-	var/definition_id
-	var/x1
-	var/y1
-	var/x2
-	var/y2
+	var/role //: text|null
+	var/definition_id //: text|null
+	var/x1 //: num|null
+	var/y1 //: num|null
+	var/x2 //: num|null
+	var/y2 //: num|null
 	/// Inclusive rectangular area reserved for authored fragments and required machinery.
-	var/core_x1
-	var/core_y1
-	var/core_x2
-	var/core_y2
-	var/footprint_x1
-	var/footprint_y1
-	var/footprint_x2
-	var/footprint_y2
+	var/core_x1 //: num|null
+	var/core_y1 //: num|null
+	var/core_x2 //: num|null
+	var/core_y2 //: num|null
+	var/footprint_x1 //: num|null
+	var/footprint_y1 //: num|null
+	var/footprint_x2 //: num|null
+	var/footprint_y2 //: num|null
 	/// Every walkable planner-local tile belonging to the room, including irregular bays.
-	var/list/footprint
+	var/list/footprint //: list(text = num)
 
 /datum/generated_station_module/New()
 	..()
 	footprint = list()
 
-/datum/generated_station_module/proc/tile_key(x, y)
+/datum/generated_station_module/proc/tile_key(x as num, y as num) as text
 	return "[x],[y]"
 
-/datum/generated_station_module/proc/add_footprint_tile(x, y)
+/datum/generated_station_module/proc/add_footprint_tile(x as num, y as num) as null
 	footprint[tile_key(x, y)] = TRUE
 
-/datum/generated_station_module/proc/contains_tile(x, y)
+/datum/generated_station_module/proc/contains_tile(x as num, y as num) as num
 	if(!length(footprint))
 		return x >= x1 && x <= x2 && y >= y1 && y <= y2
 	return footprint[tile_key(x, y)]
 
-/datum/generated_station_module/proc/footprint_tiles()
+/datum/generated_station_module/proc/footprint_tiles() as num
 	return length(footprint)
 
-/datum/generated_station_module/proc/width()
+/datum/generated_station_module/proc/width() as num
 	return core_x2 ? core_x2 - core_x1 + 1 : x2 - x1 + 1
 
-/datum/generated_station_module/proc/height()
+/datum/generated_station_module/proc/height() as num
 	return core_y2 ? core_y2 - core_y1 + 1 : y2 - y1 + 1
 
-/datum/generated_station_module/proc/satisfies(datum/generated_room_definition/definition)
+/datum/generated_station_module/proc/satisfies(datum/generated_room_definition/definition) as num
 	if(!definition)
 		return FALSE
 	if(!length(footprint))
@@ -64,9 +64,9 @@
 /datum/generated_station_service_endpoint
 	var/id as text|null
 	var/department_node_id as text|null
-	var/service_id
-	var/x
-	var/y
+	var/service_id //: text|null
+	var/x as num|null
+	var/y as num|null
 	var/obj/effect/landmark/generated_station_service/landmark
 
 CAPABILITIES(/datum/generated_station_service_endpoint)
@@ -75,12 +75,12 @@ CAPABILITIES(/datum/generated_station_service_endpoint)
 
 /// A route between two service endpoints, stored in planner-local coordinates.
 /datum/generated_station_service_route
-	var/id
-	var/service_id
+	var/id as text|null
+	var/service_id //: text|null
 	var/from_endpoint_id as text|null
 	var/to_endpoint_id as text|null
-	var/list/path
-	var/list/physical_markers
+	var/list/path //: list(list(num))
+	var/list/physical_markers //: list(/obj/effect/landmark/generated_station_service_route)
 
 CAPABILITIES(/datum/generated_station_service_route)
 	owns_many(nameof(physical_markers))
@@ -93,24 +93,33 @@ CAPABILITIES(/datum/generated_station_service_route)
 
 /obj/effect/landmark/generated_station_department_core
 	name = "generated department control point"
-	var/station_id
+	// Owned by its station (materialization, endpoint or route): it ends with its owner and with a level wipe,
+	// never kept like a map landmark (lifecycle_keep()).
+	delete_me = TRUE
+	var/station_id //: text|null
 	var/department_node_id as text|null
-	var/module_role
+	var/module_role //: text|null
 
 /obj/effect/landmark/generated_station_service
 	name = "generated station service endpoint"
+	// Owned by its station (materialization, endpoint or route): it ends with its owner and with a level wipe,
+	// never kept like a map landmark (lifecycle_keep()).
+	delete_me = TRUE
 	invisibility = INVISIBILITY_ABSTRACT
-	var/station_id
+	var/station_id //: text|null
 	var/department_node_id as text|null
-	var/service_id
+	var/service_id //: text|null
 
 /obj/effect/landmark/generated_station_service_route
 	name = "generated station service route"
+	// Owned by its station (materialization, endpoint or route): it ends with its owner and with a level wipe,
+	// never kept like a map landmark (lifecycle_keep()).
+	delete_me = TRUE
 	invisibility = INVISIBILITY_ABSTRACT
-	var/station_id
-	var/service_id
+	var/station_id //: text|null
+	var/service_id as text|null
 
-GLOBAL_LIST_INIT(generated_station_module_role_table, list(
+GLOBAL_LIST_INIT(generated_station_module_role_table, list( //: list(text = list(text))
 	"command" = list("operations", "communications"),
 	"ai" = list("core", "support"),
 	"security" = list("operations", "brig"),
@@ -119,17 +128,17 @@ GLOBAL_LIST_INIT(generated_station_module_role_table, list(
 	"logistics" = list("cargo", "processing"),
 	"docking" = list("control", "berth"),
 ))
-GLOBAL_LIST_INIT(generated_station_module_role_table_default, list("control", "support"))
+GLOBAL_LIST_INIT(generated_station_module_role_table_default, list("control", "support")) //: list(text)
 
 /// Shared list; never write into it.
-/proc/generated_station_module_roles(department_id)
+/proc/generated_station_module_roles(department_id as text) as /list /*returns: list(text)*/
 	return GLOB.generated_station_module_role_table[department_id] || GLOB.generated_station_module_role_table_default
 
 /// Chooses a divider that satisfies both room contracts and wastes the least usable width.
-/datum/generated_station_materializer/proc/generated_module_division(datum/generated_station_layout_node/node, department_id, list/roles)
+/datum/generated_station_materializer/proc/generated_module_division(datum/generated_station_layout_node/node, department_id as text, list/roles) as /list /*returns: list(num)*/
 	var/interior_width = node.width - 2
 	var/interior_height = node.height - 2
-	var/list/best
+	var/list/best /*: list(num) */
 	for(var/split_vertical in list(TRUE, FALSE))
 		var/available = (split_vertical ? interior_width : interior_height) - 1
 		for(var/first_size in 3 to available - 3)
@@ -160,7 +169,7 @@ GLOBAL_LIST_INIT(generated_station_module_role_table_default, list("control", "s
 /// bent internal street. Room footprints include deterministic alcoves and
 /// setbacks so the room program, rather than a uniform quadrant, owns the
 /// department's usable space.
-/datum/generated_station_materializer/proc/build_large_department_modules(datum/generated_station_layout_node/node, department_id, list/roles)
+/datum/generated_station_materializer/proc/build_large_department_modules(datum/generated_station_layout_node/node, department_id as text, list/roles) as num
 	if(length(roles) < 2)
 		return FALSE
 	var/interior_x1 = node.x + 1
@@ -171,13 +180,13 @@ GLOBAL_LIST_INIT(generated_station_module_role_table_default, list("control", "s
 	var/street_y = round((interior_y1 + interior_y2) / 2)
 	if(street_x + 5 > interior_x2 || street_y + 5 > interior_y2)
 		return FALSE
-	var/list/bounds = list(
+	var/list/bounds /*: list(list(num)) */ = list(
 		list(interior_x1, interior_y1, street_x - 2, street_y - 2),
 		list(street_x + 2, interior_y1, interior_x2, street_y - 2),
 		list(interior_x1, street_y + 2, street_x - 2, interior_y2),
 		list(street_x + 2, street_y + 2, interior_x2, interior_y2),
 	)
-	var/static/list/shape_variants = list("northwest-notch", "south-bay", "service-notch", "foyer-wrap")
+	var/static/list/shape_variants /*: list(text) */ = list("northwest-notch", "south-bay", "service-notch", "foyer-wrap")
 
 	// Begin with structure everywhere. Floors are carved only where circulation
 	// or a solved room requires them, leaving useful wall thickness and alcoves.
@@ -200,10 +209,10 @@ GLOBAL_LIST_INIT(generated_station_module_role_table_default, list("control", "s
 	for(var/x in max(street_x + 5, interior_x1) to interior_x2)
 		for(var/y in max(interior_y1, street_y - 1) to min(interior_y2, street_y + 1))
 			carve_department_cluster_floor(node, x, y)
-	var/list/department_modules = list()
+	var/list/department_modules /*: list(/datum/generated_station_module) */ = list()
 	for(var/i in 1 to length(bounds))
 		var/role = roles[((i - 1) % length(roles)) + 1]
-		var/list/room_bounds = bounds[i]
+		var/list/room_bounds /*: list(num) */ = bounds[i]
 		var/datum/generated_room_definition/definition = generated_room_definition_for(department_id, role)
 		var/room_width = room_bounds[3] - room_bounds[1] + 1
 		var/room_height = room_bounds[4] - room_bounds[2] + 1
@@ -240,7 +249,7 @@ GLOBAL_LIST_INIT(generated_station_module_role_table_default, list("control", "s
 				carve_department_cluster_floor(node, x, y)
 		rel_add(result, nameof(result.modules), module)
 		department_modules += module
-	var/list/door_points = list(
+	var/list/door_points /*: list(list(num)) */ = list(
 		list(street_x - 1, round((bounds[1][2] + bounds[1][4]) / 2)),
 		list(street_x + 1, round((bounds[2][2] + bounds[2][4]) / 2)),
 		list(street_x - 1, round((bounds[3][2] + bounds[3][4]) / 2)),
@@ -265,7 +274,7 @@ GLOBAL_LIST_INIT(generated_station_module_role_table_default, list("control", "s
 	return TRUE
 
 /// Converts one planner-local position into finished department circulation.
-/datum/generated_station_materializer/proc/carve_department_cluster_floor(datum/generated_station_layout_node/node, local_x, local_y)
+/datum/generated_station_materializer/proc/carve_department_cluster_floor(datum/generated_station_layout_node/node, local_x as num, local_y as num) as null
 	var/turf/T = world_turf(local_x, local_y)
 	if(!T)
 		return
@@ -278,7 +287,7 @@ GLOBAL_LIST_INIT(generated_station_module_role_table_default, list("control", "s
 /// Returns TRUE for a small corner removed from an otherwise rectangular room.
 /// Each variant keeps the footprint connected while producing a different
 /// furnishing wall and a natural recess beside circulation.
-/proc/generated_station_cluster_notch(shape_variant, x, y, datum/generated_station_module/module)
+/proc/generated_station_cluster_notch(shape_variant as text, x as num, y as num, datum/generated_station_module/module) as num
 	switch(shape_variant)
 		if("northwest-notch")
 			return x <= module.x1 + 1 && y >= module.y2 - 1
@@ -291,28 +300,28 @@ GLOBAL_LIST_INIT(generated_station_module_role_table_default, list("control", "s
 	return FALSE
 
 /// Keeps a two-tile structural shoulder behind each exterior corner.
-/proc/generated_station_hull_setback(datum/generated_station_layout_node/node, x, y)
+/proc/generated_station_hull_setback(datum/generated_station_layout_node/node, x as num, y as num) as num
 	var/near_west = x == node.x + 1
 	var/near_east = x == node.x + node.width - 2
 	var/near_south = y == node.y + 1
 	var/near_north = y == node.y + node.height - 2
 	return (near_west || near_east) && (near_south || near_north)
 
-/datum/generated_station_materializer/proc/services_for_department(datum/generated_station_department_instance/department)
-	var/list/services = list(GENERATED_STATION_SERVICE_MAINTENANCE)
+/datum/generated_station_materializer/proc/services_for_department(datum/generated_station_department_instance/department) as /list /*returns: list(text)*/
+	var/list/services /*: list(text) */ = list(GENERATED_STATION_SERVICE_MAINTENANCE)
 	for(var/datum/generated_station_capability_requirement/requirement in department.definition().requirements)
 		services |= requirement.capability_id
 	for(var/datum/generated_station_capability_provision/provision in department.definition().provisions)
 		services |= provision.capability_id
 	return services
 
-/datum/generated_station_materializer/proc/build_service_endpoints()
+/datum/generated_station_materializer/proc/build_service_endpoints() as null
 	for(var/datum/generated_station_layout_node/node in spec().layout_nodes)
 		var/datum/generated_station_department_instance/department = department_for_node(node)
 		if(!department)
 			continue
 		var/list/services = services_for_department(department)
-		var/list/available_turfs = list()
+		var/list/available_turfs /*: list(/turf) */ = list()
 		for(var/local_x in node.x + 1 to node.x + node.width - 2)
 			for(var/local_y in node.y + 1 to node.y + node.height - 2)
 				var/turf/candidate = world_turf(local_x, local_y)
@@ -336,13 +345,13 @@ GLOBAL_LIST_INIT(generated_station_module_role_table_default, list("control", "s
 			rel_add(result, nameof(result.service_endpoints), endpoint)
 		generation_checkpoint("Building service endpoints", 48)
 
-/datum/generated_station_materializer/proc/endpoint_for(node_id, service_id)
+/datum/generated_station_materializer/proc/endpoint_for(node_id as text, service_id as text) as /datum/generated_station_service_endpoint
 	for(var/datum/generated_station_service_endpoint/endpoint in result.service_endpoints)
 		if(endpoint.department_node_id == node_id && endpoint.service_id == service_id)
 			return endpoint
 	return null
 
-/datum/generated_station_materializer/proc/service_for_utility_edge(datum/generated_station_layout_edge/edge)
+/datum/generated_station_materializer/proc/service_for_utility_edge(datum/generated_station_layout_edge/edge) as text
 	if(edge.service_id)
 		return edge.service_id
 	var/datum/generated_station_layout_node/from_node = node_by_id(edge.from_node_id)
@@ -355,7 +364,7 @@ GLOBAL_LIST_INIT(generated_station_module_role_table_default, list("control", "s
 				return provision.capability_id
 	return null
 
-/datum/generated_station_materializer/proc/build_service_route(route_id, service_id, datum/generated_station_service_endpoint/start_endpoint, datum/generated_station_service_endpoint/end_endpoint)
+/datum/generated_station_materializer/proc/build_service_route(route_id as text, service_id as text, datum/generated_station_service_endpoint/start_endpoint, datum/generated_station_service_endpoint/end_endpoint) as null
 	if(!start_endpoint || !end_endpoint)
 		return
 	var/datum/generated_station_service_route/route = new
@@ -364,11 +373,11 @@ GLOBAL_LIST_INIT(generated_station_module_role_table_default, list("control", "s
 	route.from_endpoint_id = start_endpoint.id
 	route.to_endpoint_id = end_endpoint.id
 	for(var/x in min(start_endpoint.x, end_endpoint.x) to max(start_endpoint.x, end_endpoint.x))
-		route.path += list(list(x, start_endpoint.y))
+		LAZYADD(route.path, list(list(x, start_endpoint.y)))
 	for(var/y in min(start_endpoint.y, end_endpoint.y) to max(start_endpoint.y, end_endpoint.y))
 		if(y == start_endpoint.y)
 			continue
-		route.path += list(list(end_endpoint.x, y))
+		LAZYADD(route.path, list(list(end_endpoint.x, y)))
 	var/point_index = 0
 	for(var/list/point in route.path)
 		point_index++
@@ -383,7 +392,7 @@ GLOBAL_LIST_INIT(generated_station_module_role_table_default, list("control", "s
 		generation_checkpoint("Building service routes", 49)
 	rel_add(result, nameof(result.service_routes), route)
 
-/datum/generated_station_materializer/proc/build_services()
+/datum/generated_station_materializer/proc/build_services() as null
 	build_service_endpoints()
 	var/datum/generated_station_service_route/maintenance_route = new
 	maintenance_route.id = "maintenance-physical"
@@ -391,8 +400,8 @@ GLOBAL_LIST_INIT(generated_station_module_role_table_default, list("control", "s
 	var/maintenance_index = 0
 	for(var/key in spec().maintenance_tiles)
 		maintenance_index++
-		var/list/parts = splittext(key, ",")
-		maintenance_route.path += list(list(text2num(parts[1]), text2num(parts[2])))
+		var/list/parts /*: list(text) */ = splittext(key, ",")
+		LAZYADD(maintenance_route.path, list(list(text2num(parts[1]), text2num(parts[2]))))
 		var/turf/T = world_turf(text2num(parts[1]), text2num(parts[2]))
 		if(T && (maintenance_index == 1 || maintenance_index == length(spec().maintenance_tiles) || !(maintenance_index % 8)))
 			var/obj/effect/landmark/generated_station_service_route/marker = new(T)
@@ -409,9 +418,9 @@ GLOBAL_LIST_INIT(generated_station_module_role_table_default, list("control", "s
 
 /datum/generated_station_materialization/proc/validate_services(datum/generated_station_spec/spec, datum/generated_station_materializer/materializer) as /datum/generated_station_validation_result
 	var/datum/generated_station_validation_result/validation = new
-	var/list/maintenance_floors = list()
+	var/list/maintenance_floors /*: list(/turf/simulated/floor = num) */ = list()
 	for(var/key in spec.maintenance_tiles)
-		var/list/parts = splittext(key, ",")
+		var/list/parts /*: list(text) */ = splittext(key, ",")
 		var/turf/T = world_turf(text2num(parts[1]), text2num(parts[2]))
 		if(!istype(T, /turf/simulated/floor) || get_area(T) != maintenance_area())
 			validation.add(GENERATED_STATION_ISSUE_ERROR, "maintenance-turf-mismatch", "Planned maintenance is not physical maintenance flooring.", key)
@@ -421,8 +430,8 @@ GLOBAL_LIST_INIT(generated_station_module_role_table_default, list("control", "s
 			validation.add(GENERATED_STATION_ISSUE_ERROR, "maintenance-door-missing", "Planned maintenance access has no maintenance airlock.", key)
 		materializer?.generation_checkpoint("Validating maintenance services", 56)
 	if(length(maintenance_floors))
-		var/list/reached = list()
-		var/list/frontier = list(maintenance_floors[1])
+		var/list/reached /*: list(/turf = num) */ = list()
+		var/list/frontier /*: list(/turf|/turf/simulated/floor) */ = list(maintenance_floors[1])
 		while(length(frontier))
 			var/turf/current = frontier[length(frontier)]
 			frontier.len--
@@ -441,7 +450,7 @@ GLOBAL_LIST_INIT(generated_station_module_role_table_default, list("control", "s
 	for(var/datum/generated_station_layout_node/node in spec.layout_nodes)
 		var/has_maintenance_access = FALSE
 		for(var/key in spec.maintenance_doors)
-			var/list/parts = splittext(key, ",")
+			var/list/parts /*: list(text) */ = splittext(key, ",")
 			var/turf/door_turf = world_turf(text2num(parts[1]), text2num(parts[2]))
 			for(var/direction in GLOB.cardinal)
 				var/area/generated_station/neighbor_area = get_area(get_step(door_turf, direction))

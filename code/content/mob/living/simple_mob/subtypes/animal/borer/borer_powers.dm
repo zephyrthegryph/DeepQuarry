@@ -1,17 +1,17 @@
 /**
  * Put a nearby target to sleep to allow for infestation.
  */
-/mob/living/simple_mob/animal/borer/proc/knockout_victim_ready(datum/act/op/A)
+/mob/living/simple_mob/animal/borer/proc/knockout_victim_ready(datum/act/op/A) as text
 	if(ELAPSED(src, used_dominate, CLOCK_WORLD) < 150)
 		return span_warning("You cannot use that ability again so soon.")
 	if(src?.borer_host())
 		return span_warning("You cannot do that from within a host body.")
 	return stat ? span_warning("You cannot do that in your current state.") : null
 
-/mob/living/simple_mob/animal/borer/proc/knockout_victim()
+/mob/living/simple_mob/animal/borer/proc/knockout_victim() as null
 	var/attack_range = 5
-	var/list/choices = list()
-	for(var/mob/living/carbon/human/attackable in view(attack_range,src))
+	var/list/choices /*: list(/mob/living/carbon/human) */ = list()
+	for(var/mob/living/carbon/human/attackable in exterior_seen(attack_range,src))
 		if(attackable.stat != DEAD && !attackable.has_brain_worms())
 			choices += attackable
 	if(ELAPSED(src, used_dominate, CLOCK_WORLD) < 150)
@@ -26,19 +26,19 @@
 		return
 	psychic_knockout(choices[1])
 
-/mob/living/simple_mob/animal/borer/proc/knockout_victim_op(datum/act/op/A)
+/mob/living/simple_mob/animal/borer/proc/knockout_victim_op(datum/act/op/A) as null
 	knockout_victim()
 
-/mob/living/simple_mob/animal/borer/proc/knockout_target_chosen(datum/act/request/A)
+/mob/living/simple_mob/animal/borer/proc/knockout_target_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	psychic_knockout(A.answer.value)
 
-/mob/living/simple_mob/animal/borer/proc/psychic_knockout(mob/living/carbon/human/attack_target)
+/mob/living/simple_mob/animal/borer/proc/psychic_knockout(mob/living/carbon/human/attack_target) as null
 	var/attack_range = 5
 	if(ELAPSED(src, used_dominate, CLOCK_WORLD) < 150 || src?.borer_host())
 		return
-	if(!(attack_target in view(attack_range,src)))
+	if(!(attack_target in exterior_seen(attack_range,src)))
 		to_chat(src, span_warning("\The [attack_target] escaped your influence..."))
 		return
 	if(attack_target.has_brain_worms())
@@ -54,14 +54,14 @@
 /**
  * Crawls inside of a target mob, and adds the borer as an implant to the mob's brain. If no brain exists the body will become a borer husk zombie.
  */
-/mob/living/simple_mob/animal/borer/proc/infest_host_ready(datum/act/op/A)
+/mob/living/simple_mob/animal/borer/proc/infest_host_ready(datum/act/op/A) as text
 	if(src?.borer_host())
 		return span_warning("You are already within a host.")
 	return stat ? span_warning("You cannot infest a target in your current state.") : null
 
-/mob/living/simple_mob/animal/borer/proc/infest()
-	var/list/choices = list()
-	for(var/mob/living/carbon/human/check_target in view(1,src))
+/mob/living/simple_mob/animal/borer/proc/infest() as null
+	var/list/choices /*: list(/mob/living/carbon/human) */ = list()
+	for(var/mob/living/carbon/human/check_target in exterior_seen(1,src))
 		if(Adjacent(check_target) && !check_target.has_brain_worms())
 			choices += check_target
 	if(!choices.len)
@@ -73,11 +73,12 @@
 		return
 	infest_target(choices[1])
 
-/mob/living/simple_mob/animal/borer/proc/infest_host_op(datum/act/op/A)
+/mob/living/simple_mob/animal/borer/proc/infest_host_op(datum/act/op/A) as null
 	infest()
 
 /// Re-checked on the answer: still conscious and hostless, and next to the one picked.
 /datum/prompt/choice/borer_infest
+	value = null //: /mob/living/carbon/human|null
 	title = "Target Choice"
 	question = "Who do you wish to infest?"
 	ask_flags = ASK_CONSCIOUS
@@ -93,17 +94,17 @@
 		return "gone"
 	return (!B.borer_host() && B.Adjacent(selected)) ? null : "unable"
 
-/mob/living/simple_mob/animal/borer/proc/infest_target_chosen(datum/act/request/A)
+/mob/living/simple_mob/animal/borer/proc/infest_target_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	infest_target(A.answer.value)
 
 /// The "infest" op was interrupted: the target moved away, or the borer did.
-/mob/living/simple_mob/animal/borer/proc/infest_dislodged(datum/act/op/A)
+/mob/living/simple_mob/animal/borer/proc/infest_dislodged(datum/act/op/A) as null
 	to_chat(src, span_danger("As [A.target] moves away, you are dislodged and fall to the ground."), type = MESSAGE_TYPE_WARNING)
 
 /// The start of the "infest" op: what the borer and its target are told, by whether a helmet is in the way.
-/mob/living/simple_mob/animal/borer/proc/infest_started(datum/act/op/A)
+/mob/living/simple_mob/animal/borer/proc/infest_started(datum/act/op/A) as null
 	var/mob/living/carbon/human/infest_target = A.target
 	if(infest_target.check_head_coverage())
 		to_chat(src, span_alien("You begin to flatten and squirm into \the [infest_target]'s helmet to find a way inside them."))
@@ -113,13 +114,13 @@
 		to_chat(src, span_alien("You slither up to \the [infest_target] and begin probing at their ear canal..."))
 
 /// How long entering takes: longer past a helmet.
-/mob/living/simple_mob/animal/borer/proc/infest_wait(datum/act/op/A)
+/mob/living/simple_mob/animal/borer/proc/infest_wait(datum/act/op/A) as num
 	var/mob/living/carbon/human/infest_target = A.target
 	return infest_target.check_head_coverage() ? 5.5 SECONDS : 3 SECONDS
 
 /// Refuses entering a target while the borer is not conscious or the target has no brain to bond to (checked before the wait and again at its end;
 /// reach() keeps the target in range).
-/mob/living/simple_mob/animal/borer/proc/infest_refusal(datum/act/op/A)
+/mob/living/simple_mob/animal/borer/proc/infest_refusal(datum/act/op/A) as text
 	var/mob/living/carbon/human/infest_target = A.target
 	if(stat)
 		return span_warning("You cannot infest \the [infest_target] in your current state.")
@@ -127,7 +128,7 @@
 		return span_danger("\The [infest_target] has no brain to bond to!")
 	return null
 
-/mob/living/simple_mob/animal/borer/proc/infest_done(datum/act/op/A)
+/mob/living/simple_mob/animal/borer/proc/infest_done(datum/act/op/A) as null
 	var/mob/living/carbon/human/infest_target = A.target
 	var/mob/living/carbon/human/host
 	if(!infest_target || QDELETED(src))
@@ -154,7 +155,7 @@
 
 	add_attack_logs(src, host, "infested target (borer)")
 
-/mob/living/simple_mob/animal/borer/proc/infest_target(mob/living/carbon/human/infest_target)
+/mob/living/simple_mob/animal/borer/proc/infest_target(mob/living/carbon/human/infest_target) as null
 	if(!istype(infest_target))
 		to_chat(src, span_warning("\The [infest_target] is not suitable for infestation..."))
 		return
@@ -179,19 +180,19 @@
 /**
  * Releases chemicals from the borer into their host. Can be used as a standalone chemist in your head for an antag cooperating with their borer.
  */
-/mob/living/simple_mob/animal/borer/proc/secrete_chemicals_ready(datum/act/op/A)
+/mob/living/simple_mob/animal/borer/proc/secrete_chemicals_ready(datum/act/op/A) /*returns: text|path*/
 	var/refusal = power_in_host_refusal() || power_docile_refusal()
 	if(refusal)
 		return refusal
 	return controlling ? span_warning("You cannot do that while in full control of a host.") : null
 
-/mob/living/simple_mob/animal/borer/proc/secrete_chemicals()
+/mob/living/simple_mob/animal/borer/proc/secrete_chemicals() as null
 	open_request(src, /datum/prompt/choice, PROC_REF(secrete_chemical_chosen), answerer = src, title = "Chemicals", question = "Select a chemical to secrete.", choices = borer_chem_list, timeout = 0)
 
-/mob/living/simple_mob/animal/borer/proc/secrete_chemicals_op(datum/act/op/A)
+/mob/living/simple_mob/animal/borer/proc/secrete_chemicals_op(datum/act/op/A) as null
 	secrete_chemicals()
 
-/mob/living/simple_mob/animal/borer/proc/secrete_chemical_chosen(datum/act/request/A)
+/mob/living/simple_mob/animal/borer/proc/secrete_chemical_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/injection_choice = A.answer.value
@@ -256,7 +257,7 @@
 	host.bloodstr.add_reagent(injecting_chem, injectsize)
 
 /// Does some basic regeneration on a host
-/mob/living/carbon/human/proc/jumpstart()
+/mob/living/carbon/human/proc/jumpstart() as null
 	set name = "Revive Host"
 	set desc = "Send a jolt of electricity through your host, reviving them."
 

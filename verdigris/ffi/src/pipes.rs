@@ -72,28 +72,102 @@ thread_local! {
     static RELEASE_TARGETS: RefCell<HashMap<EntityId, MixRef>> = RefCell::new(HashMap::new());
 }
 
+#[cfg(feature = "inproc")]
+checkpoint_locals! {
+    RELEASE_TARGETS: HashMap<EntityId, MixRef>,
+    DOCK_TOPOLOGY: bool,
+    STAGED: Vec<SideOwner>,
+    SETTLED: FxHashMap<u32, Settled>,
+    STAGED_KEYS: Vec<Option<(u32, SettleKey)>>,
+    STAGE_PASS: u64,
+}
+
+thread_local! {
+    /// The dock transaction changed pipe topology outside a DM commit (a pair
+    /// made or split, an edge held or restored): the next frame tells DM once
+    /// ([`take_dock_topology`], `NATIVE_NOTICE_PIPE_DOCK`).
+    static DOCK_TOPOLOGY: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Marks that a dock pass moved pipe regions (`crate::world`'s `dock_pipes`).
+#[cfg_attr(not(feature = "inproc"), allow(dead_code))]
+pub(crate) fn note_dock_topology() {
+    DOCK_TOPOLOGY.with(|d| d.set(true));
+}
+
+/// Whether a dock pass moved pipe regions since the last call (the frame
+/// raises one `NATIVE_NOTICE_PIPE_DOCK` for it).
+pub(crate) fn take_dock_topology() -> bool {
+    DOCK_TOPOLOGY.with(|d| d.replace(false))
+}
+
+/// Every port a dock holds paired now, each once, as entity handles (both
+/// ends of every pair): DM treats such an end as joined, not open, so a
+/// docked line does not vent through it (`SSair.rust_apply_dock_ends()`).
+/// @dm-signature () -> list(num)
+#[auxmacros::bind("/proc/vg_pipe_dock_ends")]
+fn pipe_dock_ends() -> Result<HostValue> {
+    let ends = with_world(|w| {
+        let host = w.network::<Pipes>().map_err(|e| eyre!("{e}"))?;
+        let mut ends: Vec<EntityId> = host.pairs().iter().flat_map(|p| [p.2, p.3]).collect();
+        ends.sort_unstable_by_key(|e| e.bits());
+        ends.dedup();
+        Ok(ends.into_iter().map(entity::entity_value).collect::<Vec<f32>>())
+    })?;
+    crate::arg::number_list(&ends)
+}
+
 /// A port or device handle from DM (an entity `SSvg.bind_datum()` minted).
 fn handle_entity(v: &HostValue) -> Result<EntityId> {
     entity::decode(num(v)?)
 }
 
+/// A port's placement from DM: its turf `x, y, z` (1-based, stored
+/// coordinates) and its socket (`vg_gas::dock::Socket::pack`, `0`: none) as
+/// the node's cell (power's packed turf key) and kind. A null or zero turf
+/// is unplaced (`NO_CELL`, kind 0): the port is never a dock end.
+fn port_site(x: &HostValue, y: &HostValue, z: &HostValue, socket: &HostValue) -> (u32, u16) {
+    let part = |v: &HostValue| {
+        if v.is_null() {
+            return 0;
+        }
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        num(v).map_or(0, |n| if n.is_finite() && n >= 0.0 { n as u32 } else { 0 })
+    };
+    let (x, y, z) = (part(x), part(y), part(z));
+    if x == 0 || y == 0 || z == 0 || x > 1023 || y > 1023 {
+        return (vg_core::network::NO_CELL, 0);
+    }
+    #[allow(clippy::cast_possible_truncation)]
+    let kind = part(socket).min(u32::from(u16::MAX)) as u16;
+    (vg_power::dock::pack(x, y, z), kind)
+}
+
 /// Adds port `port` (its entity handle) holding the gas from
 /// `mixture_handle` (a `datum/gas_mixture` handle; `0`/invalid: empty), or
-/// changes its volume if it already exists. Returns whether it succeeded.
+/// changes its volume if it already exists. `x, y, z` are the port's turf
+/// and `socket` where it opens and what it is (`vg_gas::dock::Socket`): the
+/// one place a port's placement is written, kept on its node for the dock
+/// transaction (a re-registered port moves in place). Omitted (null): an
+/// unplaced port. Returns whether it succeeded.
+/// @dm-signature (port: num, mixture_handle: num, volume: num, x: num, y: num, z: num, socket: num) -> num
 #[auxmacros::bind("/proc/vg_pipe_upsert")]
 fn pipe_upsert(
     port: HostValue,
     mixture_handle: HostValue,
     volume: HostValue,
+    x: HostValue,
+    y: HostValue,
+    z: HostValue,
+    socket: HostValue,
 ) -> Result<HostValue> {
     let e = handle_entity(&port)?;
     let volume = num(&volume)?;
     let source = mixture_arg(&mixture_handle)?;
-    let fresh = with_world(|w| {
-        Ok(w.network::<Pipes>()
-            .map_err(|e| eyre!("{e}"))?
-            .node_of(e)
-            .is_none())
+    let (cell, kind) = port_site(&x, &y, &z, &socket);
+    let (fresh, old_cell) = with_world(|w| {
+        let host = w.network::<Pipes>().map_err(|e| eyre!("{e}"))?;
+        Ok((host.node_of(e).is_none(), host.node_site(e).map(|s| s.0)))
     })?;
     // Outside the world borrow: a turf or pipe mixture reads the world.
     let gas = if fresh {
@@ -105,8 +179,9 @@ fn pipe_upsert(
         w.edit_network::<Pipes>(move |host| {
             if host.node_of(e).is_some() {
                 let _ = host.set_node_data(e, volume);
+                host.set_node_site(e, cell, kind);
             } else {
-                let _ = host.bind_node(e, 0, 0, volume);
+                let _ = host.bind_node(e, cell, kind, volume);
             }
         })
         .map_err(|e| eyre!("{e}"))?;
@@ -121,25 +196,64 @@ fn pipe_upsert(
             })
             .map_err(|e| eyre!("{e}"))?;
         }
+        // A port built, re-registered (rotated, moved) or replaced on a docked face is matched again now.
+        let cells: Vec<u32> = old_cell.into_iter().chain([cell]).collect();
+        crate::world::redock_pipes(w, &cells, if fresh { "pipe port added" } else { "pipe port re-registered" });
         Ok(ok)
     })?;
     Ok(ok.into())
 }
 
+/// A socket's placed bit (`vg_gas::dock::Socket::pack`, bit 15).
+/// @dm-define VG_PIPE_SOCKET_PLACED
+pub const PIPE_SOCKET_PLACED: u32 = 32768;
+/// Where a socket's piping layer starts (three bits).
+/// @dm-define VG_PIPE_SOCKET_LAYER_SHIFT
+pub const PIPE_SOCKET_LAYER_SHIFT: u32 = 4;
+/// Where a socket's family (`connect_types`) starts (six bits).
+/// @dm-define VG_PIPE_SOCKET_FAMILY_SHIFT
+pub const PIPE_SOCKET_FAMILY_SHIFT: u32 = 7;
+/// A socket's bit for a port that opens `UP` (an upward pipe's vertical end: it pairs across a vertical seam link with a `DOWN` end).
+/// @dm-define VG_PIPE_SOCKET_UP
+pub const PIPE_SOCKET_UP: u32 = 8192;
+/// A socket's bit for a port that opens `DOWN`.
+/// @dm-define VG_PIPE_SOCKET_DOWN
+pub const PIPE_SOCKET_DOWN: u32 = 16384;
+const _: () = assert!(PIPE_SOCKET_UP == vg_gas::dock::OPENS_UP as u32 && PIPE_SOCKET_DOWN == vg_gas::dock::OPENS_DOWN as u32);
+
+// DM builds a socket from these defines; they must stay the packing `Socket::pack` reads.
+const _: () = assert!(
+    vg_gas::dock::Socket { dirs: 1, layer: 5, family: 0x21 }.pack() as u32
+        == PIPE_SOCKET_PLACED | 1 | (5 << PIPE_SOCKET_LAYER_SHIFT) | (0x21 << PIPE_SOCKET_FAMILY_SHIFT)
+);
+const _: () = assert!(
+    vg_gas::dock::Socket { dirs: 2 | 16, layer: 2, family: 0x20 }.pack() as u32
+        == PIPE_SOCKET_PLACED | 2 | PIPE_SOCKET_UP | (2 << PIPE_SOCKET_LAYER_SHIFT) | (0x20 << PIPE_SOCKET_FAMILY_SHIFT)
+);
+const _: () = assert!(
+    vg_gas::dock::Socket { dirs: 1 | 32, layer: 1, family: 1 }.pack() as u32
+        == PIPE_SOCKET_PLACED | 1 | PIPE_SOCKET_DOWN | (1 << PIPE_SOCKET_LAYER_SHIFT) | (1 << PIPE_SOCKET_FAMILY_SHIFT)
+);
+
+/// The values in one [`pipe_upsert_list`] row.
+/// @dm-define VG_PIPE_UPSERT_ROW
+pub const PIPE_UPSERT_ROW: usize = 7;
+
 /// Map-load topology in one call (`doc/rewrite/init_and_turfs.md` §3.3
-/// step 4): [`pipe_upsert`] for every `port, mixture_handle, volume` triple
-/// in the flat list `triples`. Returns how many succeeded (a bad row is
-/// skipped, not an error).
+/// step 4): [`pipe_upsert`] for every `port, mixture_handle, volume, x, y,
+/// z, socket` row ([`PIPE_UPSERT_ROW`] values) in the flat list `rows`.
+/// Returns how many succeeded (a bad row is skipped, not an error).
+/// @dm-signature (rows: list(num)) -> num
 #[auxmacros::bind("/proc/vg_pipe_upsert_list")]
-fn pipe_upsert_list(triples: HostValue) -> Result<HostValue> {
-    let values = triples.held_list()?;
-    if values.len() % 3 != 0 {
-        bail!("triples must be a flat port, mixture_handle, volume list");
+fn pipe_upsert_list(rows: HostValue) -> Result<HostValue> {
+    let values = rows.held_list()?;
+    if values.len() % PIPE_UPSERT_ROW != 0 {
+        bail!("rows must be a flat port, mixture_handle, volume, x, y, z, socket list");
     }
     let mut ok = 0u32;
-    for t in values.chunks_exact(3) {
+    for t in values.chunks_exact(PIPE_UPSERT_ROW) {
         // One bad row (an unbound handle) doesn't lose the map's other ports.
-        if pipe_upsert(t[0], t[1], t[2]).is_ok_and(|v| v.is_true()) {
+        if pipe_upsert(t[0], t[1], t[2], t[3], t[4], t[5], t[6]).is_ok_and(|v| v.is_true()) {
             ok += 1;
         }
     }
@@ -174,6 +288,7 @@ fn gas_from_ref(source: Option<MixRef>) -> PipeGas {
 
 /// Removes a port; its gas share is released, to `mixture_handle` if given
 /// (else discarded -- `RUST_PIPE_OP_REMOVE`/`REMOVE_TO_MIXTURE`).
+/// @dm-signature (port: num, mixture_handle: num) -> num
 #[auxmacros::bind("/proc/vg_pipe_remove")]
 fn pipe_remove(port: HostValue, mixture_handle: HostValue) -> Result<HostValue> {
     let e = handle_entity(&port)?;
@@ -184,18 +299,31 @@ fn pipe_remove(port: HostValue, mixture_handle: HostValue) -> Result<HostValue> 
         RELEASE_TARGETS.with(|r| r.borrow_mut().insert(e, target));
     }
     with_world(|w| {
+        let old = port_cells(w, &[e]);
         w.edit_network::<Pipes>(move |host| host.unbind_node(e))
             .map_err(|e| eyre!("{e}"))?;
+        // A removed end's partner across a docked face may meet another end there.
+        crate::world::redock_pipes(w, &old, "pipe port removed");
         Ok(true)
     })?;
     target?;
     Ok(true.into())
 }
 
+/// The cells `ports` are placed on now (before a removal): the old ends of a docked face a
+/// re-evaluation must look at.
+fn port_cells(w: &World, ports: &[EntityId]) -> Vec<u32> {
+    w.network::<Pipes>().map_or_else(
+        |_| Vec::new(),
+        |host| ports.iter().filter_map(|&e| host.node_site(e).map(|s| s.0)).collect(),
+    )
+}
+
 /// Batched destroy's one pipe release (`doc/rewrite/init_and_turfs.md`
 /// §4.4 step 4): [`pipe_remove`] for every pair in `pairs`, a flat
 /// `port, mixture_handle, ...` list (`mixture_handle` 0: discard), in one
 /// topology edit. Zero/null or bad ports are skipped.
+/// @dm-signature (pairs: list(num)) -> null
 #[auxmacros::bind("/proc/vg_pipe_remove_list")]
 fn pipe_remove_list(pairs: HostValue) -> Result<HostValue> {
     let values = pairs.held_list()?;
@@ -223,12 +351,15 @@ fn pipe_remove_list(pairs: HostValue) -> Result<HostValue> {
         return Ok(HostValue::null());
     }
     with_world(|w| {
+        let old = port_cells(w, &doomed);
         w.edit_network::<Pipes>(move |host| {
             for e in doomed {
                 host.unbind_node(e);
             }
         })
-        .map_err(|e| eyre!("{e}"))
+        .map_err(|e| eyre!("{e}"))?;
+        crate::world::redock_pipes(w, &old, "pipe ports removed");
+        Ok(())
     })?;
     if let Some(err) = refused {
         return Err(err);
@@ -239,6 +370,7 @@ fn pipe_remove_list(pairs: HostValue) -> Result<HostValue> {
 /// Connects two ports' nodes directly (`NetworkHost::connect_entities`,
 /// bypassing any geometric connection rule -- pipes manage topology
 /// explicitly).
+/// @dm-signature (port_a: num, port_b: num) -> num
 #[auxmacros::bind("/proc/vg_pipe_connect")]
 fn pipe_connect(port_a: HostValue, port_b: HostValue) -> Result<HostValue> {
     let (ea, eb) = (handle_entity(&port_a)?, handle_entity(&port_b)?);
@@ -254,6 +386,7 @@ fn pipe_connect(port_a: HostValue, port_b: HostValue) -> Result<HostValue> {
 
 /// Map-load edges in one call: [`pipe_connect`] for every pair in the flat
 /// `port_a, port_b, ...` list `pairs`, in one topology edit.
+/// @dm-signature (pairs: list(num)) -> null
 #[auxmacros::bind("/proc/vg_pipe_connect_list")]
 fn pipe_connect_list(pairs: HostValue) -> Result<HostValue> {
     let values = pairs.held_list()?;
@@ -277,6 +410,7 @@ fn pipe_connect_list(pairs: HostValue) -> Result<HostValue> {
     Ok(HostValue::null())
 }
 
+/// @dm-signature (port_a: num, port_b: num) -> null
 #[auxmacros::bind("/proc/vg_pipe_disconnect")]
 fn pipe_disconnect(port_a: HostValue, port_b: HostValue) -> Result<HostValue> {
     let (ea, eb) = (handle_entity(&port_a)?, handle_entity(&port_b)?);
@@ -289,6 +423,7 @@ fn pipe_disconnect(port_a: HostValue, port_b: HostValue) -> Result<HostValue> {
 }
 
 /// Drops every port (a map reload).
+/// @dm-signature () -> null
 #[auxmacros::bind("/proc/vg_pipe_clear")]
 fn pipe_clear() -> Result<HostValue> {
     RELEASE_TARGETS.with(|r| r.borrow_mut().clear());
@@ -308,8 +443,14 @@ fn pipe_clear() -> Result<HostValue> {
 /// prior_count, volume, ports..., prior_region_handles...` (`volume < 0`:
 /// the region is gone) -- the exact wire shape `rust_apply_pipe_topology`
 /// already parses.
+/// @dm-signature () -> list
 #[auxmacros::bind("/proc/vg_pipe_commit")]
 fn pipe_commit() -> Result<HostValue> {
+    crate::arg::number_list(&commit_pipes()?)
+}
+
+/// [`pipe_commit`]'s work: commits, delivers released gas, and returns the flat region rows.
+fn commit_pipes() -> Result<Vec<f32>> {
     let mut released: Vec<(MixRef, PipeGas)> = Vec::new();
     let out = with_world(|w| {
         w.commit_network::<Pipes>();
@@ -331,7 +472,15 @@ fn pipe_commit() -> Result<HostValue> {
                 released.push((target, payload));
             }
         }
-        let transitions = w.drain_transitions::<Pipes>();
+        let mut transitions = w.drain_transitions::<Pipes>();
+        // Several world frames may have elapsed since DM last published
+        // wrappers. Each row is a full snapshot, including tombstones.
+        // Do not bind a port to an intermediate, already retired region.
+        // Releases above are deltas and must all be delivered.
+        let mut seen = std::collections::HashSet::with_capacity(transitions.len());
+        transitions.reverse();
+        transitions.retain(|row| seen.insert(row.region));
+        transitions.reverse();
         // Fill the final contiguous publication in transition order. A prior
         // region may no longer own a slot, so patch its count after lookup.
         let mut out = Vec::with_capacity(
@@ -371,7 +520,7 @@ fn pipe_commit() -> Result<HostValue> {
     for (target, payload) in released {
         mix::add_amounts(target, &payload.amounts(), payload.temperature);
     }
-    crate::arg::number_list(&out)
+    Ok(out)
 }
 
 /// A region slot as DM's gas handle for it (`vg_bind_handle` takes it).
@@ -404,6 +553,7 @@ fn region_volume(w: &World, raw: u32) -> f32 {
 /// (`vg_bind_gas`, generated), and setting its `device` field to this
 /// device's `vg_entity` handle -- no bespoke bind here, just the generic
 /// `vg_component_*` accessors every component gets.
+/// @dm-signature (id: num, port_a: num, port_b: num) -> num
 #[auxmacros::bind("/proc/vg_pipe_device_set")]
 fn pipe_device_set(id: HostValue, port_a: HostValue, port_b: HostValue) -> Result<HostValue> {
     let e = handle_entity(&id)?;
@@ -421,6 +571,7 @@ fn pipe_device_set(id: HostValue, port_a: HostValue, port_b: HostValue) -> Resul
 /// [`pipe_device_set`] for every `device, port_a, port_b` triple in the flat
 /// list `triples`, in one call (round-start device registration). Returns how
 /// many succeeded; a bad row is skipped, not an error.
+/// @dm-signature (triples: list(num)) -> num
 #[auxmacros::bind("/proc/vg_pipe_device_set_list")]
 fn pipe_device_set_list(triples: HostValue) -> Result<HostValue> {
     let values = triples.held_list()?;
@@ -449,6 +600,7 @@ const fn turf_cell(r: Option<MixRef>) -> Option<u32> {
     }
 }
 
+/// @dm-signature (id: num, port_a: num, turf_air: num) -> num
 #[auxmacros::bind("/proc/vg_pipe_device_set_turf")]
 fn pipe_device_set_turf(
     id: HostValue,
@@ -470,6 +622,7 @@ fn pipe_device_set_turf(
     Ok(ok.into())
 }
 
+/// @dm-signature (id: num) -> num
 #[auxmacros::bind("/proc/vg_pipe_device_remove")]
 fn pipe_device_remove(id: HostValue) -> Result<HostValue> {
     let e = handle_entity(&id)?;
@@ -508,6 +661,7 @@ struct DeviceLaws {
 /// A set of rows' write stamps, folded: a stamp is never reused and a rewrite takes a new, larger one, so the count,
 /// the largest and the sum together differ whenever a row was written, added or removed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "inproc", derive(serde::Serialize, serde::Deserialize))]
 struct Sig {
     n: u32,
     max: u64,
@@ -528,19 +682,17 @@ type BudgetGroups = FxHashMap<u32, Vec<(u32, DeviceFlow)>>;
 fn device_law_index(w: &World) -> (FxHashMap<u32, DeviceLaws>, BudgetGroups) {
     let mut index: FxHashMap<u32, DeviceLaws> = FxHashMap::default();
     let mut groups = BudgetGroups::default();
-    for e in w.entities_with::<DeviceFlow>() {
-        if let Some(row) = w.read::<DeviceFlow>(e) {
-            let stamp = w.row_stamp::<DeviceFlow>(e).unwrap_or(0);
-            let law = index.entry(row.device).or_default();
-            law.flow_sig.add(stamp);
-            if row.is_budget() {
-                law.in_group = true;
-                groups.entry(row.group).or_default().push((row.device, row));
-            } else {
-                law.flows.push(row.flow());
-            }
+    w.visit_rows::<DeviceFlow>(|_, row, version| {
+        let stamp = version.unwrap_or(0);
+        let law = index.entry(row.device).or_default();
+        law.flow_sig.add(stamp);
+        if row.is_budget() {
+            law.in_group = true;
+            groups.entry(row.group).or_default().push((row.device, row));
+        } else {
+            law.flows.push(row.flow());
         }
-    }
+    });
     // A pump's, gate's, vent's... flow is its own component's settings (rust_bindings.md section 14): the device is that
     // component's entity.
     single_flow::<Pump>(w, &mut index, Pump::flow);
@@ -550,16 +702,13 @@ fn device_law_index(w: &World) -> (FxHashMap<u32, DeviceLaws>, BudgetGroups) {
     single_flow::<VentPump>(w, &mut index, VentPump::flow);
     single_flow::<Scrubber>(w, &mut index, Scrubber::flow);
     single_flow::<OutletInjector>(w, &mut index, OutletInjector::flow);
-    for e in w.entities_with::<DeviceValve>() {
-        if let Some(v) = w.read::<DeviceValve>(e) {
-            let law = index.entry(v.device).or_default();
-            law.valve_sig
-                .add(w.row_stamp::<DeviceValve>(e).unwrap_or(0));
-            if v.open {
-                law.valve_open = true;
-            }
+    w.visit_rows::<DeviceValve>(|_, v, version| {
+        let law = index.entry(v.device).or_default();
+        law.valve_sig.add(version.unwrap_or(0));
+        if v.open {
+            law.valve_open = true;
         }
-    }
+    });
     (index, groups)
 }
 
@@ -569,13 +718,11 @@ fn single_flow<C: Component>(
     index: &mut FxHashMap<u32, DeviceLaws>,
     flow: impl Fn(&C) -> Option<Flow>,
 ) {
-    for e in w.entities_with::<C>() {
-        if let Some(row) = w.read::<C>(e) {
-            let law = index.entry(e.index()).or_default();
-            law.flow_sig.add(w.row_stamp::<C>(e).unwrap_or(0));
-            law.flows.extend(flow(&row));
-        }
-    }
+    w.visit_rows::<C>(|e, row, version| {
+        let law = index.entry(e.index()).or_default();
+        law.flow_sig.add(version.unwrap_or(0));
+        law.flows.extend(flow(&row));
+    });
 }
 
 /// The gas mixture of the pipe region port `port` (a packed entity id) is in now: its DM-facing handle follows the port
@@ -588,6 +735,7 @@ pub(crate) fn port_mixture(w: &World, port: u32) -> Option<MixRef> {
 }
 
 /// Who owns a staged side, and what it held when it was read (a side is written back only if the step changed it).
+#[cfg_attr(feature = "inproc", derive(serde::Serialize, serde::Deserialize))]
 enum SideOwner {
     /// A pipe region's payload.
     Region {
@@ -613,7 +761,8 @@ thread_local! {
 /// One side of a device edge as the settle cache knows it, without reading its gas: a region by id and revision (the
 /// host bumps a region's revision on every payload write and every membership change), a turf by everything its probe
 /// reads.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, PartialEq)]
+#[cfg_attr(feature = "inproc", derive(serde::Serialize, serde::Deserialize))]
 enum SideKey {
     Region { id: u32, rev: u64 },
     Turf(crate::gas::TurfStamp),
@@ -629,7 +778,8 @@ enum SideId {
 /// Everything one device's job in a step is a function of, short of the step length (fixed by `WorldConfig::dt`): its
 /// flow and valve rows (write stamps), its edge (device handle and what each end resolves to) and both sides' gas.
 /// Equal keys give an equal job on an equal start, so a job that changed nothing from this key changes nothing again.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, PartialEq)]
+#[cfg_attr(feature = "inproc", derive(serde::Serialize, serde::Deserialize))]
 struct SettleKey {
     flows: Sig,
     valve: Sig,
@@ -648,6 +798,7 @@ impl SettleKey {
     }
 }
 
+#[cfg_attr(feature = "inproc", derive(serde::Serialize, serde::Deserialize))]
 struct Settled {
     key: SettleKey,
     seen: u64,
@@ -671,10 +822,10 @@ impl Staging {
         }
         let host = w.network::<Pipes>().ok()?;
         let region = host.network().region(id).ok()?;
-        let gas = *region.payload();
+        let gas = region.payload().clone();
         let at = self.sides.len();
         self.sides.push(DeviceSide {
-            gas,
+            gas: gas.clone(),
             volume: *region.summary(),
             touched: false,
         });
@@ -691,7 +842,7 @@ impl Staging {
         let (gas, volume) = crate::gas::turf_device_probe(w, cell)?;
         let at = self.sides.len();
         self.sides.push(DeviceSide {
-            gas,
+            gas: gas.clone(),
             volume,
             touched: false,
         });
@@ -790,9 +941,8 @@ pub(crate) fn stage_devices(w: &mut World) -> Result<()> {
         };
         // A settled device (its last step changed nothing, and nothing it depends on has changed since) is skipped,
         // unless a job running earlier in this step could have changed a side of it first.
-        let keyed = key.filter(|_| !law.in_group).map(|k| (e.index(), k));
-        if let Some((idx, k)) = &keyed {
-            if let Some(entry) = settled.get_mut(idx) {
+        if let Some(k) = key.as_ref().filter(|_| !law.in_group) {
+            if let Some(entry) = settled.get_mut(&e.index()) {
                 entry.seen = pass;
                 if entry.key == *k {
                     let (a, b) = k.side_ids();
@@ -822,7 +972,7 @@ pub(crate) fn stage_devices(w: &mut World) -> Result<()> {
                 touched.insert(ia);
                 touched.insert(ib);
             }
-            keys.push(keyed);
+            keys.push(key.filter(|_| !law.in_group).map(|k| (e.index(), k)));
             jobs.push(DeviceJob {
                 entity: entity::entity_value(e),
                 flows: law.flows.clone(),
@@ -939,6 +1089,17 @@ fn stage_budget(
     })
 }
 
+/// Prune once per authoritative publication, after all devices have
+/// contributed. Quantities remain observable even below one micromole.
+pub(crate) fn published_gas(mut gas: PipeGas) -> PipeGas {
+    if let Some((moles, heat)) = gas.prune_traces() {
+        let registry = crate::metrics::registry();
+        registry.counter("pipe.trace_picomoles").add((moles * 1e12).round() as u64);
+        registry.counter("pipe.trace_microjoules").add((heat * 1e6).round() as u64);
+    }
+    gas
+}
+
 /// Writes the stepped sides back (region payloads, each turf's difference) and returns a flat `device handle, moles,
 /// power_w, target_reached` list per device that moved something or drew power (each becomes a
 /// `NATIVE_NOTICE_PIPE_DEVICE` notice). Clears the global; a side the step did not change is not written.
@@ -965,7 +1126,7 @@ pub(crate) fn apply_devices(w: &mut World) -> Vec<f32> {
         match owner {
             SideOwner::Region { id, before } => {
                 if side.gas != before {
-                    let gas = side.gas;
+                    let gas = published_gas(side.gas.clone());
                     let _ = w.edit_network::<Pipes>(move |host| {
                         if let Ok(p) = host.payload_mut(id) {
                             *p = gas;
@@ -997,6 +1158,33 @@ pub(crate) fn apply_devices(w: &mut World) -> Vec<f32> {
         }
     }
     out
+}
+
+/// The real pipe binds, for the dock tests (`crate::dock_tests`): a port registered, re-registered
+/// or removed through these takes the same path DM's does, re-evaluation of a docked face included.
+#[cfg(all(test, feature = "inproc"))]
+pub(crate) mod test_binds {
+    use super::*;
+
+    /// [`pipe_upsert`] with no gas source: `at` is the 1-based turf, `socket` a packed socket.
+    pub(crate) fn upsert(port: EntityId, volume: f32, at: [u16; 3], socket: u16) -> Result<()> {
+        let n = |v: f32| HostValue::from(v);
+        let [x, y, z] = at.map(f32::from);
+        pipe_upsert(n(entity::entity_value(port)), n(0.0), n(volume), n(x), n(y), n(z), n(f32::from(socket)))?;
+        Ok(())
+    }
+
+    /// [`pipe_remove`], the gas share discarded.
+    pub(crate) fn remove(port: EntityId) -> Result<()> {
+        pipe_remove(HostValue::from(entity::entity_value(port)), HostValue::from(0.0f32))?;
+        Ok(())
+    }
+
+    /// [`pipe_commit`] (DM's `rust_apply_pipe_commit()`).
+    pub(crate) fn commit() -> Result<()> {
+        commit_pipes()?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -1034,14 +1222,14 @@ mod handle_tests {
 mod settle_tests {
     use super::*;
     use vg_core::component::Component;
-    use vg_gas::cell::{GasCell, N, Q};
+    use vg_gas::cell::{GasCell, GasFlux, N};
     use vg_gas::gas::ids::GAS_OXYGEN;
     use vg_gas::kind::device::{direction, stop_cmp, stop_side};
 
     fn gas(moles: f32, kelvin: f32) -> PipeGas {
-        let mut amounts = [0.0_f32; Q];
-        amounts[GAS_OXYGEN] = moles;
-        amounts[N] = moles * 20.0 * kelvin;
+        let mut amounts = GasFlux::default();
+        amounts.moles[GAS_OXYGEN] = moles;
+        amounts.energy = moles * 20.0 * kelvin;
         PipeGas::from_amounts(&amounts, kelvin)
     }
 
@@ -1272,7 +1460,7 @@ mod settle_tests {
                 let host = w.network::<Pipes>().unwrap();
                 rig.ports
                     .iter()
-                    .map(|&p| *host.payload(host.region_of(p).unwrap()).unwrap())
+                    .map(|&p| host.payload(host.region_of(p).unwrap()).unwrap().clone())
                     .collect()
             };
             let turfs = (0..16)

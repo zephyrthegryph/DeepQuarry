@@ -6,7 +6,7 @@
 /// Whether flame contact heats this mob's body (scaled by its heat protection).
 
 /// The one fire_act for mobs: the reaction is declared, never overridden.
-/mob/living/fire_act(exposed_temperature, exposed_volume)
+/mob/living/fire_act(exposed_temperature as num, exposed_volume as num)
 	if(is_incorporeal())
 		return
 	switch(living_rules_of(src).fire_reaction)
@@ -30,9 +30,9 @@
 
 
 /// Global list that containes cached fire overlays for mobs
-GLOBAL_LIST_EMPTY(fire_appearances)
+GLOBAL_LIST_EMPTY(fire_appearances) //: list(text = /mutable_appearance)
 
-/mob/living/proc/ignite_mob(silent)
+/mob/living/proc/ignite_mob(silent as num) as num
 	if(fire_stacks_of(src) <= 0)
 		return FALSE
 
@@ -48,7 +48,7 @@ GLOBAL_LIST_EMPTY(fire_appearances)
  * This removes all fire stacks, fire effects, alerts, and moods
  * Signals the extinguishing.
  */
-/mob/living/proc/extinguish_mob()
+/mob/living/proc/extinguish_mob() as null
 	if(has_trait(src, TRAIT_NO_EXTINGUISH)) //The everlasting flames will not be extinguished
 		return
 	var/datum/status_effect/fire_handler/fire_stacks/fire_status = has_status_effect(/datum/status_effect/fire_handler/fire_stacks)
@@ -56,7 +56,7 @@ GLOBAL_LIST_EMPTY(fire_appearances)
 		return
 	remove_status_effect(/datum/status_effect/fire_handler/fire_stacks)
 
-/mob/living/proc/update_fire()
+/mob/living/proc/update_fire() as null
 	return
 
 /**
@@ -69,14 +69,14 @@ GLOBAL_LIST_EMPTY(fire_appearances)
  * * fire_type: type Type of fire status effect that we apply, should be subtype of /datum/status_effect/fire_handler/fire_stacks
  */
 
-/mob/living/proc/adjust_fire_stacks(stacks, fire_type = /datum/status_effect/fire_handler/fire_stacks)
+/mob/living/proc/adjust_fire_stacks(stacks as num, fire_type /*: /datum/status_effect|path */ = /datum/status_effect/fire_handler/fire_stacks) as null
 	if(stacks < 0)
 		if(has_trait(src, TRAIT_NO_EXTINGUISH)) //You can't reduce fire stacks of the everlasting flames
 			return
 		stacks = max(-fire_stacks_of(src), stacks)
 	apply_status_effect(fire_type, stacks)
 
-/mob/living/proc/adjust_wet_stacks(stacks, wet_type = /datum/status_effect/fire_handler/wet_stacks)
+/mob/living/proc/adjust_wet_stacks(stacks as num, wet_type /*: /datum/status_effect */ = /datum/status_effect/fire_handler/wet_stacks) as null
 	if(has_trait(src, TRAIT_NO_EXTINGUISH)) //The everlasting flames will not be extinguished
 		return
 	if(stacks < 0)
@@ -95,7 +95,7 @@ GLOBAL_LIST_EMPTY(fire_appearances)
  * * remove_wet_stacks: bool If we remove all wet stacks upon doing this
  */
 
-/mob/living/proc/set_fire_stacks(stacks, fire_type = /datum/status_effect/fire_handler/fire_stacks, remove_wet_stacks = TRUE)
+/mob/living/proc/set_fire_stacks(stacks as num, fire_type /*: /datum/status_effect|path */ = /datum/status_effect/fire_handler/fire_stacks, remove_wet_stacks = TRUE as num) as null
 	if(stacks < 0) //Shouldn't happen, ever
 		CRASH("set_fire_stacks received negative [stacks] fire stacks")
 
@@ -108,7 +108,7 @@ GLOBAL_LIST_EMPTY(fire_appearances)
 
 	apply_status_effect(fire_type, stacks, TRUE)
 
-/mob/living/proc/set_wet_stacks(stacks, wet_type = /datum/status_effect/fire_handler/wet_stacks, remove_fire_stacks = TRUE)
+/mob/living/proc/set_wet_stacks(stacks as num, wet_type /*: /datum/status_effect */ = /datum/status_effect/fire_handler/wet_stacks, remove_fire_stacks = TRUE as num) as null
 	if(stacks < 0)
 		CRASH("set_wet_stacks received negative [stacks] wet stacks")
 
@@ -123,7 +123,7 @@ GLOBAL_LIST_EMPTY(fire_appearances)
 
 //Share fire evenly between the two mobs
 //Called in MobBump() and Crossed()
-/mob/living/proc/spreadFire(mob/living/spread_to)
+/mob/living/proc/spreadFire(mob/living/spread_to) as null
 	if(!istype(spread_to))
 		return
 
@@ -169,7 +169,7 @@ GLOBAL_LIST_EMPTY(fire_appearances)
  */
 
 // Gets the correct icon_state for being on fire. See OnFire.dmi for the icons.
-/mob/living/proc/get_fire_icon_state()
+/mob/living/proc/get_fire_icon_state() as text
 	return "generic"
 
 /mob/living/proc/get_fire_overlay(stacks, on_fire) as /mutable_appearance
@@ -195,7 +195,7 @@ GLOBAL_LIST_EMPTY(fire_appearances)
  * * fire_handler: Current fire status effect that called the proc
  */
 
-/mob/living/proc/on_fire_stack(seconds_per_tick, datum/status_effect/fire_handler/fire_stacks/fire_handler)
+/mob/living/proc/on_fire_stack(seconds_per_tick as num, datum/status_effect/fire_handler/fire_stacks/fire_handler) as null
 	return
 
 //Mobs on Fire end

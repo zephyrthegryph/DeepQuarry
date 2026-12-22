@@ -1,4 +1,4 @@
-/mob/living/simple_mob/slime/xenobio/green/get_mechanics_info(list/additional_information)
+/mob/living/simple_mob/slime/xenobio/green/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This slime will irradiate anything nearby passively, and will inject radium on attack. \
 	A radsuit or other thick and radiation-hardened armor can protect from this. It will only radiate while alive.") + additional_information)
 
@@ -25,7 +25,7 @@
 		src.irradiate()
 	..()
 
-/mob/living/simple_mob/slime/xenobio/green/proc/irradiate()
+/mob/living/simple_mob/slime/xenobio/green/proc/irradiate() as null
 	radiation_pulse(
 		src,
 		max_range = 5,

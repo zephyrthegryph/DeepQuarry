@@ -26,7 +26,7 @@
 
 
 
-/mob/living/simple_mob/horror/Willy/on_death(gibbed)
+/mob/living/simple_mob/horror/Willy/on_death(gibbed as num)
 	play_sfx(src, SFX_H_SOUNDS_SAMPLER)
 	..()
 

@@ -1,8 +1,8 @@
 /obj/machinery/camera/interim_wire_actor_probe
-	var/deactivate_actor_ref
+	var/deactivate_actor_ref //: text|null
 	var/deactivate_calls = 0
 
-/obj/machinery/camera/interim_wire_actor_probe/deactivate(mob/user, choice = 1)
+/obj/machinery/camera/interim_wire_actor_probe/deactivate(mob/user, choice = 1 as num)
 	deactivate_actor_ref = user ? REF(user) : null
 	deactivate_calls++
 	return ..()

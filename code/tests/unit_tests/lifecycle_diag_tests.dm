@@ -26,7 +26,7 @@ CAPABILITIES(/datum/diag_owner_b)
 /datum/diag_leaker
 	var/tmp/list/members
 
-/datum/diag_leaker/on_destroy(force)
+/datum/diag_leaker/on_destroy(force as num)
 	for(var/datum/diag_leaked/member as anything in members)
 		qdel(member)
 	// deliberately no `members = null`
@@ -40,11 +40,11 @@ CAPABILITIES(/datum/diag_owner_b)
 /datum/diag_clean
 	var/tmp/datum/diag_leaked/other
 
-/proc/diag_sleep_then_throw()
+/proc/diag_sleep_then_throw() as null
 	sleep(1)
 	CRASH("diag: thrown after sleeping")
 
-/proc/diag_capture_has(list/capture, text)
+/proc/diag_capture_has(list/capture /*: list(text) */, text as text) as num
 	for(var/line in capture)
 		if(findtext(line, text))
 			return TRUE
@@ -145,11 +145,11 @@ CAPABILITIES(/datum/diag_owner_b)
 	var/tmp/datum/diag_clean/made_in_init
 	var/fragile_destroy = FALSE
 
-/obj/item/fixture_diag_init_refuser/Initialize(mapload)
+/obj/item/fixture_diag_init_refuser/Initialize(mapload as num)
 	..()
 	return INITIALIZE_HINT_QDEL
 
-/obj/item/fixture_diag_init_refuser/on_destroy(force)
+/obj/item/fixture_diag_init_refuser/on_destroy(force as num)
 	if(fragile_destroy)
 		// Touches state Initialize() never built: a runtime mid-Destroy().
 		rel_clear(made_in_init, nameof(made_in_init.other))
@@ -183,14 +183,14 @@ CAPABILITIES(/datum/diag_owner_b)
 /// before phase 5, so only lifecycle_finish_aborted() can tear down its scheduler state.
 /datum/diag_aborted_plain
 
-/datum/diag_aborted_plain/on_destroy(force)
+/datum/diag_aborted_plain/on_destroy(force as num)
 	..()
 	CRASH("diag aborted plain")
 
-/datum/diag_aborted_plain/proc/never_fires()
+/datum/diag_aborted_plain/proc/never_fires() as null
 	GLOB.diag_aborted_timer_fired = TRUE
 
-GLOBAL_VAR_INIT(diag_aborted_timer_fired, FALSE)
+GLOBAL_VAR_INIT(diag_aborted_timer_fired, FALSE) //: num|null
 
 /// Regression: an aborted destroy of a non-atom datum used to skip
 /// entity_teardown_rest(), leaving live timers (and hooks, tasks) on a dead datum.

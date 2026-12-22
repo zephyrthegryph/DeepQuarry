@@ -16,7 +16,7 @@
 	return "shock"
 
 /datum/affliction/septic_shock/visible_sign()
-	return "They are pale, clammy and flushed with fever, breathing fast."
+	return "clammy skin and rapid breathing"
 
 // --- Infection and fever --------------------------------------------------------------------------------------------------
 
@@ -24,7 +24,7 @@
 	return "fever, infection suspected"
 
 /datum/affliction/sepsis/visible_sign()
-	return "They look pale and feverish, flushed and sweating."
+	return "pallor and sweating"
 
 /datum/affliction/cellulitis/signs_label()
 	return "fever, infection suspected"

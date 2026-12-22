@@ -44,6 +44,7 @@ pub mod flags {
 
 /// One turf's solid heat.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub struct SolidCell {
     /// Conserved energy, J.
     pub energy: f32,
@@ -87,6 +88,7 @@ impl vg_core::thermo::Thermal for SolidCell {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub enum SolidCmd {
     /// Adds energy (negative removes); clamps at zero energy and reports
     /// the shortfall.

@@ -1,7 +1,7 @@
 /datum/objective/heist/kidnap/choose_target()
-	var/static/list/roles = list(JOB_CHIEF_ENGINEER,JOB_RESEARCH_DIRECTOR,JOB_ROBOTICIST,JOB_CHEMIST,JOB_ENGINEER)
-	var/list/possible_targets = list()
-	var/list/priority_targets = list()
+	var/static/list/roles /*: list(text) */ = list(JOB_CHIEF_ENGINEER,JOB_RESEARCH_DIRECTOR,JOB_ROBOTICIST,JOB_CHEMIST,JOB_ENGINEER)
+	var/list/possible_targets /*: list(/datum/mind) */ = list()
+	var/list/priority_targets /*: list(/datum/mind) */ = list()
 
 	for(var/datum/mind/possible_target in ticker_minds())
 		if(possible_target != owner && ishuman(possible_target.current) && (possible_target.current.stat != 2) && (!possible_target.special_role))

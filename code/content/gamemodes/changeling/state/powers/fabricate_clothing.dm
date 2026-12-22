@@ -9,7 +9,7 @@
 	verbpath = /mob/proc/changeling_fabricate_clothing
 
 //Grows biological versions of chameleon clothes.
-/mob/proc/changeling_fabricate_clothing()
+/mob/proc/changeling_fabricate_clothing() as num
 
 	if(changeling_generic_equip_all_slots(GLOB.changeling_fabricated_clothing, cost = 10))
 		return 1
@@ -33,7 +33,7 @@ CAPABILITIES(/obj/item/clothing/under/chameleon/changeling)
 	op("changeling_under_shred_verb", menu(button = "Shred Jumpsuit"), label("Shred Jumpsuit"), needs(carried()), then(PROC_REF(changeling_under_shred_verb)))
 
 /// Old verb "Shred Jumpsuit".
-/obj/item/clothing/under/chameleon/changeling/proc/changeling_under_shred_verb(datum/act/op/A)
+/obj/item/clothing/under/chameleon/changeling/proc/changeling_under_shred_verb(datum/act/op/A) as null
 	if(ishuman(loc))
 		var/mob/living/carbon/human/H = loc
 		play_sfx(src, SFX_EFFECTS_SPLAT, 0.6)
@@ -54,7 +54,7 @@ CAPABILITIES(/obj/item/clothing/head/chameleon/changeling)
 	op("changeling_head_shred_verb", menu(button = "Shred Helmet"), label("Shred Helmet"), needs(carried()), then(PROC_REF(changeling_head_shred_verb)))
 
 /// Old verb "Shred Helmet".
-/obj/item/clothing/head/chameleon/changeling/proc/changeling_head_shred_verb(datum/act/op/A)
+/obj/item/clothing/head/chameleon/changeling/proc/changeling_head_shred_verb(datum/act/op/A) as null
 	if(ishuman(loc))
 		var/mob/living/carbon/human/H = loc
 		play_sfx(src, SFX_EFFECTS_SPLAT, 0.6)
@@ -79,7 +79,7 @@ CAPABILITIES(/obj/item/clothing/suit/chameleon/changeling)
 	op("changeling_suit_shred_verb", menu(button = "Shred Suit"), label("Shred Suit"), needs(carried()), then(PROC_REF(changeling_suit_shred_verb)))
 
 /// Old verb "Shred Suit".
-/obj/item/clothing/suit/chameleon/changeling/proc/changeling_suit_shred_verb(datum/act/op/A)
+/obj/item/clothing/suit/chameleon/changeling/proc/changeling_suit_shred_verb(datum/act/op/A) as null
 	if(ishuman(loc))
 		var/mob/living/carbon/human/H = loc
 		play_sfx(src, SFX_EFFECTS_SPLAT, 0.6)
@@ -104,7 +104,7 @@ CAPABILITIES(/obj/item/clothing/shoes/chameleon/changeling)
 	op("changeling_shoes_shred_verb", menu(button = "Shred Shoes"), label("Shred Shoes"), needs(carried()), then(PROC_REF(changeling_shoes_shred_verb)))
 
 /// Old verb "Shred Shoes".
-/obj/item/clothing/shoes/chameleon/changeling/proc/changeling_shoes_shred_verb(datum/act/op/A)
+/obj/item/clothing/shoes/chameleon/changeling/proc/changeling_shoes_shred_verb(datum/act/op/A) as null
 	if(ishuman(loc))
 		var/mob/living/carbon/human/H = loc
 		play_sfx(src, SFX_EFFECTS_SPLAT, 0.6)
@@ -129,7 +129,7 @@ CAPABILITIES(/obj/item/storage/backpack/chameleon/changeling)
 	op("changeling_backpack_shred_verb", menu(button = "Shred Backpack"), label("Shred Backpack"), needs(carried()), then(PROC_REF(changeling_backpack_shred_verb)))
 
 /// Old verb "Shred Backpack".
-/obj/item/storage/backpack/chameleon/changeling/proc/changeling_backpack_shred_verb(datum/act/op/A)
+/obj/item/storage/backpack/chameleon/changeling/proc/changeling_backpack_shred_verb(datum/act/op/A) as null
 	if(ishuman(loc))
 		var/mob/living/carbon/human/H = loc
 		play_sfx(src, SFX_EFFECTS_SPLAT, 0.6)
@@ -157,7 +157,7 @@ CAPABILITIES(/obj/item/clothing/gloves/chameleon/changeling)
 	op("changeling_gloves_shred_verb", menu(button = "Shred Gloves"), label("Shred Gloves"), needs(carried()), then(PROC_REF(changeling_gloves_shred_verb)))
 
 /// Old verb "Shred Gloves".
-/obj/item/clothing/gloves/chameleon/changeling/proc/changeling_gloves_shred_verb(datum/act/op/A)
+/obj/item/clothing/gloves/chameleon/changeling/proc/changeling_gloves_shred_verb(datum/act/op/A) as null
 	if(ishuman(loc))
 		var/mob/living/carbon/human/H = loc
 		play_sfx(src, SFX_EFFECTS_SPLAT, 0.6)
@@ -183,7 +183,7 @@ CAPABILITIES(/obj/item/clothing/mask/chameleon/changeling)
 	op("changeling_mask_shred_verb", menu(button = "Shred Mask"), label("Shred Mask"), needs(carried()), then(PROC_REF(changeling_mask_shred_verb)))
 
 /// Old verb "Shred Mask".
-/obj/item/clothing/mask/chameleon/changeling/proc/changeling_mask_shred_verb(datum/act/op/A)
+/obj/item/clothing/mask/chameleon/changeling/proc/changeling_mask_shred_verb(datum/act/op/A) as null
 	if(ishuman(loc))
 		var/mob/living/carbon/human/H = loc
 		play_sfx(src, SFX_EFFECTS_SPLAT, 0.6)
@@ -204,7 +204,7 @@ CAPABILITIES(/obj/item/clothing/glasses/chameleon/changeling)
 	op("changeling_glasses_shred_verb", menu(button = "Shred Glasses"), label("Shred Glasses"), needs(carried()), then(PROC_REF(changeling_glasses_shred_verb)))
 
 /// Old verb "Shred Glasses".
-/obj/item/clothing/glasses/chameleon/changeling/proc/changeling_glasses_shred_verb(datum/act/op/A)
+/obj/item/clothing/glasses/chameleon/changeling/proc/changeling_glasses_shred_verb(datum/act/op/A) as null
 	if(ishuman(loc))
 		var/mob/living/carbon/human/H = loc
 		play_sfx(src, SFX_EFFECTS_SPLAT, 0.6)
@@ -229,7 +229,7 @@ CAPABILITIES(/obj/item/storage/belt/chameleon/changeling)
 	op("changeling_belt_shred_verb", menu(button = "Shred Belt"), label("Shred Belt"), needs(carried()), then(PROC_REF(changeling_belt_shred_verb)))
 
 /// Old verb "Shred Belt".
-/obj/item/storage/belt/chameleon/changeling/proc/changeling_belt_shred_verb(datum/act/op/A)
+/obj/item/storage/belt/chameleon/changeling/proc/changeling_belt_shred_verb(datum/act/op/A) as null
 	if(ishuman(loc))
 		var/mob/living/carbon/human/H = loc
 		play_sfx(src, SFX_EFFECTS_SPLAT, 0.6)
@@ -246,7 +246,7 @@ CAPABILITIES(/obj/item/storage/belt/chameleon/changeling)
 	access = null
 	canremove = FALSE
 
-/obj/item/card/id/syndicate/changeling/proc/register_to_carrier()
+/obj/item/card/id/syndicate/changeling/proc/register_to_carrier() as null
 	if(ismob(loc))
 		rel_set(src, nameof(registered_user), loc)
 	set_access(null)
@@ -257,7 +257,7 @@ CAPABILITIES(/obj/item/card/id/syndicate/changeling)
 	click_on(PROC_REF(click_input))
 
 /// Old verb "Shred ID Card".
-/obj/item/card/id/syndicate/changeling/proc/changeling_syndicate_shred_verb(datum/act/op/A)
+/obj/item/card/id/syndicate/changeling/proc/changeling_syndicate_shred_verb(datum/act/op/A) as null
 	if(ishuman(loc))
 		var/mob/living/carbon/human/H = loc
 		play_sfx(src, SFX_EFFECTS_SPLAT, 0.6)
@@ -267,11 +267,11 @@ CAPABILITIES(/obj/item/card/id/syndicate/changeling)
 
 /// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm). Since we can't hold it in our hands, and
 /// attack_hand() doesn't work while it is in the inventory, a click registers or shows it, then goes on to the native parent.
-/obj/item/card/id/syndicate/changeling/proc/click_input(datum/act/input/A)
+/obj/item/card/id/syndicate/changeling/proc/click_input(datum/act/input/A) as text
 	register_and_show_with_actor(A.actor)
 	return INPUT_FALLTHROUGH
 
-/obj/item/card/id/syndicate/changeling/proc/register_and_show_with_actor(mob/user)
+/obj/item/card/id/syndicate/changeling/proc/register_and_show_with_actor(mob/user) as null
 	if(!registered_user())
 		if(!user)
 			return

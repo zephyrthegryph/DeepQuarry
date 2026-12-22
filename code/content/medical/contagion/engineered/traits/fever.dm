@@ -62,13 +62,9 @@ Bonus
 	var/mob/living/carbon/M = A.host
 	if(M.stat == DEAD)
 		return
-	if(!unsafe || A.stage < 4)
-		to_chat(M, span_warning(pick("You feel hot.", "You feel like you're burning.")))
-	else
-		to_chat(M, span_userdanger(pick("You feel too hot", "You feel like your blod is boiling.")))
 	set_body_temp(A.host, A)
 
-/datum/viral_trait/fever/proc/set_body_temp(mob/living/M, datum/affliction/contagion/engineered/A)
+/datum/viral_trait/fever/proc/set_body_temp(mob/living/M, datum/affliction/contagion/engineered/A) as null
 	if(!unsafe)
 		M.adjust_bodytemperature((3 * power) * A.stage, max_temp = BODYTEMP_HEAT_DAMAGE_LIMIT - 1)
 	else

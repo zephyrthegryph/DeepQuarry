@@ -15,12 +15,12 @@
 	/// only accepts traits whose initial(category) matches. Required.
 	var/required_category as num|null
 
-/datum/preference/typed_list/traits/entry_is_pickable(path, datum/preferences/preferences)
+/datum/preference/typed_list/traits/entry_is_pickable(path /*: path */, datum/preferences/preferences)
 	if(istext(path))
 		path = text2type(path)
 	if(!ispath(path, /datum/trait))
 		return FALSE
-	var/datum/trait/T = path
+	var/datum/trait/T /*: path /datum/trait */ = path
 	if(initial(T.category) != required_category)
 		return FALSE
 	return is_trait_takeable_by(path, preferences)

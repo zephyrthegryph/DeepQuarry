@@ -12,7 +12,7 @@
 CAPABILITIES(/obj/item/projectile/bullet/srmrocket)
 	configure(movable_motion(does_spin = 0))
 
-/obj/item/projectile/bullet/srmrocket/on_hit(atom/target, blocked=0)
+/obj/item/projectile/bullet/srmrocket/on_hit(atom/target, blocked=0 as num)
 	if(!isliving(target)) //if the target isn't alive, so is a wall or something
 		explosion(target, 0, 1, 2, 4)
 	else
@@ -30,7 +30,7 @@ CAPABILITIES(/obj/item/projectile/bullet/srmrocket)
 	damage = 10
 	hud_state = "rocket_he"
 
-/obj/item/projectile/bullet/srmrocket/weak/on_hit(atom/target, blocked=0)
+/obj/item/projectile/bullet/srmrocket/weak/on_hit(atom/target, blocked=0 as num)
 	explosion(target, 0, 0, 2, 4)//No need to have a question.
 	return 1
 

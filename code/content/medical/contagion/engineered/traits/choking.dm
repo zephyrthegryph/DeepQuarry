@@ -60,22 +60,20 @@ Bonus
 
 	switch(A.stage)
 		if(3, 4)
-			to_chat(M, span_warning(pick("Your windpipe feels thin.", "Your lungs feel small.")))
 			Choke_stage_3_4(M, A)
 			M.emote("gasp")
 		if(5)
-			to_chat(M, span_userdanger(pick("Your lungs hurt!", "It hurts to breathe!")))
 			Choke(M, A)
 			M.emote("gasp")
 	return
 
 /// The windpipe narrows for a while: an airway restriction.
-/datum/viral_trait/choking/proc/Choke_stage_3_4(mob/living/M, datum/affliction/contagion/engineered/A)
+/datum/viral_trait/choking/proc/Choke_stage_3_4(mob/living/M, datum/affliction/contagion/engineered/A) as num
 	M.body?.add_restriction(A, STAT_AIRWAY, 0.5 / power, rand(5, 10) SECONDS)
 	return TRUE
 
 /// The lungs shrink: breathing restriction on top of the narrowed airway.
-/datum/viral_trait/choking/proc/Choke(mob/living/M, datum/affliction/contagion/engineered/A)
+/datum/viral_trait/choking/proc/Choke(mob/living/M, datum/affliction/contagion/engineered/A) as num
 	M.body?.add_restriction(A, STAT_AIRWAY, 0.5 / power, rand(5, 10) SECONDS)
 	M.body?.add_restriction(src, STAT_LUNG_MECHANICS, 0.6 / power, rand(4, 8) SECONDS)
 	return TRUE

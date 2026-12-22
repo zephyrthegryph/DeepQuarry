@@ -25,9 +25,9 @@
 /datum/event2/event/infestation
 	var/vermin_string = null as text|null
 	var/max_vermin = 0 as num
-	var/list/things_to_spawn
+	var/list/things_to_spawn //: list(path)
 
-	var/list/turfs
+	var/list/turfs //: list(/turf)
 
 /datum/event2/event/infestation/rodents
 	vermin_string = "rodents"

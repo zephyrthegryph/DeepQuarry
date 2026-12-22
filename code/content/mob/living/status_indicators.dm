@@ -9,19 +9,19 @@
 
 /mob/living
 	/// icon_states of 'icons/mob/status_indicators.dmi'; null until the first one is added.
-	var/list/status_indicators = null
+	var/list/status_indicators = null //: list(text)
 
 // Adds an icon_state to the list of indicators drawn over the head. The look places them.
-/mob/living/proc/add_status_indicator(thing)
+/mob/living/proc/add_status_indicator(thing as text) as null
 	if(get_status_indicator(thing)) // No duplicates, please.
 		return
 	add_status_indicators("[thing]")
 
 // Similar to above but removes it instead, and nulls the list if it becomes empty as a result.
-/mob/living/proc/remove_status_indicator(thing)
+/mob/living/proc/remove_status_indicator(thing as text) as null
 	remove_status_indicators("[thing]")
 
-/mob/living/proc/get_status_indicator(thing)
+/mob/living/proc/get_status_indicator(thing as text) as text
 	return (("[thing]" in status_indicators) ? "[thing]" : null)
 
 /// The glamour shimmer that plays while a beast shift or polymorph is under way.
@@ -29,7 +29,7 @@
 	var/glamour_shift = FALSE as num
 
 /// The row of status indicators over the mob's head, centred on its sprite, whatever its scale (called from the living draw).
-/mob/living/proc/look_status_indicators(datum/look/look)
+/mob/living/proc/look_status_indicators(datum/look/look) as null
 	if(!LAZYLEN(status_indicators))
 		return
 

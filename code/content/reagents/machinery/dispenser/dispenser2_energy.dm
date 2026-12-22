@@ -1,11 +1,11 @@
 
 /obj/machinery/chemical_dispenser
-	var/list/dispense_reagents
+	var/list/dispense_reagents //: list(text)
 	var/process_tick = 0 as num
 
 /obj/machinery/chemical_dispenser/var/_recharge_reagents = TRUE as num
 /// Recharges its cartridges while it recharges at all and is operable; with nothing short it sleeps.
-/obj/machinery/chemical_dispenser/proc/work_step(datum/act/timer/A)
+/obj/machinery/chemical_dispenser/proc/work_step(datum/act/timer/A) as num
 	if(--process_tick <= 0)
 		process_tick = 15
 		. = 0
@@ -26,7 +26,7 @@
 		else
 			return PROCESS_KILL
 
-/obj/machinery/chemical_dispenser/proc/needs_recharge()
+/obj/machinery/chemical_dispenser/proc/needs_recharge() as num
 	if(!_recharge_reagents)
 		return FALSE
 	for(var/id in dispense_reagents)

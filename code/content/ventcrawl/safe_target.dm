@@ -1,7 +1,7 @@
-/proc/get_safe_ventcrawl_target(obj/machinery/atmospherics/unary/vent_pump/start_vent)
+/proc/get_safe_ventcrawl_target(obj/machinery/atmospherics/unary/vent_pump/start_vent) as /obj/machinery/atmospherics/unary/vent_pump
 	if(!start_vent.network || !start_vent.network.normal_members.len)
 		return
-	var/list/vent_list = list()
+	var/list/vent_list /*: list(/obj/machinery/atmospherics/unary/vent_pump) */ = list()
 	for(var/obj/machinery/atmospherics/unary/vent_pump/vent in start_vent.network.normal_members)
 		if(vent == start_vent)
 			continue

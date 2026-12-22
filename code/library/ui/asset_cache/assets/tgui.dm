@@ -16,10 +16,10 @@
 /datum/asset/simple/tgui_live_generation
 	keep_local_name = TRUE
 	var/is_tgui_shell = TRUE as num
-	var/asset_directory
-	var/generation_id
+	var/asset_directory //: text|null
+	var/generation_id //: text|null
 
-/datum/asset/simple/tgui_live_generation/New(directory, id)
+/datum/asset/simple/tgui_live_generation/New(directory as text, id /*: text|null */)
 	. = ..()
 	asset_directory = directory
 	generation_id = id
@@ -48,7 +48,7 @@
 	keep_local_name = TRUE
 	cross_round_cachable = TRUE
 	var/asset_directory = "tgui/public" as text
-	var/list/allowed_assets
+	var/list/allowed_assets //: list(text)
 
 /datum/asset/simple/namespaced/tgui_chunks/register()
 	// Only the chunks the manifest names (Q1). tgui/public keeps stale chunks from
@@ -65,13 +65,13 @@
 			log_asset("ERROR: tgui chunk [filename] is in the manifest but missing from [asset_directory]")
 	return ..()
 
-/datum/asset/simple/namespaced/tgui_chunks/prehashed_asset_hash(asset_name)
+/datum/asset/simple/namespaced/tgui_chunks/prehashed_asset_hash(asset_name as text)
 	return tgui_chunk_content_hash(asset_name)
 
 /// Returns the build-time content hash rspack put in a chunk filename
 /// (`[name].[contenthash].chunk.js` / `.chunk.css`), or null if it has none.
 /// It stands in for md5 so registering a chunk never reads the file.
-/proc/tgui_chunk_content_hash(filename)
+/proc/tgui_chunk_content_hash(filename as text) as text
 	var/stem
 	if(copytext(filename, -9) == ".chunk.js")
 		stem = copytext(filename, 1, -9)
@@ -88,7 +88,7 @@
 		return null
 	return content_hash
 
-/datum/asset/simple/namespaced/tgui_chunks/proc/get_public_base_url()
+/datum/asset/simple/namespaced/tgui_chunks/proc/get_public_base_url() as text
 	if(!length(assets))
 		return null
 	var/filename
@@ -106,10 +106,10 @@
 /datum/asset/simple/namespaced/tgui_live_generation_chunks
 	keep_local_name = TRUE
 	cross_round_cachable = TRUE
-	var/asset_directory
-	var/list/allowed_assets
+	var/asset_directory //: text|null
+	var/list/allowed_assets //: list(text)
 
-/datum/asset/simple/namespaced/tgui_live_generation_chunks/New(directory, list/filenames)
+/datum/asset/simple/namespaced/tgui_live_generation_chunks/New(directory as text, list/filenames /*: list(text) */)
 	. = ..()
 	asset_directory = directory
 	allowed_assets = filenames
@@ -122,10 +122,10 @@
 		LAZYSET(assets, filename, file("[asset_directory]/[filename]"))
 	return ..()
 
-/datum/asset/simple/namespaced/tgui_live_generation_chunks/prehashed_asset_hash(asset_name)
+/datum/asset/simple/namespaced/tgui_live_generation_chunks/prehashed_asset_hash(asset_name as text)
 	return tgui_chunk_content_hash(asset_name)
 
-/datum/asset/simple/namespaced/tgui_live_generation_chunks/proc/get_public_base_url()
+/datum/asset/simple/namespaced/tgui_live_generation_chunks/proc/get_public_base_url() as text
 	if(!length(assets))
 		return null
 	var/filename
@@ -137,7 +137,7 @@
 		return null
 	return copytext(url, 1, length(url) - length(url_encode(filename)) + 1)
 
-/datum/asset/simple/namespaced/tgui_live_generation_chunks/proc/get_assets(list/filenames)
+/datum/asset/simple/namespaced/tgui_live_generation_chunks/proc/get_assets(list/filenames) as /list /*returns: list(text = /datum/asset_cache_item)*/
 	var/list/result = list()
 	for(var/filename in filenames)
 		if(assets[filename])

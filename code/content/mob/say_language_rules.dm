@@ -1,16 +1,16 @@
 /// The chat input row's language shortcuts (Ctrl+number, the active language) work on the client with no round trip per keystroke, from
 /// this data: the rules live here and in parse_languages, the client holds none of its own. Sent when the row opens (code/content/client/chat_speech.dm).
 
-/mob/proc/say_language_info(datum/language/L)
+/mob/proc/say_language_info(datum/language/L) as /list /*returns: list(text = num)*/
 	return list(
 		"spoken" = can_speak(L) ? TRUE : FALSE,
 		"whole" = (L.flags & (HIVEMIND | SIGNLANG | INAUDIBLE)) ? TRUE : FALSE,
 		"innate" = (L.flags & INNATE) ? TRUE : FALSE,
 	)
 
-/mob/proc/say_language_rules()
+/mob/proc/say_language_rules() as /list /*returns: list(text = json)*/
 	var/list/key_names = list()
-	var/list/infos = list()
+	var/list/infos /*: list(text = list(text = num)) */ = list()
 	for(var/key in GLOB.language_keys | language_keys) // whole prefixes
 		var/datum/language/L = language_for_prefix(key)
 		if(!L)
@@ -28,12 +28,12 @@
 		infos[preferred.name] = say_language_info(preferred)
 
 	// The Ctrl+number shortcuts: what this mob can speak and has a key for, in its language list's order.
-	var/list/order = list()
+	var/list/order /*: list(text) */ = list()
 	for(var/datum/language/L as anything in languages)
 		if(can_speak(L) && !(L.flags & INNATE) && (L.name in key_names_values(key_names)))
 			order += L.name
 
-	var/list/radio_keys = list()
+	var/list/radio_keys /*: list(text) */ = list()
 	for(var/radio_key in GLOB.department_radio_keys)
 		radio_keys += radio_key
 
@@ -49,7 +49,7 @@
 		"radioKeys" = radio_keys,
 	)
 
-/proc/key_names_values(list/key_names)
+/proc/key_names_values(list/key_names /*: list(text) */) as /list /*returns: list(text)*/
 	. = list()
 	for(var/key in key_names)
 		. |= key_names[key]

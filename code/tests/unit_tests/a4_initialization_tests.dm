@@ -6,7 +6,7 @@
 	. = ..()
 	dview(0, test_floor())
 
-/datum/unit_test/a4_initialization/proc/scope_setup()
+/datum/unit_test/a4_initialization/proc/scope_setup() as null
 	set_global(nameof(GLOB.coalesce_runs), GLOB.coalesce_runs)
 	set_global(nameof(GLOB.roll_serial), GLOB.roll_serial)
 
@@ -89,7 +89,7 @@
 	exercise_posters()
 	test_driver_end()
 
-/datum/unit_test/a4_initialization/holoposter/proc/exercise_posters()
+/datum/unit_test/a4_initialization/holoposter/proc/exercise_posters() as null
 	var/turf/T = test_floor()
 	set_var(using_map, "station_levels", list(T.z))
 	set_global(nameof(GLOB.security_level), 0)

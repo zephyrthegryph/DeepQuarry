@@ -10,10 +10,10 @@
 	auto_eject = 0
 
 /obj/item/gun/projectile/artifact/get_ammo_type() //Handles the HUD overlay.
-	var/obj/item/projectile/P = src.projectile_type
+	var/obj/item/projectile/P /*: path /obj/item/projectile */ = src.projectile_type
 	return list(initial(P.hud_state), initial(P.hud_state_empty))
 
-/obj/item/gun/projectile/artifact/unload_ammo(mob/user, allow_dump=0) //No taking the bullets out!
+/obj/item/gun/projectile/artifact/unload_ammo(mob/user, allow_dump=0 as num) //No taking the bullets out!
 	if(length(loaded))
 		var/obj/item/ammo_casing/C = own_take_member(src, nameof(loaded), loaded[length(loaded)])
 		act_message(user, src, MSG_SELF(span_notice("You remove \a casing from %T%, the casing fizzling in the air before evaporating into dust")), \
@@ -39,7 +39,7 @@ CAPABILITIES(/obj/item/ammo_casing/artifact)
 
 /// The bullet (owns_one(starts =)): the projectile_type of the artifact gun it is made in. These should ONLY ever be in artifact weapons:
 /// one spawned outside of them (adminspawned) holds a riot foam dart.
-/obj/item/ammo_casing/artifact/proc/make_artifact_bullet(current)
+/obj/item/ammo_casing/artifact/proc/make_artifact_bullet(current /*: /datum|path|null */) /*returns: path*/
 	var/obj/item/gun/projectile/artifact/our_gun = loc
 	if(istype(our_gun) && ispath(our_gun.projectile_type))
 		return our_gun.projectile_type

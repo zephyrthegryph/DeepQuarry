@@ -2,7 +2,7 @@
 /datum/capability/standard_parts_fixture/look_parts()
 	return list(LOOK_PANEL_OPEN, LOOK_BROKEN)
 
-/proc/standard_parts_fixture()
+/proc/standard_parts_fixture() as /datum/capability/standard_parts_fixture
 	return new /datum/capability/standard_parts_fixture
 
 // The look naming convention (variants, parts, glows), the missing-parts check
@@ -12,7 +12,7 @@
 // ---- look: variants, parts, glows ----
 
 /// An icon of the test holder's own making: it has the states a convention test names.
-/datum/unit_test/proc/look_test_icon(list/state_names)
+/datum/unit_test/proc/look_test_icon(list/state_names /*: list(text) */) as /icon
 	var/icon/made = icon('icons/obj/stock_parts.dmi')
 	var/list/have = icon_states('icons/obj/stock_parts.dmi')
 	var/icon/source = icon('icons/obj/stock_parts.dmi', have[1])
@@ -156,6 +156,34 @@ CAPABILITY(/obj/cap_fixture/look_lacking, standard_parts_fixture())
 
 /datum/unit_test/pool_pooled
 
+/datum/unit_test/view_recipient_order/Run()
+	var/turf/T = test_floor()
+	var/obj/A = allocate(/obj/cap_fixture/look_probe, T)
+	var/obj/B = allocate(/obj/cap_fixture/look_probe, A)
+	var/obj/C = allocate(/obj/cap_fixture/look_probe, T)
+	var/list/below = list()
+	var/list/groups = view_recipients(list(T, C, A), below, list(A, B, B))
+	var/list/objs = groups[2]
+	var/list/turfs = groups[3]
+	TEST_ASSERT_EQUAL(length(objs), 3, "A visible listener and a nested listener each receive one message")
+	TEST_ASSERT(objs[1] == C && objs[2] == A && objs[3] == B, "Recipients follow view order, then listener order")
+	TEST_ASSERT(length(turfs) == 1 && turfs[1] == T && !length(below), "Turf union does not change the original lower view")
+	groups = view_recipients(list(), list(T), list(B))
+	objs = groups[2]
+	TEST_ASSERT(length(objs) == 1 && objs[1] == B, "A listener below the viewer stays reachable")
+
+/datum/unit_test/pool_action_reset/Run()
+	var/datum/act/op/A = take(/datum/act/op)
+	A.set_key("pool_test")
+	A.args = list("stale")
+	A.step_answers = list("answer")
+	A.rolled = FALSE
+	A.started = TRUE
+	A.laps_done = 3
+	A.actor_name = "previous actor"
+	A.release()
+	pool_direct_reset_check(A, GLOB.object_pools[/datum/act/op])
+
 /datum/unit_test/pool_pooled/Run()
 	var/was_poison = pool_set_poison(FALSE)
 	var/datum/pool_probe/probe = take(/datum/pool_probe)
@@ -212,7 +240,7 @@ CAPABILITY(/obj/cap_fixture/look_lacking, standard_parts_fixture())
 		crashed = TRUE
 	TEST_ASSERT(crashed, "using a released packet crashes")
 
-/obj/fixture_look_cache_empty/draw(look)
+/obj/fixture_look_cache_empty/draw(look /*: /datum/look */)
 	return ..()
 
 /datum/unit_test/look_cache_lifetime/Run()

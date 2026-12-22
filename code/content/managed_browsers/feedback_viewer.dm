@@ -26,7 +26,7 @@ ADMIN_VERB(view_feedback, R_ADMIN|R_DEBUG|R_EVENT, "View Feedback", "Open the Fe
 
 	..()
 
-/datum/managed_browser/feedback_viewer/proc/feedback_filter(row_name, thing_to_find, exact = FALSE)
+/datum/managed_browser/feedback_viewer/proc/feedback_filter(row_name as text, thing_to_find, exact = FALSE as num) as /database/query
 	var/database/query/query = null
 	if(exact) // Useful for ID searches, so searching for 'id 10' doesn't also get 'id 101'.
 		query = new({"
@@ -57,7 +57,7 @@ ADMIN_VERB(view_feedback, R_ADMIN|R_DEBUG|R_EVENT, "View Feedback", "Open the Fe
 
 // Builds the window for players to review their feedback.
 /datum/managed_browser/feedback_viewer/get_html()
-	var/list/dat = list("<html><body>")
+	var/list/dat /*: list(text) */ = list("<html><body>")
 	if(!last_query) // If no query was done before, just show the most recent feedbacks.
 		var/database/query/query = new({"
 			SELECT *
@@ -103,7 +103,7 @@ ADMIN_VERB(view_feedback, R_ADMIN|R_DEBUG|R_EVENT, "View Feedback", "Open the Fe
 	return dat.Join()
 
 // Used to show the full version of feedback in a seperate window.
-/datum/managed_browser/feedback_viewer/proc/display_big_feedback(author, text)
+/datum/managed_browser/feedback_viewer/proc/display_big_feedback(author, text as text) as null
 	var/dat = replacetext(text, "\n", "<br>")
 	// structured TGUI AdminReport.
 	admin_report_html(my_client().mob, "[author]'s Feedback", dat, src)
@@ -123,14 +123,14 @@ CAPABILITIES(/datum/managed_browser/feedback_viewer)
 	var/client/C = my_client()
 	return C && actor.client == C
 
-/datum/managed_browser/feedback_viewer/proc/topic_close(datum/act/op/A)
+/datum/managed_browser/feedback_viewer/proc/topic_close(datum/act/op/A) as num
 	return TRUE // To avoid refreshing.
 
-/datum/managed_browser/feedback_viewer/proc/topic_show_full_feedback(datum/act/op/A, href_feedback_author, href_feedback_content)
+/datum/managed_browser/feedback_viewer/proc/topic_show_full_feedback(datum/act/op/A, href_feedback_author as text, href_feedback_content as text) as num
 	display_big_feedback(href_feedback_author, href_feedback_content)
 	return TRUE
 
-/datum/managed_browser/feedback_viewer/proc/topic_filter_id(datum/act/op/A)
+/datum/managed_browser/feedback_viewer/proc/topic_filter_id(datum/act/op/A) as num
 	var/id_to_search = A.step_value("value")
 	if(isnull(id_to_search))
 		return
@@ -139,7 +139,7 @@ CAPABILITIES(/datum/managed_browser/feedback_viewer)
 	display()
 	return TRUE
 
-/datum/managed_browser/feedback_viewer/proc/topic_filter_author(datum/act/op/A)
+/datum/managed_browser/feedback_viewer/proc/topic_filter_author(datum/act/op/A) as num
 	var/author_to_search = A.step_value("value")
 	if(isnull(author_to_search))
 		return
@@ -149,10 +149,10 @@ CAPABILITIES(/datum/managed_browser/feedback_viewer)
 	return TRUE
 
 /// The question of the topic filter lists the topics the config knows.
-/datum/managed_browser/feedback_viewer/proc/filter_topic_question(datum/act/op/A)
+/datum/managed_browser/feedback_viewer/proc/filter_topic_question(datum/act/op/A) as text
 	return "Write desired topic here. Partial topics are allowed. \nThe current topics in the config are [english_list(CONFIG_GET(str_list/sqlite_feedback_topics))]."
 
-/datum/managed_browser/feedback_viewer/proc/topic_filter_topic(datum/act/op/A)
+/datum/managed_browser/feedback_viewer/proc/topic_filter_topic(datum/act/op/A) as num
 	var/topic_to_search = A.step_value("value")
 	if(isnull(topic_to_search))
 		return
@@ -161,7 +161,7 @@ CAPABILITIES(/datum/managed_browser/feedback_viewer)
 	display()
 	return TRUE
 
-/datum/managed_browser/feedback_viewer/proc/topic_filter_content(datum/act/op/A)
+/datum/managed_browser/feedback_viewer/proc/topic_filter_content(datum/act/op/A) as num
 	var/content_to_search = A.step_value("value")
 	if(isnull(content_to_search))
 		return
@@ -170,7 +170,7 @@ CAPABILITIES(/datum/managed_browser/feedback_viewer)
 	display()
 	return TRUE
 
-/datum/managed_browser/feedback_viewer/proc/topic_filter_datetime(datum/act/op/A)
+/datum/managed_browser/feedback_viewer/proc/topic_filter_datetime(datum/act/op/A) as num
 	var/datetime_to_search = A.step_value("value")
 	if(isnull(datetime_to_search))
 		return
@@ -191,7 +191,7 @@ CAPABILITIES(/datum/managed_browser/feedback_viewer)
 		return "gone"
 	return null
 
-/datum/prompt/text/feedback_filter/normalize(given)
+/datum/prompt/text/feedback_filter/normalize(given as text)
 	return istext(given) ? given : null
 
 /datum/prompt/number/feedback_filter
@@ -203,8 +203,8 @@ CAPABILITIES(/datum/managed_browser/feedback_viewer)
 		return "gone"
 	return null
 
-/datum/prompt/number/feedback_filter/normalize(given)
+/datum/prompt/number/feedback_filter/normalize(given as num)
 	return isnum(given) ? given : null
 
-/datum/prompt/number/feedback_filter/refusal(given)
+/datum/prompt/number/feedback_filter/refusal(given as num)
 	return null

@@ -15,22 +15,26 @@
 	max_simultaneous = 3
 	contract_type = /datum/contract/medical_trial
 
-/datum/contract_definition/experimental_medication/is_available(list/context)
+/datum/contract_definition/experimental_medication/is_available(list/context /*: list(text = json|path|/datum) */)
 	return !context?["conditional_offer"] || !!context["eligibility_confirmed"]
 
 /datum/contract_definition/experimental_medication/offer_remains_available(datum/contract/contract)
+	if(!istype(contract, /datum/contract/medical_trial))
+		return TRUE
 	var/datum/contract/medical_trial/trial = contract
-	if(!istype(trial) || !trial.conditional_offer)
+	if(!trial.conditional_offer)
 		return TRUE
 	return medical_trial_protocol_is_viable(trial.profile.cohort, trial.profile.target_metric, medical_trial_station_availability())
 
 /datum/contract_definition/experimental_medication/active_remains_possible(datum/contract/contract)
+	if(!istype(contract, /datum/contract/medical_trial))
+		return TRUE
 	var/datum/contract/medical_trial/trial = contract
-	if(!istype(trial) || !trial.conditional_offer || length(trial.participants))
+	if(!trial.conditional_offer || length(trial.participants))
 		return TRUE
 	return offer_remains_available(trial)
 
-/datum/contract_definition/experimental_medication/configure_contract(datum/contract/contract, list/context)
+/datum/contract_definition/experimental_medication/configure_contract(datum/contract/contract, list/context /*: list(text = json|path|/datum) */)
 	contract.department = DEPARTMENT_MEDICAL
 	contract.station_share = 0.2
 	contract.department_share = 0.65
@@ -44,7 +48,7 @@
 	apply_contract_standing_terms(contract)
 	configure_medical_trial_negotiations(contract)
 
-/proc/configure_medical_trial_negotiations(datum/contract/contract)
+/proc/configure_medical_trial_negotiations(datum/contract/contract) as null
 	var/protocol_shift = max(100, round(contract.reward * 0.1))
 	var/datum/contract_negotiation_clause/protocol = new("patient_protocol", "Patient records", "Choose what VeyMed receives and who controls review.")
 	protocol.add_option(make_contract_clause_option("patient", "Patient-led · anonymous", "Require filed consent and withhold patient identities.", -round(protocol_shift * 0.25), -round(protocol_shift * 0.5), round(protocol_shift * 0.75), 4, 4, 4, 10 MINUTES, list("oversight" = "independent", "identity" = "anonymous")))
@@ -55,7 +59,7 @@
 
 /datum/contract/medical_trial
 	var/datum/medical_trial_profile/profile
-	var/list/participants
+	var/list/participants //: list(text = /datum/medical_trial_participant)
 	var/datum/contract_requirement/event_count/observation_requirement
 	var/datum/contract_requirement/event_count/analysis_requirement
 	var/analysis_attempted = FALSE as num
@@ -70,7 +74,7 @@ CAPABILITIES(/datum/contract/medical_trial)
 	owns_many(nameof(participants))
 
 
-/datum/contract/medical_trial/proc/initialize_trial(cohort, target_metric)
+/datum/contract/medical_trial/proc/initialize_trial(cohort, target_metric) as null
 	rel_set(src, nameof(profile), new /datum/medical_trial_profile(cohort, target_metric))
 	rel_take_all(src, nameof(participants))
 	deadline_duration = 90 MINUTES
@@ -86,7 +90,7 @@ CAPABILITIES(/datum/contract/medical_trial)
 	analysis_requirement.description = "Payment is contingent upon correct identification of the medication's therapeutic target and primary adverse effect."
 	add_requirement(analysis_requirement)
 
-/datum/contract/medical_trial/proc/mixed_cohort_complete()
+/datum/contract/medical_trial/proc/mixed_cohort_complete() as num
 	var/healthy = 0
 	var/affected = 0
 	for(var/key in participants)
@@ -108,7 +112,7 @@ CAPABILITIES(/datum/contract/medical_trial)
 	medical_trial_offer_industrial_espionage(src)
 	to_chat(user, span_notice("VeyMed transmits three coded medication bottles. Print clinical packets from the contract dashboard and fax completed paperwork to VeyMed."))
 
-/datum/contract/medical_trial/proc/issue_trial_supplies(turf/location, count = 1, medication_volume = 10)
+/datum/contract/medical_trial/proc/issue_trial_supplies(turf/location, count = 1 as num, medication_volume = 10 as num) as num
 	if(!location || count <= 0 || medication_volume <= 0)
 		return FALSE
 	for(var/index in 1 to count)
@@ -126,7 +130,7 @@ CAPABILITIES(/datum/contract/medical_trial)
 			challenge.reagents.add_reagent(MEDICAL_TRIAL_CHALLENGE_REAGENT_ID, 10, medical_trial_contract_data(id))
 	return TRUE
 
-/datum/contract/medical_trial/proc/request_resupply(turf/location)
+/datum/contract/medical_trial/proc/request_resupply(turf/location) as num
 	if(state != CONTRACT_ACTIVE || !location || resupplies_used >= MEDICAL_TRIAL_MAX_RESUPPLIES)
 		return FALSE
 	var/datum/money_account/medical_account = GLOB.department_accounts[DEPARTMENT_MEDICAL]
@@ -137,7 +141,7 @@ CAPABILITIES(/datum/contract/medical_trial)
 	audit(CONTRACT_AUDIT_PROGRESS, "Medical purchased replacement supply [resupplies_used]/[MEDICAL_TRIAL_MAX_RESUPPLIES].")
 	return TRUE
 
-/datum/contract/medical_trial/proc/enroll(mob/living/carbon/human/subject, clinician_account)
+/datum/contract/medical_trial/proc/enroll(mob/living/carbon/human/subject, clinician_account) as num
 	var/datum/contract_subject_identity/identity = SScontracts.subject_identity(subject)
 	if(!identity || state != CONTRACT_ACTIVE || participants?[identity.id])
 		return FALSE
@@ -163,18 +167,17 @@ CAPABILITIES(/datum/contract/medical_trial)
 	audit(CONTRACT_AUDIT_PROGRESS, "[subject.real_name] consented and baseline telemetry was recorded.")
 	return TRUE
 
-/datum/contract/medical_trial/proc/on_participant_death(datum/act/notice/A)
+/datum/contract/medical_trial/proc/on_participant_death(datum/notice/mob_death/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/mob/living/carbon/human/subject = A.target
-	var/datum/notice/mob_death/event = A
-	var/gibbed = event.gibbed
+	var/gibbed = A.gibbed
 	var/datum/contract_subject_identity/identity = SScontracts.subject_identity(subject)
 	var/datum/medical_trial_participant/participant = participants?[identity?.id]
 	if(!participant || participant.corpse_contract_offered || gibbed)
 		return
 	participant.corpse_contract_offered = !!medical_trial_offer_corpse_autopsy(src, participant)
 
-/datum/contract/medical_trial/proc/record_exposure(mob/living/carbon/human/subject, amount)
+/datum/contract/medical_trial/proc/record_exposure(mob/living/carbon/human/subject, amount as num) as null
 	var/datum/contract_subject_identity/identity = SScontracts.subject_identity(subject)
 	var/datum/medical_trial_participant/participant = participants?[identity?.id]
 	if(!participant || participant.completed || !isnum(amount) || amount <= 0)
@@ -184,7 +187,7 @@ CAPABILITIES(/datum/contract/medical_trial)
 	if(!participant.exposure_time)
 		STAMP(participant, exposure_time, CLOCK_WORLD)
 
-/datum/contract/medical_trial/proc/record_challenge(mob/living/carbon/human/subject, amount)
+/datum/contract/medical_trial/proc/record_challenge(mob/living/carbon/human/subject, amount as num) as num
 	var/datum/contract_subject_identity/identity = SScontracts.subject_identity(subject)
 	var/datum/medical_trial_participant/participant = participants?[identity?.id]
 	if(!participant || participant.completed || participant.dose < MEDICAL_TRIAL_MINIMUM_DOSE || amount <= 0)
@@ -193,7 +196,7 @@ CAPABILITIES(/datum/contract/medical_trial)
 	subject.record_clinical_exposure(id, profile.code_name, "coded controlled challenge", amount)
 	return TRUE
 
-/datum/contract/medical_trial/proc/submit_subject_evidence(subject_id, list/baseline_evidence, list/followup_evidence, contributor_account)
+/datum/contract/medical_trial/proc/submit_subject_evidence(subject_id as num|text, list/baseline_evidence, list/followup_evidence, contributor_account as num) as num
 	var/datum/medical_trial_participant/participant = participants?[subject_id]
 	if(!participant || participant.faxed || participant.dose < MEDICAL_TRIAL_MINIMUM_DOSE || !participant.exposure_time)
 		return FALSE
@@ -233,14 +236,16 @@ CAPABILITIES(/datum/contract/medical_trial)
 	if(!accepted)
 		return FALSE
 	// Only a packet the event pipeline actually accepted closes the participant.
-	participant.baseline_metrics = baseline_evidence["snapshot"]
-	participant.final_metrics = followup_evidence["snapshot"]
+	var/list/initial_metrics = baseline_evidence["snapshot"]
+	participant.baseline_metrics = initial_metrics
+	var/list/ending_metrics = followup_evidence["snapshot"]
+	participant.final_metrics = ending_metrics
 	participant.completed = TRUE
 	participant.faxed = TRUE
 	return TRUE
 
 /datum/contract/medical_trial/ui_details(mob/living/user)
-	var/list/subjects = list()
+	var/list/subjects /*: list(list(text = num|text)) */ = list()
 	for(var/key in participants)
 		var/datum/medical_trial_participant/participant = participants?[key]
 		var/mob/living/carbon/human/current_subject = participant.current_subject()
@@ -277,14 +282,14 @@ CAPABILITIES(/datum/contract/medical_trial)
 		"resupply_cost" = MEDICAL_TRIAL_RESUPPLY_COST,
 	)
 
-/datum/contract/medical_trial/proc/print_clinical_packet(turf/location, issuer_account)
+/datum/contract/medical_trial/proc/print_clinical_packet(turf/location, issuer_account as num) as num
 	if(state != CONTRACT_ACTIVE || !location)
 		return FALSE
 	var/document_info = "<h2>VeyMed Clinical Consent Record</h2><b>Study:</b> [profile.code_name]<br><b>Cohort:</b> [profile.cohort]<br><b>Eligibility:</b> [profile.protocol_instructions()]<br><b>Filing office:</b> VeyMed Clinical Development<br><br>By signing below, the signatory voluntarily authorizes recording and transmission of relevant conditions, symptoms, organ state, medication exposure, and follow-up vital signs for this study. Bundle this signed consent with a body-scanner printout made before medication exposure and another made at least one minute afterward, then fax the complete packet to the filing office.<br><br><b>Subject signature:</b> <span class=\"paper_field\"></span>"
 	create_contract_document(location, "VeyMed clinical consent and observation record", document_info, id, CONTRACT_DOCUMENT_CLINICAL_CASE, CONTRACT_FAX_VEYMED, list("issuer_account" = issuer_account))
 	return TRUE
 
-/datum/contract/medical_trial/proc/reissue_clinical_packet(turf/location, subject_id, issuer_account)
+/datum/contract/medical_trial/proc/reissue_clinical_packet(turf/location, subject_id as num|text, issuer_account as num) as num
 	var/datum/medical_trial_participant/participant = participants?[subject_id]
 	if(state != CONTRACT_ACTIVE || !location || !participant || participant.faxed)
 		return FALSE
@@ -302,7 +307,7 @@ CAPABILITIES(/datum/contract/medical_trial)
 	audit(CONTRACT_AUDIT_RECOVERY, "Issued a certified replacement consent record for [subject?.real_name || subject_id].")
 	return TRUE
 
-/datum/contract/medical_trial/proc/print_consent_revocation(turf/location, subject_id, issuer_account)
+/datum/contract/medical_trial/proc/print_consent_revocation(turf/location, subject_id as num|text, issuer_account as num) as num
 	var/datum/medical_trial_participant/participant = participants?[subject_id]
 	if(!(state in list(CONTRACT_ACTIVE, CONTRACT_GRACE)) || !location || !participant || participant.consent_withdrawn)
 		return FALSE
@@ -315,7 +320,7 @@ CAPABILITIES(/datum/contract/medical_trial)
 	))
 	return TRUE
 
-/datum/contract/medical_trial/proc/revoke_consent(subject_id)
+/datum/contract/medical_trial/proc/revoke_consent(subject_id as num|text) as num
 	var/datum/medical_trial_participant/participant = participants?[subject_id]
 	if(!(state in list(CONTRACT_ACTIVE, CONTRACT_GRACE)) || !participant || participant.consent_withdrawn)
 		return FALSE
@@ -332,7 +337,7 @@ CAPABILITIES(/datum/contract/medical_trial)
 	audit(CONTRACT_AUDIT_PROGRESS, "[subject?.real_name || subject_id] withdrew consent; unsubmitted observations were discarded and the cohort slot reopened.")
 	return TRUE
 
-/datum/contract/medical_trial/proc/print_final_report(turf/location, adverse_metric)
+/datum/contract/medical_trial/proc/print_final_report(turf/location, adverse_metric as text) as num
 	if(state != CONTRACT_ACTIVE || observation_requirement.state != CONTRACT_REQUIREMENT_COMPLETE || analysis_attempted || !location)
 		return FALSE
 	if(!(adverse_metric in GLOB.medical_trial_adverse_choices))
@@ -341,7 +346,7 @@ CAPABILITIES(/datum/contract/medical_trial)
 	create_contract_document(location, "final clinical interpretation — [profile.code_name]", document_info, id, CONTRACT_DOCUMENT_FINAL_REPORT, CONTRACT_FAX_VEYMED, list("target_metric" = profile.target_metric, "adverse_metric" = adverse_metric))
 	return TRUE
 
-/datum/contract/medical_trial/proc/submit_analysis(target_metric, adverse_metric, contributor_account)
+/datum/contract/medical_trial/proc/submit_analysis(target_metric as text, adverse_metric as text, contributor_account as num) as num
 	if(!(state in list(CONTRACT_ACTIVE, CONTRACT_GRACE)) || analysis_attempted || observation_requirement.state != CONTRACT_REQUIREMENT_COMPLETE)
 		return FALSE
 	if(profile.cohort == MEDICAL_TRIAL_COHORT_MIXED && !mixed_cohort_complete())
@@ -366,9 +371,9 @@ CAPABILITIES(/datum/contract/medical_trial)
 
 /datum/medical_trial_profile
 	var/code_name as text|null
-	var/cohort
-	var/target_metric
-	var/adverse_metric
+	var/cohort //: text|null
+	var/target_metric //: text|null
+	var/adverse_metric //: text|null
 	var/therapeutic_strength as num|null
 	var/adverse_strength as num|null
 
@@ -377,13 +382,13 @@ CAPABILITIES(/datum/contract/medical_trial)
 	code_name = "VM-[rand(100, 999)]-[pick(GLOB.alphabet_upper)]"
 	cohort = requested_cohort || pick(MEDICAL_TRIAL_COHORT_HEALTHY, MEDICAL_TRIAL_COHORT_PREVENTATIVE)
 	target_metric = requested_target || pick(GLOB.medical_trial_target_choices)
-	var/list/adverse_choices = GLOB.medical_trial_adverse_choices.Copy()
+	var/list/adverse_choices /*: list(text) */ = GLOB.medical_trial_adverse_choices.Copy()
 	adverse_choices -= target_metric
 	adverse_metric = pick(adverse_choices)
 	therapeutic_strength = rand(8, 16) / 10
 	adverse_strength = adverse_metric == "none" ? 0 : rand(3, 10) / 10
 
-/datum/medical_trial_profile/proc/accepts_subject(is_healthy, has_qualifying_target)
+/datum/medical_trial_profile/proc/accepts_subject(is_healthy as num, has_qualifying_target as num) as num
 	switch(cohort)
 		if(MEDICAL_TRIAL_COHORT_THERAPEUTIC)
 			return has_qualifying_target
@@ -393,7 +398,7 @@ CAPABILITIES(/datum/contract/medical_trial)
 			return is_healthy || has_qualifying_target
 	return FALSE
 
-/datum/medical_trial_profile/proc/protocol_instructions()
+/datum/medical_trial_profile/proc/protocol_instructions() as text
 	switch(cohort)
 		if(MEDICAL_TRIAL_COHORT_THERAPEUTIC)
 			return "Eligible cohort: patients bearing a registered [target_metric] condition of severity [MEDICAL_TRIAL_MINIMUM_BASELINE] or greater."
@@ -406,15 +411,15 @@ CAPABILITIES(/datum/contract/medical_trial)
 	return "Follow the transmitted inclusion protocol."
 
 /datum/medical_trial_participant
-	var/subject_id
-	var/list/baseline_metrics
-	var/list/final_metrics
+	var/subject_id //: num|text|null
+	var/list/baseline_metrics //: record(conditions = list(list(text = list(text)|num|path|text)), vitals = list(text = num|text|null), damage = list(text = num), exposures = list(list(text = num|text)))
+	var/list/final_metrics //: record(conditions = list(list(text = list(text)|num|path|text)), vitals = list(text = num|text|null), damage = list(text = num), exposures = list(list(text = num|text)))
 	var/healthy_volunteer = FALSE as num
 	var/obj/item/paper/consent_record
 	var/consent_resolution as text|null
-	var/consent_evidence_id
+	var/consent_evidence_id as text|null
 	var/consent_withdrawn = FALSE as num
-	var/clinician_account
+	var/clinician_account //: num|text|null
 	var/subject_account as num|null
 	var/coverup_contract_offered = FALSE as num
 	var/corpse_contract_offered = FALSE as num
@@ -428,7 +433,7 @@ CAPABILITIES(/datum/contract/medical_trial)
 CAPABILITIES(/datum/medical_trial_participant)
 	ref_one(nameof(consent_record), /obj/item/paper)
 
-/datum/medical_trial_participant/New(_subject_id, list/_baseline, _healthy_volunteer, _clinician_account)
+/datum/medical_trial_participant/New(_subject_id as num|text, list/_baseline, _healthy_volunteer as num, _clinician_account as num|text)
 	. = ..()
 	subject_id = _subject_id
 	baseline_metrics = _baseline.Copy()
@@ -441,10 +446,10 @@ CAPABILITIES(/datum/medical_trial_participant)
 	var/mob/living/carbon/human/subject = SScontracts.resolve_subject(subject_id)
 	return istype(subject) ? subject : null
 
-GLOBAL_LIST_INIT(medical_trial_target_choices, list("trauma", "infection", "respiratory", "neurological", "organ failure"))
+GLOBAL_LIST_INIT(medical_trial_target_choices, list("trauma", "infection", "respiratory", "neurological", "organ failure")) //: list(text)
 
-/proc/medical_trial_qualifying_indications(list/candidates = REGISTRY_MEMBERS(REGISTRY_PLAYERS), require_station_crew = TRUE)
-	var/list/available = list()
+/proc/medical_trial_qualifying_indications(list/candidates /*: list(/mob/living/carbon/human) */ = REGISTRY_MEMBERS(REGISTRY_PLAYERS), require_station_crew = TRUE as num) as /list /*returns: list(text)*/
+	var/list/available /*: list(text) */ = list()
 	for(var/mob/living/carbon/human/subject in candidates)
 		if(subject.stat == DEAD)
 			continue
@@ -455,7 +460,7 @@ GLOBAL_LIST_INIT(medical_trial_target_choices, list("trauma", "infection", "resp
 				available |= family
 	return available
 
-/proc/medical_trial_condition_family(datum/affliction/condition)
+/proc/medical_trial_condition_family(datum/affliction/condition) as text
 	for(var/family in GLOB.medical_trial_target_choices)
 		for(var/condition_type in medical_trial_target_types(family))
 			if(istype(condition, condition_type))
@@ -470,13 +475,13 @@ GLOBAL_LIST_INIT(medical_trial_target_choices, list("trauma", "infection", "resp
 /// Does this affliction's severity describe a clinical outcome? Wounds,
 /// lesions and injury load mirror physical integrity (autoheal, bandaging,
 /// fighting), so they feed neither trial eligibility nor outcome telemetry.
-/proc/affliction_reports_clinical_outcomes(datum/affliction/A)
+/proc/affliction_reports_clinical_outcomes(datum/affliction/A) as num
 	return !istype(A, /datum/affliction/wound) && !istype(A, /datum/affliction/lesion) && !istype(A, /datum/affliction/load)
 
 /// A condition was attached, removed, or crossed a clinically meaningful threshold.
 ACTION(mob_medical_issues_changed, FIXED, notice = /datum/notice/mob_medical_issues_changed)
 
-/datum/affliction/proc/update_contract_eligibility()
+/datum/affliction/proc/update_contract_eligibility() as null
 	var/family = medical_trial_condition_family(src)
 	var/qualifying = !!family && severity >= MEDICAL_TRIAL_MINIMUM_BASELINE
 	var/rare_qualifying = medical_rare_case_condition(src)
@@ -484,13 +489,13 @@ ACTION(mob_medical_issues_changed, FIXED, notice = /datum/notice/mob_medical_iss
 		return
 	contract_eligibility_initialized = TRUE
 	contract_eligibility_qualifying = qualifying
-	contract_rare_eligibility_qualifying = rare_qualifying
+	contract_rare_eligibility_qualifying = !!rare_qualifying
 	if(owner)
 		PUBLISH(owner, mob_medical_issues_changed)
 
 
-/mob/living/carbon/human/proc/refresh_contract_medical_eligibility()
-	var/list/current = medical_trial_qualifying_indications(list(src), FALSE)
+/mob/living/carbon/human/proc/refresh_contract_medical_eligibility() as num
+	var/list/current /*: list(text) */ = medical_trial_qualifying_indications(list(src), FALSE)
 	var/list/published = STATE_GET(src, contract_trial, contract_medical_indications)
 	var/changed = length(current) != length(published)
 	if(!changed)
@@ -504,7 +509,7 @@ ACTION(mob_medical_issues_changed, FIXED, notice = /datum/notice/mob_medical_iss
 	SScontracts?.reconcile_medical_trial_offers()
 	return TRUE
 
-/proc/medical_trial_station_availability()
+/proc/medical_trial_station_availability() as /list /*returns: list(text = json)*/
 	var/list/indication_counts = list()
 	var/healthy_count = 0
 	for(var/mob/living/carbon/human/subject in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
@@ -519,7 +524,7 @@ ACTION(mob_medical_issues_changed, FIXED, notice = /datum/notice/mob_medical_iss
 		"healthy_count" = healthy_count,
 	)
 
-/proc/medical_trial_protocol_is_viable(cohort, target_metric, list/availability)
+/proc/medical_trial_protocol_is_viable(cohort as text, target_metric as text, list/availability) as num
 	var/list/counts = availability?["indication_counts"]
 	var/affected = counts?[target_metric] || 0
 	var/healthy = availability?["healthy_count"] || 0
@@ -529,7 +534,7 @@ ACTION(mob_medical_issues_changed, FIXED, notice = /datum/notice/mob_medical_iss
 		return affected >= 1 && healthy >= 1 && affected + healthy >= 3
 	return TRUE
 
-/proc/medical_trial_viable_conditional_protocols(list/availability)
+/proc/medical_trial_viable_conditional_protocols(list/availability) as /list /*returns: list(list(text = json))*/
 	var/list/result = list()
 	var/list/counts = availability?["indication_counts"]
 	for(var/family in counts)
@@ -539,22 +544,22 @@ ACTION(mob_medical_issues_changed, FIXED, notice = /datum/notice/mob_medical_iss
 			result += list(list("cohort" = MEDICAL_TRIAL_COHORT_THERAPEUTIC, "target_metric" = family))
 	return result
 
-GLOBAL_LIST_INIT(medical_trial_adverse_choices, list("none", "respiratory failure", "heart damage", "concussion", "hepatic failure"))
+GLOBAL_LIST_INIT(medical_trial_adverse_choices, list("none", "respiratory failure", "heart damage", "concussion", "hepatic failure")) //: list(text)
 
-GLOBAL_LIST_INIT(medical_trial_target_types, list(
+GLOBAL_LIST_INIT(medical_trial_target_types, list( //: list(text = list(path))
 	"trauma" = list(/datum/affliction/deep_bruising, /datum/affliction/internal_hemorrhage, /datum/affliction/untreated_fracture, /datum/affliction/burn_shock),
 	"infection" = list(/datum/affliction/wound_infection, /datum/affliction/cellulitis, /datum/affliction/sepsis, /datum/affliction/septic_shock),
 	"respiratory" = list(/datum/affliction/pulmonary_contusion, /datum/affliction/pneumothorax, /datum/affliction/airway_burn, /datum/affliction/respiratory_failure),
 	"neurological" = list(/datum/affliction/concussion, /datum/affliction/subdural_hematoma, /datum/affliction/brain_damage),
 	"organ failure" = list(/datum/affliction/hepatic_failure, /datum/affliction/renal_failure, /datum/affliction/heart_damage),
 ))
-GLOBAL_LIST_EMPTY(medical_trial_no_target_types)
+GLOBAL_LIST_EMPTY(medical_trial_no_target_types) //: list(path = num)
 
 /// The affliction types for a target family (shared, read-only).
-/proc/medical_trial_target_types(family)
+/proc/medical_trial_target_types(family as text) as /list /*returns: list(path)*/
 	return (istext(family) && GLOB.medical_trial_target_types[family]) || GLOB.medical_trial_no_target_types
 
-/proc/medical_trial_condition_burden(mob/living/carbon/human/subject, list/allowed_types)
+/proc/medical_trial_condition_burden(mob/living/carbon/human/subject, list/allowed_types /*: list(path) */) as num
 	. = 0
 	for(var/datum/affliction/condition as anything in subject.get_afflictions())
 		if(allowed_types)
@@ -567,11 +572,11 @@ GLOBAL_LIST_EMPTY(medical_trial_no_target_types)
 				continue
 		. = max(., condition.severity)
 
-/proc/medical_trial_snapshot(mob/living/carbon/human/subject)
+/proc/medical_trial_snapshot(mob/living/carbon/human/subject) as /list /*returns: list(text = json)*/
 	var/list/exposures = STATE_GET(subject, contract_trial, clinical_exposure_history)
-	var/list/conditions = list()
+	var/list/conditions /*: list(list(text = list(text)|num|path|text)) */ = list()
 	for(var/datum/affliction/condition as anything in subject.get_afflictions())
-		var/list/symptoms = list()
+		var/list/symptoms /*: list(text) */ = list()
 		for(var/datum/affliction_symptom/symptom as anything in affliction_symptoms_of(condition))
 			symptoms += symptom.name
 		conditions.Add(list(list(
@@ -601,7 +606,7 @@ GLOBAL_LIST_EMPTY(medical_trial_no_target_types)
 	)
 
 
-/mob/living/carbon/human/proc/record_clinical_exposure(contract_id, study_code, agent_name, amount)
+/mob/living/carbon/human/proc/record_clinical_exposure(contract_id as text, study_code as text, agent_name as text, amount as num) as null
 	if(!contract_id || !isnum(amount) || amount <= 0)
 		return
 	var/list/existing
@@ -624,7 +629,7 @@ GLOBAL_LIST_EMPTY(medical_trial_no_target_types)
 	existing["dose"] += amount
 	existing["last_exposure"] = TIME_NOW(CLOCK_WORLD)
 
-/mob/living/carbon/human/proc/clinical_exposure_printout()
+/mob/living/carbon/human/proc/clinical_exposure_printout() as text
 	var/list/history = STATE_GET(src, contract_trial, clinical_exposure_history)
 	if(!length(history))
 		return ""
@@ -633,7 +638,7 @@ GLOBAL_LIST_EMPTY(medical_trial_no_target_types)
 		result += "[entry["study_code"]]: [entry["agent"]], [round(entry["dose"], 0.1)] units<br>"
 	return result
 
-/mob/living/carbon/human/proc/medical_trial_marker_snapshot()
+/mob/living/carbon/human/proc/medical_trial_marker_snapshot() as /list /*returns: list(text = num)*/
 	var/list/markers = list()
 	for(var/datum/reagent/reagent as anything in bloodstr?.reagent_list)
 		if(reagent.id != MEDICAL_TRIAL_MARKER_REAGENT_ID || !islist(reagent.data))
@@ -643,7 +648,7 @@ GLOBAL_LIST_EMPTY(medical_trial_no_target_types)
 			markers[contract_id] = round(reagent.volume, 0.01)
 	return markers
 
-/datum/contract/medical_trial/proc/apply_therapeutic_effect(mob/living/carbon/human/subject, amount)
+/datum/contract/medical_trial/proc/apply_therapeutic_effect(mob/living/carbon/human/subject, amount as num) as null
 	var/list/target_types = medical_trial_target_types(profile.target_metric)
 	for(var/datum/affliction/condition as anything in subject.get_afflictions())
 		if(condition.type in target_types)
@@ -651,7 +656,7 @@ GLOBAL_LIST_EMPTY(medical_trial_no_target_types)
 			if(condition.severity <= 0)
 				condition.cure()
 
-/datum/contract/medical_trial/proc/apply_adverse_effect(mob/living/carbon/human/subject, amount)
+/datum/contract/medical_trial/proc/apply_adverse_effect(mob/living/carbon/human/subject, amount as num) as null
 	if(profile.adverse_metric == "none")
 		return
 	var/condition_type
@@ -686,7 +691,7 @@ GLOBAL_LIST_EMPTY(medical_trial_no_target_types)
 	if(participant && !participant.coverup_contract_offered)
 		participant.coverup_contract_offered = !!medical_trial_offer_coverup(src, participant)
 
-/datum/contract/medical_trial/proc/apply_controlled_challenge(mob/living/carbon/human/subject, amount)
+/datum/contract/medical_trial/proc/apply_controlled_challenge(mob/living/carbon/human/subject, amount as num) as null
 	var/condition_type
 	var/obj/item/organ/host
 	switch(profile.target_metric)
@@ -724,10 +729,10 @@ GLOBAL_LIST_EMPTY(medical_trial_no_target_types)
 	supply_conversion_value = 1
 	industrial_use = REFINERYEXPORT_REASON_MEDSCI
 
-/datum/reagent/medicine/experimental_contract/affect_blood(mob/living/carbon/subject, alien, removed)
-	var/mob/living/carbon/human/human_subject = subject
-	if(!istype(human_subject))
+/datum/reagent/medicine/experimental_contract/affect_blood(mob/living/carbon/subject, alien as num, removed as num)
+	if(!istype(subject, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/human_subject = subject
 	var/list/contracts = medical_trial_contract_fractions(data)
 	for(var/contract_id in contracts)
 		var/effective_amount = removed * contracts[contract_id]
@@ -741,12 +746,12 @@ GLOBAL_LIST_EMPTY(medical_trial_no_target_types)
 		trial.apply_therapeutic_effect(human_subject, effective_amount)
 		trial.apply_adverse_effect(human_subject, effective_amount)
 
-/datum/reagent/medicine/experimental_contract/affect_ingest(mob/living/carbon/subject, alien, removed)
+/datum/reagent/medicine/experimental_contract/affect_ingest(mob/living/carbon/subject, alien as num, removed as num)
 	// Preserve the signed study identifier when absorbed into the bloodstream;
 	// the base reagent implementation intentionally drops arbitrary metadata.
 	subject.bloodstr.add_reagent(id, removed, data)
 
-/datum/reagent/medicine/experimental_contract/mix_data(list/newdata, newamount)
+/datum/reagent/medicine/experimental_contract/mix_data(list/newdata /*: record(contracts = list(text = num)|null, contract_id = text|null, * = json) */, newamount as num)
 	medical_trial_merge_contract_data(src, newdata, newamount)
 
 /datum/reagent/medical_trial_marker
@@ -759,7 +764,7 @@ GLOBAL_LIST_EMPTY(medical_trial_no_target_types)
 	supply_conversion_value = 1
 	industrial_use = REFINERYEXPORT_REASON_MEDSCI
 
-/datum/reagent/medical_trial_marker/mix_data(list/newdata, newamount)
+/datum/reagent/medical_trial_marker/mix_data(list/newdata /*: record(contracts = list(text = num)|null, contract_id = text|null, * = json) */, newamount as num)
 	medical_trial_merge_contract_data(src, newdata, newamount)
 
 /datum/reagent/medicine/experimental_challenge
@@ -773,10 +778,10 @@ GLOBAL_LIST_EMPTY(medical_trial_no_target_types)
 	supply_conversion_value = 1
 	industrial_use = REFINERYEXPORT_REASON_MEDSCI
 
-/datum/reagent/medicine/experimental_challenge/affect_blood(mob/living/carbon/subject, alien, removed)
-	var/mob/living/carbon/human/human_subject = subject
-	if(!istype(human_subject))
+/datum/reagent/medicine/experimental_challenge/affect_blood(mob/living/carbon/subject, alien as num, removed as num)
+	if(!istype(subject, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/human_subject = subject
 	var/list/contracts = medical_trial_contract_fractions(data)
 	for(var/contract_id in contracts)
 		var/datum/contract/medical_trial/trial = contracts_contracts_by_id()[contract_id]
@@ -786,18 +791,18 @@ GLOBAL_LIST_EMPTY(medical_trial_no_target_types)
 		if(trial.record_challenge(human_subject, effective_amount))
 			trial.apply_controlled_challenge(human_subject, effective_amount)
 
-/datum/reagent/medicine/experimental_challenge/affect_ingest(mob/living/carbon/subject, alien, removed)
+/datum/reagent/medicine/experimental_challenge/affect_ingest(mob/living/carbon/subject, alien as num, removed as num)
 	subject.bloodstr.add_reagent(id, removed, data)
 
-/datum/reagent/medicine/experimental_challenge/mix_data(list/newdata, newamount)
+/datum/reagent/medicine/experimental_challenge/mix_data(list/newdata /*: record(contracts = list(text = num)|null, contract_id = text|null, * = json) */, newamount as num)
 	medical_trial_merge_contract_data(src, newdata, newamount)
 
-/proc/medical_trial_contract_data(contract_id)
-	var/list/contracts = list()
+/proc/medical_trial_contract_data(contract_id as text) as /list /*returns: list(text = list(text = num))*/
+	var/list/contracts /*: list(text = num) */ = list()
 	contracts[contract_id] = 1
 	return list("contracts" = contracts)
 
-/proc/medical_trial_contract_fractions(list/provenance)
+/proc/medical_trial_contract_fractions(list/provenance /*: record(contracts = list(text = num)|null, contract_id = text|null, * = json) */) as /list /*returns: list(text = num)*/
 	var/list/result = list()
 	if(islist(provenance?["contracts"]))
 		for(var/contract_id in provenance["contracts"])
@@ -813,7 +818,7 @@ GLOBAL_LIST_EMPTY(medical_trial_no_target_types)
 			result[contract_id] /= total
 	return result
 
-/proc/medical_trial_merge_contract_data(datum/reagent/reagent, list/newdata, newamount)
+/proc/medical_trial_merge_contract_data(datum/reagent/reagent, list/newdata /*: record(contracts = list(text = num)|null, contract_id = text|null, * = json) */, newamount as num) as null
 	if(!reagent || !isnum(newamount) || newamount <= 0)
 		return
 	var/old_amount = max(0, reagent.volume - newamount)
@@ -831,7 +836,7 @@ GLOBAL_LIST_EMPTY(medical_trial_no_target_types)
 		weights[contract_id] /= total
 	reagent.data = list("contracts" = weights)
 
-/proc/medical_trial_reagent_amount(datum/reagents/holder, reagent_id, contract_id)
+/proc/medical_trial_reagent_amount(datum/reagents/holder, reagent_id as text, contract_id as text) as num
 	var/datum/reagent/reagent = holder?.get_reagent(reagent_id)
 	if(!reagent)
 		return 0

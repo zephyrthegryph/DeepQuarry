@@ -26,12 +26,12 @@ ADMIN_VERB(gib_them, (R_ADMIN|R_FUN), "Gib", ADMIN_VERB_NO_DESCRIPTION, ADMIN_CA
 		return
 	open_request(src, /datum/prompt/choice/admin_gib_target, PROC_REF(gib_confirmed), answerer = answerer, victim = victim, victim_expected = !isnull(victim))
 
-/datum/admin_verb/gib_them/proc/gib_confirmed(datum/act/request/context)
+/datum/admin_verb/gib_them/proc/gib_confirmed(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	apply_gib(context)
 
-/datum/admin_verb/gib_them/proc/apply_gib(datum/act/request/context)
+/datum/admin_verb/gib_them/proc/apply_gib(datum/act/request/context) as null
 	var/client/user = context.request.answerer.client
 	var/confirm = context.request.value
 	var/datum/prompt/choice/admin_gib_target/request = context.request
@@ -58,12 +58,12 @@ ADMIN_VERB(gib_self, R_HOLDER, "Gibself", "Give yourself the same treatment you 
 		return
 	open_request(src, /datum/prompt/choice/admin_gib_self, PROC_REF(gib_confirmed), answerer = answerer)
 
-/datum/admin_verb/gib_self/proc/gib_confirmed(datum/act/request/context)
+/datum/admin_verb/gib_self/proc/gib_confirmed(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	apply_gib(context)
 
-/datum/admin_verb/gib_self/proc/apply_gib(datum/act/request/context)
+/datum/admin_verb/gib_self/proc/apply_gib(datum/act/request/context) as null
 	var/client/user = context.request.answerer.client
 	var/confirm = context.request.value
 	if(!confirm)
@@ -117,26 +117,26 @@ CAPABILITIES(/datum/prompt/choice/admin_gib_target)
 	var/mob/actor
 	var/atom/originator
 	var/originator_expected = FALSE as num
-	var/client_ckey
+	var/client_ckey as text|null
 	var/stage = 1 as num
-	var/heavy
-	var/med
-	var/light
-	var/long
+	var/heavy //: num|null
+	var/med //: num|null
+	var/light //: num|null
+	var/long //: num|null
 
 CAPABILITIES(/datum/admin_emp_review)
 	ref_one(nameof(actor), /mob)
 	ref_one(nameof(originator), /atom)
 
-/datum/admin_emp_review/proc/refusal()
+/datum/admin_emp_review/proc/refusal() as text
 	if(QDELETED(actor) || !GLOB.directory[client_ckey])
 		return "participant is gone"
 	return originator_expected && QDELETED(originator) ? "target is gone" : null
 
-/datum/admin_emp_review/proc/retire()
+/datum/admin_emp_review/proc/retire() as null
 	spent(src)
 
-/datum/admin_emp_review/proc/ask_next()
+/datum/admin_emp_review/proc/ask_next() as null
 	var/client/user = GLOB.directory[client_ckey]
 	rel_set(src, nameof(actor), user.mob)
 	var/question
@@ -151,25 +151,25 @@ CAPABILITIES(/datum/admin_emp_review)
 			question = "Range of long pulse."
 	open_request(src, /datum/prompt/number/admin_emp_range, PROC_REF(range_answered), answerer = actor, question = question)
 
-/datum/admin_emp_review/proc/range_answered(datum/act/request/context)
+/datum/admin_emp_review/proc/range_answered(datum/act/request/context) as null
 	var/datum/result/result = safe_call(PROC_REF(continue_range), context)
 	if(!result.ok)
 		stack_trace("[type] continue_range: [result.error]")
 		retire()
 
-/datum/admin_emp_review/proc/continue_range(datum/act/request/context)
+/datum/admin_emp_review/proc/continue_range(datum/act/request/context) as null
 	if(!context.answer)
 		retire()
 		return
 	switch(stage)
 		if(1)
-			heavy = context.request.value
+			heavy = num_or_null(context.request.value)
 		if(2)
-			med = context.request.value
+			med = num_or_null(context.request.value)
 		if(3)
-			light = context.request.value
+			light = num_or_null(context.request.value)
 		if(4)
-			long = context.request.value
+			long = num_or_null(context.request.value)
 	stage++
 	if(stage <= 4)
 		ask_next()
@@ -177,7 +177,7 @@ CAPABILITIES(/datum/admin_emp_review)
 	apply_pulse()
 	retire()
 
-/datum/admin_emp_review/proc/apply_pulse()
+/datum/admin_emp_review/proc/apply_pulse() as null
 	var/client/user = GLOB.directory[client_ckey]
 	var/atom/orignator = originator
 	if (heavy || med || light || long)
@@ -212,26 +212,26 @@ CAPABILITIES(/datum/admin_emp_review)
 	var/mob/actor
 	var/atom/originator
 	var/originator_expected = FALSE as num
-	var/client_ckey
+	var/client_ckey as text|null
 	var/stage = 1 as num
-	var/devastation
-	var/heavy
-	var/light
-	var/flash
+	var/devastation //: num|null
+	var/heavy //: num|null
+	var/light //: num|null
+	var/flash //: num|null
 
 CAPABILITIES(/datum/admin_explosion_review)
 	ref_one(nameof(actor), /mob)
 	ref_one(nameof(originator), /atom)
 
-/datum/admin_explosion_review/proc/refusal()
+/datum/admin_explosion_review/proc/refusal() as text
 	if(QDELETED(actor) || !GLOB.directory[client_ckey])
 		return "participant is gone"
 	return originator_expected && QDELETED(originator) ? "target is gone" : null
 
-/datum/admin_explosion_review/proc/retire()
+/datum/admin_explosion_review/proc/retire() as null
 	spent(src)
 
-/datum/admin_explosion_review/proc/ask_next()
+/datum/admin_explosion_review/proc/ask_next() as null
 	var/client/user = GLOB.directory[client_ckey]
 	rel_set(src, nameof(actor), user.mob)
 	var/question
@@ -246,25 +246,25 @@ CAPABILITIES(/datum/admin_explosion_review)
 			question = "Range of flash. -1 to none"
 	open_request(src, /datum/prompt/number/admin_explosion_range, PROC_REF(range_answered), answerer = actor, question = question)
 
-/datum/admin_explosion_review/proc/range_answered(datum/act/request/context)
+/datum/admin_explosion_review/proc/range_answered(datum/act/request/context) as null
 	var/datum/result/result = safe_call(PROC_REF(continue_range), context)
 	if(!result.ok)
 		stack_trace("[type] continue_range: [result.error]")
 		retire()
 
-/datum/admin_explosion_review/proc/continue_range(datum/act/request/context)
+/datum/admin_explosion_review/proc/continue_range(datum/act/request/context) as null
 	if(!context.answer)
 		retire()
 		return
 	switch(stage)
 		if(1)
-			devastation = context.request.value
+			devastation = num_or_null(context.request.value)
 		if(2)
-			heavy = context.request.value
+			heavy = num_or_null(context.request.value)
 		if(3)
-			light = context.request.value
+			light = num_or_null(context.request.value)
 		if(4)
-			flash = context.request.value
+			flash = num_or_null(context.request.value)
 	stage++
 	if(stage <= 4)
 		ask_next()
@@ -277,15 +277,15 @@ CAPABILITIES(/datum/admin_explosion_review)
 	apply_explosion()
 	retire()
 
-/datum/admin_explosion_review/proc/explosion_confirmed(datum/act/request/context)
+/datum/admin_explosion_review/proc/explosion_confirmed(datum/act/request/context) as null
 	finish_confirmation(context)
 	retire()
 
-/datum/admin_explosion_review/proc/finish_confirmation(datum/act/request/context)
+/datum/admin_explosion_review/proc/finish_confirmation(datum/act/request/context) as null
 	if(context.answer && context.request.value == "Yes")
 		apply_explosion()
 
-/datum/admin_explosion_review/proc/apply_explosion()
+/datum/admin_explosion_review/proc/apply_explosion() as null
 	var/client/user = GLOB.directory[client_ckey]
 	var/atom/orignator = originator
 	if ((devastation != -1) || (heavy != -1) || (light != -1) || (flash != -1))

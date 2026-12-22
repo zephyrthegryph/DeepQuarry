@@ -18,7 +18,7 @@
 CAPABILITIES(/obj/item/rig_module/mounted)
 	owns_one(nameof(gun), starts = nameof(gun_type), starts_set = list("mounted_gun" = TRUE))
 
-/obj/item/rig_module/mounted/engage(atom/target, notify_ai, mob/user)
+/obj/item/rig_module/mounted/engage(atom/target, notify_ai as num, mob/user)
 
 	if(!..())
 		return 0
@@ -87,7 +87,7 @@ CAPABILITIES(/obj/item/rig_module/mounted)
 
 	return ..()
 
-/obj/item/rig_module/mounted/energy_blade/activate(skip_engage = 0, mob/user)
+/obj/item/rig_module/mounted/energy_blade/activate(skip_engage = 0 as num, mob/user)
 
 	..()
 
@@ -102,7 +102,7 @@ CAPABILITIES(/obj/item/rig_module/mounted)
 	rel_set(blade, nameof(blade.creator), M)
 	M.put_in_hands(blade)
 
-/obj/item/rig_module/mounted/energy_blade/deactivate(forced = FALSE, mob/user)
+/obj/item/rig_module/mounted/energy_blade/deactivate(forced = FALSE as num, mob/user)
 
 	..()
 
@@ -144,7 +144,7 @@ CAPABILITIES(/obj/item/rig_module/mounted)
 
 	return ..()
 
-/obj/item/rig_module/mounted/mop/activate(skip_engage = 0, mob/user)
+/obj/item/rig_module/mounted/mop/activate(skip_engage = 0 as num, mob/user)
 
 	..()
 
@@ -159,7 +159,7 @@ CAPABILITIES(/obj/item/rig_module/mounted)
 	rel_set(blade, nameof(blade.creator), M)
 	M.put_in_hands(blade)
 
-/obj/item/rig_module/mounted/mop/deactivate(forced = FALSE, mob/user)
+/obj/item/rig_module/mounted/mop/deactivate(forced = FALSE as num, mob/user)
 
 	..()
 

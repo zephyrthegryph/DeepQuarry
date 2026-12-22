@@ -1,6 +1,6 @@
 #define VV_HTML_ENCODE(thing) ( sanitize ? html_encode(thing) : thing )
 /// Get displayed variable in VV variable list
-/proc/debug_variable(name, value, level, datum/owner, sanitize = TRUE, display_flags = NONE, mob/viewer) //if D is a list, name will be index, and value will be assoc value.
+/proc/debug_variable(name as num|text, value, level as num, datum/owner, sanitize = TRUE as num, display_flags = NONE as num, mob/viewer) as text //if D is a list, name will be index, and value will be assoc value.
 	if(owner)
 		if(islist(owner))
 			var/list/list_owner = owner
@@ -30,7 +30,7 @@
 	return "[.][item]</li>"
 
 // This is split into a separate proc mostly to make errors that happen not break things too much
-/proc/_debug_variable_value(name, value, level, datum/owner, sanitize, display_flags, mob/viewer)
+/proc/_debug_variable_value(name as num|text, value, level as num, datum/owner, sanitize as num, display_flags as num, mob/viewer) as text
 	if(isappearance(value))
 		value = get_vv_appearance(value)
 
@@ -63,7 +63,7 @@
 	if(istype(value, /datum/record) && level < 2)
 		// a profile record shows its fields in place; each edits through the record (its TRACKED_DATA setter)
 		var/datum/record/record_value = value
-		var/list/fields = list()
+		var/list/fields /*: list(null|text) */ = list()
 		for(var/field in record_fields(record_value))
 			fields += debug_variable(field, record_value.get_var_by_name(field), level + 1, record_value, sanitize, viewer = viewer)
 		return "<a href='byond://?_src_=vars;[HREF_TOKEN_PLACEHOLDER];Vars=[REF(record_value)]'>[record_value.type] [REF(record_value)]</a><ul>[fields.Join()]</ul>"
@@ -74,7 +74,7 @@
 
 	if(istype(value, /alist))
 		var/alist/alist_value = value
-		var/list/items = list()
+		var/list/items /*: list(null|text) */ = list()
 
 		for(var/key, val in alist_value)
 			items += debug_variable(key, val, level + 1, sanitize = sanitize, viewer = viewer)
@@ -83,7 +83,7 @@
 
 	if(islist(value) || (name in GLOB.vv_special_lists)) // Some special lists aren't detectable as a list through istype
 		var/list/list_value = value
-		var/list/items = list()
+		var/list/items /*: list(null|text) */ = list()
 
 		// This is because some lists either don't count as lists or a locate on their ref will return null
 		var/link_vars = "Vars=[REF(value)]"
@@ -106,14 +106,14 @@
 		return "<a href='byond://?_src_=vars;[HREF_TOKEN_PLACEHOLDER];[link_vars]'>/list ([list_value.len])</a>"
 
 	// if it's a number, is it a bitflag?
-	var/list/valid_bitflags
+	var/list/valid_bitflags /*: list(text = num) */
 	if(!isnum(name))
 		valid_bitflags = get_valid_bitflags(name)
 
 	if(!length(valid_bitflags))
 		return span_value("[VV_HTML_ENCODE(value)]")
 
-	var/list/flags = list()
+	var/list/flags /*: list(text) */ = list()
 	for (var/bit_name in valid_bitflags)
 		if (value & valid_bitflags[bit_name])
 			flags += bit_name
@@ -121,13 +121,13 @@
 		return "[VV_HTML_ENCODE(flags.Join(", "))]"
 	return "NONE"
 
-/datum/proc/debug_variable_value(name, level, datum/owner, sanitize, display_flags)
+/datum/proc/debug_variable_value(name as num|text, level as num, datum/owner, sanitize as num, display_flags as num) as text
 	if("[src]" != "[type]") // If we have a name var, let's use it.
 		return "<a href='byond://?_src_=vars;[HREF_TOKEN_PLACEHOLDER];Vars=[REF(src)]'>[src] [type] [REF(src)]</a>"
 	else
 		return "<a href='byond://?_src_=vars;[HREF_TOKEN_PLACEHOLDER];Vars=[REF(src)]'>[type] [REF(src)]</a>"
 
-/matrix/debug_variable_value(name, level, datum/owner, sanitize, display_flags)
+/matrix/debug_variable_value(name as num|text, level as num, datum/owner, sanitize as num, display_flags as num)
 	return span_value("\
 			<table class='matrixbrak'><tbody><tr><td class='lbrak'>&nbsp;</td><td>\
 			<table class='matrix'>\

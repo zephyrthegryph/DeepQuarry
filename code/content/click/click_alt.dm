@@ -1,5 +1,5 @@
 /// Alternate (default: alt click): the target's click_alt, else the loot panel.
-/mob/proc/action_alternate(atom/target)
+/mob/proc/action_alternate(atom/target) as null
 	base_click_alt(target)
 
 /**
@@ -7,7 +7,7 @@
  *
  * If you wish to add custom `click_alt` behavior for a single type, use that proc.
  */
-/mob/proc/base_click_alt(atom/target)
+/mob/proc/base_click_alt(atom/target) as num
 	SHOULD_NOT_OVERRIDE(TRUE)
 
 	// A listener of the alt-click (an experiment handler's configuration panel) handles it.
@@ -60,7 +60,7 @@
  * @param {mob} user - The person doing the alt clicking.
  */
 
-/atom/proc/click_alt(mob/user)
+/atom/proc/click_alt(mob/user) as num
 	SHOULD_CALL_PARENT(FALSE)
 	if(has_trait(src, TRAIT_ALT_CLICK_BLOCKER) && !isobserver(user))
 		return TRUE
@@ -83,7 +83,7 @@
 	return TRUE
 
 /// Secondary alternate (default: alt + right click): the target's click_alt_secondary.
-/mob/proc/action_alternate_secondary(atom/target)
+/mob/proc/action_alternate_secondary(atom/target) as null
 	base_click_alt_secondary(target)
 
 /**
@@ -91,7 +91,7 @@
  *
  * If you wish to add custom `click_alt_secondary` behavior for a single type, use that proc.
  */
-/mob/proc/base_click_alt_secondary(atom/target)
+/mob/proc/base_click_alt_secondary(atom/target) as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 
 	//Hook on the mob to intercept the click
@@ -112,14 +112,14 @@
  * ### Guard clauses
  * Consider adding `interaction_flags_click` before adding unique guard clauses.
  **/
-/atom/proc/click_alt_secondary(mob/user)
+/atom/proc/click_alt_secondary(mob/user) as num
 	SHOULD_CALL_PARENT(FALSE)
 	return NONE
 
 /**
  * ## No-op for unambiguous loot panel bind as a non-living mob.
  **/
-/mob/proc/action_loot(atom/target)
+/mob/proc/action_loot(atom/target) as num
 	SHOULD_NOT_OVERRIDE(TRUE)
 	return FALSE
 
@@ -134,7 +134,7 @@
 ///Helper for determining if a living mob may open the loot panel for some target, since it is shared between
 ///alt and alt-shift click.
 ///Returns FALSE if the mob is unable to open the loot panel at the target and TRUE if the loot panel was opened.
-/mob/living/proc/try_open_loot_panel_on(atom/target)
+/mob/living/proc/try_open_loot_panel_on(atom/target) as null
 	//Just a copy past of /mob/living/MouseDrop until we get the loot panel.
 	var/mob/living/living_target = target
 	if(living_target.is_incorporeal())

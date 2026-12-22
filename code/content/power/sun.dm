@@ -1,10 +1,10 @@
 /// The one instance is a global made at world setup and never deleted in a round (relations proposal wave 2).
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sun)
 /datum/sun
-	var/angle
+	var/angle //: num|null
 	var/dx as num|null
 	var/dy as num|null
-	var/rate
+	var/rate //: num|null
 
 /datum/sun/New()
 	rate = rand(50,200)/100			// 50% - 200% of standard rotation
@@ -15,7 +15,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sun)
 // calculate the sun's position given the time of day
 // at the standard rate (100%) the angle is increase/decreased by 6 degrees every minute.
 // a full rotation thus take a game hour in that case
-/datum/sun/proc/calc_position()
+/datum/sun/proc/calc_position() as null
 	angle = (360 + angle + rate * 6) % 360	 // increase/decrease the angle to the sun, adjusted by the rate
 	// now calculate and cache the (dx,dy) increments for line drawing
 

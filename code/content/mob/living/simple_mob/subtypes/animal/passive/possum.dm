@@ -17,9 +17,9 @@ CAPABILITIES(/obj/item/animal_spawner)
 
 /// The map resolver of animal spawners: the critter in its holder, where the spawner would have been
 /// (in the hands of the mob holding it, if any).
-/proc/resolve_animal_spawner(atom/loc, path, list/varedits)
-	var/obj/item/animal_spawner/P = path
-	var/mob/living/simple_mob/critter = MAP_VAR(P, varedits, critter_type)
+/proc/resolve_animal_spawner(atom/loc, path /*: path */, list/varedits /*: record(critter_type = path|null) */) as num
+	var/obj/item/animal_spawner/P /*: path /obj/item/animal_spawner */ = path
+	var/mob/living/simple_mob/critter /*: path /mob/living/simple_mob */ = MAP_VAR(P, varedits, critter_type)
 	if(!ispath(critter, /mob/living/simple_mob))
 		return TRUE
 	var/obj/item/holder/critter_holder = initial(critter.holder_type)
@@ -27,8 +27,9 @@ CAPABILITIES(/obj/item/animal_spawner)
 		return TRUE
 	critter = new critter(critter_holder)
 	critter_holder = new critter_holder(loc, critter)
-	var/mob/M = loc
-	if(istype(M))
+	var/atom/current_location = loc
+	if(istype(current_location, /mob))
+		var/mob/M = current_location
 		M.put_in_hands(critter_holder)
 	return TRUE
 
@@ -65,7 +66,7 @@ CAPABILITIES(/obj/item/animal_spawner)
 	holder_type = /obj/item/holder/possum
 	mob_size = MOB_SMALL
 
-/mob/living/simple_mob/animal/passive/opossum/injure(kind, amount, zone = null, atom/source = null, armor_pen = 0, affliction = null, flags = NONE)
+/mob/living/simple_mob/animal/passive/opossum/injure(kind as num, amount as num, zone /*: text|/obj/item/organ|/datum/robot_component|null */ = null, datum/source = null, armor_pen = 0 as num, affliction /*: path */ = null, flags = NONE as num)
 	. = ..()
 	if(. && amount >= 3)
 		var/category = injury_category(kind)
@@ -75,7 +76,7 @@ CAPABILITIES(/obj/item/animal_spawner)
 //respond_to_damage and update_icon for opossum live in
 // code/domains/ai/ports/possum.dm where they read the modern mob-side
 // is_angry / play_dead_until vars instead of the deleted ai_holder.
-/mob/living/simple_mob/animal/passive/opossum/proc/respond_to_damage()
+/mob/living/simple_mob/animal/passive/opossum/proc/respond_to_damage() as null
 	return
 
 CAPABILITIES(/mob/living/simple_mob/animal/passive/opossum)

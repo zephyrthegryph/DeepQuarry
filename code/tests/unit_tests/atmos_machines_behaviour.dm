@@ -22,56 +22,56 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// The alarm's interface lock is engaged.
-/proc/am_alarm_locked(obj/machinery/alarm/A)
+/proc/am_alarm_locked(obj/machinery/alarm/A) as num
 	return !!lock_locked(A)
 
 /// Engages or releases the alarm's interface lock (a test fixture's starting state).
-/proc/am_alarm_set_locked(obj/machinery/alarm/A, on)
+/proc/am_alarm_set_locked(obj/machinery/alarm/A, on as num) as null
 	cap_key_set(A, LOCK_LOCKED, !!on, null)
 
 /// The alarm's maintenance panel is open.
-/proc/am_alarm_panel_open(obj/machinery/alarm/A)
+/proc/am_alarm_panel_open(obj/machinery/alarm/A) as num
 	return !!panel_open(A)
 
 /// The alarm's thermostat is working the room: 0 idle, 1 cooling, 2 heating.
-/proc/am_alarm_regulating(obj/machinery/alarm/A)
+/proc/am_alarm_regulating(obj/machinery/alarm/A) as num
 	return A.regulating_temperature
 
 /// One threshold row of the alarm (red min, yellow min, yellow max, red max).
-/proc/am_alarm_tlv(obj/machinery/alarm/A, env)
+/proc/am_alarm_tlv(obj/machinery/alarm/A, env as text) as /list
 	var/list/row = A.TLV[env]
 	return row?.Copy()
 
 /// The alarm's own periodic work happens once (its scan of the room and its thermostat), as one machine service interval does: only the area's
 /// working main alarm scans.
-/proc/am_alarm_tick(obj/machinery/alarm/A)
+/proc/am_alarm_tick(obj/machinery/alarm/A) as null
 	A.scan_room(null)
 	test_drain()
 	vg_heat_net_advance(MACHINE_SERVICE_INTERVAL / (1 SECONDS)) // its heat pump works over the interval
 
 /// The area elects `A` its main alarm (the one that scans and drives the room's devices).
-/proc/am_alarm_make_main(obj/machinery/alarm/A)
+/proc/am_alarm_make_main(obj/machinery/alarm/A) as null
 	rel_set(A.alarm_area_ref(), nameof(/area::main_air_alarm), A)
 	A.alarm_area_ref().air_alarms_refresh()
 
 /// The vent's or scrubber's radio and area registration come up, as the pipe network's init does for a placed device.
-/proc/am_device_online(obj/machinery/atmospherics/unary/D)
+/proc/am_device_online(obj/machinery/atmospherics/unary/D) as null
 	D.atmos_init()
 
 /// The area numbers its devices from one again (a fresh area).
-/proc/am_area_reset_numbers(area/A)
+/proc/am_area_reset_numbers(area/A) as null
 	A.air_device_serials = null
 
 /// The device is welded shut.
-/proc/am_device_welded(obj/machinery/atmospherics/unary/D)
+/proc/am_device_welded(obj/machinery/atmospherics/unary/D) as num
 	return !!is_welded(D)
 
 /// Welds the device shut or frees it (a test fixture's starting state).
-/proc/am_device_set_welded(obj/machinery/atmospherics/unary/D, on)
+/proc/am_device_set_welded(obj/machinery/atmospherics/unary/D, on as num) as null
 	set_welded(D, on)
 
 /// The device's radio tag.
-/proc/am_device_tag(obj/machinery/atmospherics/unary/D)
+/proc/am_device_tag(obj/machinery/atmospherics/unary/D) as text
 	var/obj/machinery/atmospherics/unary/vent_pump/V = D
 	if(istype(V))
 		return V.id_tag
@@ -79,7 +79,7 @@
 	return S.id_tag
 
 /// The device's radio frequency.
-/proc/am_device_frequency(obj/machinery/atmospherics/unary/D)
+/proc/am_device_frequency(obj/machinery/atmospherics/unary/D) as num
 	var/obj/machinery/atmospherics/unary/vent_pump/V = D
 	if(istype(V))
 		return V.frequency
@@ -87,35 +87,35 @@
 	return S.frequency
 
 /// The canister steps once: what one machine service interval of its own work does (the valve's release, the gauge).
-/proc/am_canister_tick(obj/machinery/portable_atmospherics/canister/C)
+/proc/am_canister_tick(obj/machinery/portable_atmospherics/canister/C) as null
 	C.canister_step(null)
 
 /// The canister can be relabelled now (its window's can_relabel).
-/proc/am_canister_relabelable(obj/machinery/portable_atmospherics/canister/C)
+/proc/am_canister_relabelable(obj/machinery/portable_atmospherics/canister/C) as num
 	return isnull(C.can_relabel(null))
 
 /// A cyborg pulse-pressurizes its jetpack `J` from canister `C`.
-/proc/am_jetpack_refill(mob/living/silicon/robot/R, obj/machinery/portable_atmospherics/canister/C, obj/item/tank/jetpack/J)
+/proc/am_jetpack_refill(mob/living/silicon/robot/R, obj/machinery/portable_atmospherics/canister/C, obj/item/tank/jetpack/J) as null
 	STATE_SET(R, cooldowns, next_click, 0)
 	test_click(R, C, J)
 
 /// The number of entries in the canister's release log.
-/proc/am_canister_log_entries(obj/machinery/portable_atmospherics/canister/C)
+/proc/am_canister_log_entries(obj/machinery/portable_atmospherics/canister/C) as num
 	return length(C.release_log)
 
 /// Presses `action` on `alarm`'s window as it is shown by the remote atmospherics console `console` (a tgui module) to `user`. The window the
 /// console opens is used only while it lets `user` work it.
-/proc/am_remote_press(mob/user, datum/tgui_module/atmos_control/console, obj/machinery/alarm/alarm, action, list/args)
+/proc/am_remote_press(mob/user, datum/tgui_module/atmos_control/console, obj/machinery/alarm/alarm, action as text, list/args /*: list(text = json|path|/datum|/client) */) /*returns: num|/datum/op_result*/
 	var/datum/air_alarm_remote/panel = new(console, alarm)
 	. = hc_ui(user, panel, action, args)
 	qdel(panel)
 
 /// A remote atmospherics console's module, with `access` as its own req_one_access (the console's access).
-/proc/am_remote_console(list/access)
+/proc/am_remote_console(list/access /*: list(num) */) as /datum/tgui_module/atmos_control
 	return new /datum/tgui_module/atmos_control(null, null, access)
 
 /// The console's screen was emagged.
-/proc/am_remote_console_emag(datum/tgui_module/atmos_control/console)
+/proc/am_remote_console_emag(datum/tgui_module/atmos_control/console) as null
 	console.emagged = TRUE
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -123,7 +123,7 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// A click by `actor` on `target` with `held` in the active hand (the click a client sends), and the time for it to play out.
-/proc/am_click(mob/living/actor, atom/target, obj/item/held, gesture = GESTURE_CLICK)
+/proc/am_click(mob/living/actor, atom/target, obj/item/held, gesture = GESTURE_CLICK as text) as /datum/op_result
 	if(held && actor.get_active_hand() != held)
 		if(actor.get_active_hand())
 			actor.drop_item()
@@ -139,13 +139,13 @@
 	am_settle()
 
 /// A window button, and the time for it to play out.
-/proc/am_press(mob/actor, datum/host, action, list/args)
+/proc/am_press(mob/actor, datum/host, action as text, list/args /*: list(text = json|path|/datum|/client) */) /*returns: num|/datum/op_result*/
 	. = hc_ui(actor, host, action, args)
 	am_settle()
 
 /// Answers the question `actor` was asked. A test mob has no client, so a question that re-checks the asker's window state as it is answered is
 /// answered as a player whose window is open would answer it.
-/proc/am_answer(mob/actor, value)
+/proc/am_answer(mob/actor, value as num|text) as /datum/op_result
 	var/datum/request/open = SSrequests.open_for(actor)
 	if(open)
 		open.usable_state = null
@@ -153,11 +153,11 @@
 	am_settle()
 
 /// Time for a click, a button, an answer or a radio exchange to play out: longer than any tool's wait or a device's status reply.
-/proc/am_settle()
+/proc/am_settle() as null
 	test_time(10 SECONDS)
 
 /// A radio command packet to the device tagged `tag`, as an air alarm or a control console sends it.
-/proc/am_radio(obj/machinery/atmospherics/unary/D, list/command)
+/proc/am_radio(obj/machinery/atmospherics/unary/D, list/command) as null
 	var/datum/signal/signal = new
 	signal.transmission_method = TRANSMISSION_RADIO
 	signal.data = command.Copy()
@@ -168,12 +168,12 @@
 	am_settle()
 
 /// The thermal energy of `T`'s air, J.
-/proc/am_air_energy(turf/T)
+/proc/am_air_energy(turf/T) as num
 	var/datum/gas_mixture/air = T.return_air()
 	return air.heat_capacity() * air.return_temperature()
 
 /// `T`'s air: oxygen and nitrogen at the given partial pressures (kPa) and temperature, nothing else.
-/proc/am_set_air(turf/T, o2_kpa = 21.28, n2_kpa = 80.04, temperature = T20C, list/extra)
+/proc/am_set_air(turf/T, o2_kpa = 21.28 as num, n2_kpa = 80.04 as num, temperature = T20C as num, list/extra /*: list(path = num) */) as null
 	var/datum/gas_mixture/air = T.return_air()
 	air.clear()
 	heat_set(air, temperature, HEAT_SOURCE_OTHER)
@@ -196,7 +196,7 @@
 	var/list/area_saved
 
 /// The status fields an area's device table keeps, by tag (what a test saves to put back).
-/proc/air_status_fields(list/table)
+/proc/air_status_fields(list/table) as /list
 	var/list/fields = list()
 	for(var/tag in table)
 		var/datum/air_device_status/status = table[tag]
@@ -226,15 +226,15 @@
 		room.atmosalert(area_saved["atmosalm"], null)
 	test_driver_end()
 
-/datum/unit_test/atmos_m/proc/run_gate()
+/datum/unit_test/atmos_m/proc/run_gate() as null
 	return
 
 /// A turf of the room, `dx` and `dy` from its bottom-left corner.
-/datum/unit_test/atmos_m/proc/tile(dx, dy)
+/datum/unit_test/atmos_m/proc/tile(dx as num, dy as num) as /turf
 	return locate(run_loc_floor_bottom_left.x + dx, run_loc_floor_bottom_left.y + dy, run_loc_floor_bottom_left.z)
 
 /// A person wearing an ID with `access` (none when null), awake for the whole test.
-/datum/unit_test/atmos_m/proc/person(list/access, turf/where)
+/datum/unit_test/atmos_m/proc/person(list/access /*: list(num) */, turf/where) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, where || tile(2, 1))
 	H.enable_godmode()
 	var/mob/controller = allocate(/mob/living/simple_mob/e0_fixture, tile(0, 4))
@@ -245,27 +245,27 @@
 	return H
 
 /// An ID card with `access`.
-/datum/unit_test/atmos_m/proc/id_card(list/access, turf/where)
+/datum/unit_test/atmos_m/proc/id_card(list/access /*: list(num) */, turf/where) as /obj/item/card/id
 	var/obj/item/card/id/card = allocate(/obj/item/card/id, where || tile(2, 1))
 	card.set_access(access || list())
 	card.set_registered_name("Atmos Tester")
 	return card
 
 /// A fast tool of `type`.
-/datum/unit_test/atmos_m/proc/tool(type, turf/where)
+/datum/unit_test/atmos_m/proc/tool(type /*: path */, turf/where) as /obj/item
 	var/obj/item/T = allocate(type, where || tile(2, 1))
 	T.set_toolspeed(0)
 	return T
 
 /// A lit, fuelled welder.
-/datum/unit_test/atmos_m/proc/welder(turf/where)
+/datum/unit_test/atmos_m/proc/welder(turf/where) as /obj/item/weldingtool
 	var/obj/item/weldingtool/W = tool(/obj/item/weldingtool, where)
 	W.reagents.add_reagent(REAGENT_ID_FUEL, W.max_fuel)
 	W.setWelding(TRUE)
 	return W
 
 /// A powered air alarm of `type` on the room's tile (dx, dy), its area's main alarm when `main`.
-/datum/unit_test/atmos_m/proc/alarm(type = /obj/machinery/alarm, dx = 1, dy = 1, main = TRUE)
+/datum/unit_test/atmos_m/proc/alarm(type /*: path */ = /obj/machinery/alarm, dx = 1 as num, dy = 1 as num, main = TRUE as num) as /obj/machinery/alarm
 	var/obj/machinery/alarm/A = allocate(type, tile(dx, dy))
 	A.set_grid_power(TRUE)
 	A.set_broken_condition(FALSE)
@@ -274,7 +274,7 @@
 	return A
 
 /// A powered vent pump or scrubber of `type` on the room's tile (dx, dy), its radio up and registered with the area.
-/datum/unit_test/atmos_m/proc/device(type, dx = 3, dy = 1)
+/datum/unit_test/atmos_m/proc/device(type /*: path */, dx = 3 as num, dy = 1 as num) as /obj/machinery/atmospherics/unary
 	var/obj/machinery/atmospherics/unary/D = allocate(type, tile(dx, dy))
 	D.set_grid_power(TRUE)
 	D.set_broken_condition(FALSE)
@@ -283,7 +283,7 @@
 	return D
 
 /// An empty tank.
-/datum/unit_test/atmos_m/proc/empty_tank(turf/where)
+/datum/unit_test/atmos_m/proc/empty_tank(turf/where) as /obj/item/tank/oxygen
 	var/obj/item/tank/oxygen/T = allocate(/obj/item/tank/oxygen, where || tile(2, 1))
 	T.air_contents.clear()
 	return T

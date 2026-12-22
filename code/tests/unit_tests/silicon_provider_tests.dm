@@ -11,19 +11,19 @@
 	run_gate()
 	test_driver_end()
 
-/datum/unit_test/silicon/proc/run_gate()
+/datum/unit_test/silicon/proc/run_gate() as null
 	return
 
 /// A silicon AI, its core beside the fixtures, and a cyborg and a human (in godmode, so the clock cannot hurt them).
-/datum/unit_test/silicon/proc/make_ai(turf/T)
+/datum/unit_test/silicon/proc/make_ai(turf/T) as /datum
 	return allocate(/mob/living/silicon/ai, T, null, null, null, TRUE)
 
-/datum/unit_test/silicon/proc/make_borg(turf/T)
+/datum/unit_test/silicon/proc/make_borg(turf/T) as /mob/living/silicon/robot
 	var/mob/living/silicon/robot/R = allocate(/mob/living/silicon/robot, T)
 	R.enable_godmode()
 	return R
 
-/datum/unit_test/silicon/proc/make_human(turf/T)
+/datum/unit_test/silicon/proc/make_human(turf/T) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)
 	H.enable_godmode()
 	return H

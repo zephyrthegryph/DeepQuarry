@@ -8,13 +8,13 @@
 	w_class = ITEMSIZE_SMALL
 	MATERIAL_BULK(MAT_STEEL, 1000)
 
-/datum/unit_test/proc/cell_item(turf/T, size)
+/datum/unit_test/proc/cell_item(turf/T, size as num) as /obj/item/fixture_cell_test
 	var/obj/item/fixture_cell_test/I = allocate(/obj/item/fixture_cell_test, T)
 	I.set_w_class(size)
 	return I
 
 /// A box cut to `w` x `h` cells that takes anything up to normal size.
-/datum/unit_test/proc/cell_box(turf/T, w, h)
+/datum/unit_test/proc/cell_box(turf/T, w as num, h as num) as /obj/item/storage/box
 	var/obj/item/storage/box/B = allocate(/obj/item/storage/box, T)
 	B.set_grid_w(w)
 	B.set_grid_h(h)
@@ -240,6 +240,21 @@
 	TEST_ASSERT_EQUAL(length(V.pieces), 1, "the container is drawn in it")
 	cell_grid_close(plate, H)
 	TEST_ASSERT_NULL(cell_grid_view_of(plate, H), "and closes")
+
+/datum/unit_test/cell_grid_window_edges/Run()
+	var/turf/T = containment_floor()
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)
+	var/obj/item/storage/box/B = cell_box(T, 2, 2)
+	B.open(H)
+	var/datum/cell_grid_view/V = cell_grid_view_of(B, H)
+	TEST_ASSERT_NOTNULL(V, "grid opened")
+	V.fit_window(8, 5, 0, 15, 15, 7, 7)
+	TEST_ASSERT_EQUAL(V.loc_at(8, 4), "CENTER+7:0,CENTER+7:0", "top and side controls stay inside")
+	V.fit_window(8, 5, 0, 15, 15, -20, -20)
+	TEST_ASSERT_EQUAL(V.loc_at(0, 0), "CENTER-7:0,CENTER-7:0", "bottom left stays inside")
+	V.fit_window(2, 1, 3, 15, 11, 0, 5)
+	TEST_ASSERT_EQUAL(V.loc_at(2, 3), "CENTER+2:0,CENTER+5:0", "action stack fits a short view")
+	B.close(H)
 
 /// A storage the viewer carries is drawn on the HUD.
 /datum/unit_test/cell_grid_carried_on_hud/Run()
@@ -554,3 +569,22 @@
 	TEST_ASSERT(cell_grid_take(U, C, H), "with the cover open it comes out")
 	TEST_ASSERT(C.loc != U, "out of the cooler")
 	TEST_ASSERT_NULL(U.cell, "and the cooler's own var no longer holds it")
+
+/datum/unit_test/locker_door_anim/Run()
+	var/turf/T = containment_floor()
+	var/obj/structure/closet/L = allocate(/obj/structure/closet, T)
+	var/datum/decl/closet_appearance/D = L.closet_looks()
+	TEST_ASSERT(L.open(), "locker opens")
+	TEST_ASSERT(L.is_animating_door && (L.door_obj in L.vis_contents), "swinging door attached")
+	var/matrix/start_pose = L.get_door_transform(0)
+	var/matrix/mid_pose = L.get_door_transform(D.door_anim_angle / 2)
+	TEST_ASSERT(mid_pose.a < start_pose.a && mid_pose.a > 0, "door turns through a partial front pose")
+	cancel_after(L, "door_animation")
+	L.end_door_animation(FALSE)
+	TEST_ASSERT_EQUAL(L.door_obj.icon_state, "door_back", "opened door shows back")
+	TEST_ASSERT(!L.is_animating_door, "opening complete")
+	TEST_ASSERT(L.close(), "locker closes")
+	TEST_ASSERT_EQUAL(L.door_obj.icon_state, "door_front", "closing targets front")
+	cancel_after(L, "door_animation")
+	L.end_door_animation(TRUE)
+	TEST_ASSERT(!L.is_animating_door && !(L.door_obj in L.vis_contents), "closed sprite replaces swinging door")

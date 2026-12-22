@@ -5,7 +5,7 @@
 /datum/unit_test/engine/interim_sand_scatter_cleanup/picked_up
 	pick_up_before_deadline = TRUE
 
-/datum/unit_test/engine/interim_sand_scatter_cleanup/run_engine(list/made)
+/datum/unit_test/engine/interim_sand_scatter_cleanup/run_engine(list/made /*: list(/datum) */)
 	var/turf/T = test_floor()
 	var/mob/living/carbon/human/victim = allocate(/mob/living/carbon/human, T)
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, T)

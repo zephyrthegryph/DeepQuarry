@@ -4,7 +4,7 @@
 //Potential replacement for genetics revives or something I dunno (?)
 
 //Find a dead mob with a brain and client.
-/proc/find_dead_player(find_key)
+/proc/find_dead_player(find_key) as /mob
 	if(isnull(find_key))
 		return
 
@@ -52,18 +52,18 @@
 	var/attempting = 0 as num				// One clone attempt at a time thanks
 	var/eject_wait = 0 as num				// Don't eject them as soon as they are created fuckkk
 
-	var/list/containers	// Beakers for our liquid biomass
+	var/list/containers /* Beakers for our liquid biomass */ //: list(/obj/item/reagent_containers/glass)
 	var/container_limit = 3 as num			// How many beakers can the machine hold?
 
 	var/speed_coeff as num|null
-	var/efficiency
+	var/efficiency as num|null
 
 // its containers drop out and the growing clone is ejected.
 
 
 // The occupant slot already spilled the clone in phase 3; go_out() is kept for its mess
 // branch (a failed clone leaves gibs).
-/obj/machinery/clonepod/on_destroy(force)
+/obj/machinery/clonepod/on_destroy(force as num)
 	set_locked(FALSE)
 	go_out()
 	..()
@@ -89,10 +89,10 @@
 		target.set_occupant(null)
 
 /// The pod holds a clone (occupant_mob is a relation view: rel_set/rel_clear publish it).
-/obj/machinery/clonepod/proc/clonepod_occupied()
+/obj/machinery/clonepod/proc/clonepod_occupied() as num
 	return occupant_mob ? TRUE : FALSE
 
-/obj/machinery/clonepod/proc/set_occupant(mob/living/L)
+/obj/machinery/clonepod/proc/set_occupant(mob/living/L) as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	if(!L)
 		rel_clear(src, nameof(occupant_mob))
@@ -127,7 +127,7 @@ CAPABILITIES(/obj/machinery/clonepod)
 	ref_one(nameof(occupant_mob), /mob/living)
 
 /// Old attack_hand (it never reached the machinery gate).
-/obj/machinery/clonepod/proc/clonepod_interaction_hand(datum/act/op/A)
+/obj/machinery/clonepod/proc/clonepod_interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/mob/living/occupant = get_occupant()
 	if((isnull(occupant)) || (power_lost()))
@@ -137,7 +137,7 @@ CAPABILITIES(/obj/machinery/clonepod)
 	return TRUE
 
 //Start growing a human clone in the pod!
-/obj/machinery/clonepod/proc/growclone(datum/transhuman/body_record/BR)
+/obj/machinery/clonepod/proc/growclone(datum/transhuman/body_record/BR) as num
 	if(mess || attempting)
 		return 0
 	var/datum/mind/clonemind = handle_get(BR.mydna.mind)
@@ -169,7 +169,7 @@ CAPABILITIES(/obj/machinery/clonepod)
 	eject_wait = 1
 	after(src, 3 SECONDS, PROC_REF(clear_eject_wait), with = list(BR, clonemind), keeps_dead = TRUE)
 
-/obj/machinery/clonepod/proc/clear_eject_wait(datum/transhuman/body_record/BR, datum/mind/clonemind)
+/obj/machinery/clonepod/proc/clear_eject_wait(datum/transhuman/body_record/BR, datum/mind/clonemind) as num
 	eject_wait = 0
 
 	//Get the clone body ready, let's calculate their health so the pod doesn't immediately eject them!!!
@@ -219,7 +219,7 @@ CAPABILITIES(/obj/machinery/clonepod)
 	return 1
 
 //Grow clones to maturity then kick them out.  FREELOADERS
-/obj/machinery/clonepod/proc/work_step(datum/act/timer/A)
+/obj/machinery/clonepod/proc/work_step(datum/act/timer/A) as num
 	var/mob/living/occupant = get_occupant()
 	if(power_lost()) //Autoeject if power is lost
 		if(occupant)
@@ -273,17 +273,17 @@ CAPABILITIES(/obj/machinery/clonepod)
 //Let's unlock this early I guess.  Might be too early, needs tweaking.
 MSG_DEF_SELF(clonepod/container_full, "the pod has too many containers loaded")
 
-/obj/machinery/clonepod/proc/container_space(datum/act/op/A)
+/obj/machinery/clonepod/proc/container_space(datum/act/op/A) /*returns: path*/
 	return (read_once(LAZYLEN(containers)) < read_once(container_limit)) ? null : MSG(clonepod/container_full)
 
-/obj/machinery/clonepod/proc/load_container_done(datum/act/op/A)
+/obj/machinery/clonepod/proc/load_container_done(datum/act/op/A) as num
 	if(!move_into(src, nameof(containers), A.held, A.actor))
 		return OP_FAILED
 	act_message(A.actor, src, MSG_SELF("You load %I% into %T%."), MSG_OTHERS("%U% has loaded %I% into %T%."), item = A.held)
 	return OP_OK
 
 /// Old attackby.
-/obj/machinery/clonepod/proc/clonepod_interaction_item(datum/act/op/A)
+/obj/machinery/clonepod/proc/clonepod_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	var/mob/living/occupant = get_occupant()
@@ -305,17 +305,17 @@ MSG_DEF_SELF(clonepod/container_full, "the pod has too many containers loaded")
 
 	return OP_DECLINE
 
-/obj/machinery/clonepod/proc/screwdriver_used(datum/act/op/A)
+/obj/machinery/clonepod/proc/screwdriver_used(datum/act/op/A) as num
 	if(get_occupant())
 		return OP_OK
 	return OP_DECLINE
 
-/obj/machinery/clonepod/proc/crowbar_used(datum/act/op/A)
+/obj/machinery/clonepod/proc/crowbar_used(datum/act/op/A) as num
 	if(get_occupant())
 		return OP_OK
 	return OP_DECLINE
 
-/obj/machinery/clonepod/proc/wrench_used(datum/act/op/A)
+/obj/machinery/clonepod/proc/wrench_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	var/mob/living/occupant = get_occupant()
@@ -332,7 +332,7 @@ MSG_DEF_SELF(clonepod/container_full, "the pod has too many containers loaded")
 		MSG_OTHERS("%U% [anchored ? "secures" : "unsecures"] %T% to the floor."))
 	return OP_OK
 
-/obj/machinery/clonepod/proc/multitool_used(datum/act/op/A)
+/obj/machinery/clonepod/proc/multitool_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(!istype(tool, /obj/item/multitool))
@@ -343,7 +343,7 @@ MSG_DEF_SELF(clonepod/container_full, "the pod has too many containers loaded")
 	return OP_OK
 
 /// A sequencer forces an emergency ejection.
-/obj/machinery/clonepod/proc/on_emag(datum/act/op/A)
+/obj/machinery/clonepod/proc/on_emag(datum/act/op/A) as num
 	if(isnull(get_occupant()))
 		return OP_OK
 	to_chat(A.actor, "You force an emergency ejection.")
@@ -352,7 +352,7 @@ MSG_DEF_SELF(clonepod/container_full, "the pod has too many containers loaded")
 	return OP_OK
 
 //Put messages in the connected computer's temp var for display.
-/obj/machinery/clonepod/proc/connected_message(message)
+/obj/machinery/clonepod/proc/connected_message(message as text) as num
 	if((isnull(connected())) || (!istype(connected(), /obj/machinery/computer/cloning)))
 		return 0
 	if(!message)
@@ -372,16 +372,16 @@ MSG_DEF_SELF(clonepod/container_full, "the pod has too many containers loaded")
 	set_heal_level(max(min((efficiency * 15) + 10, 100), MINIMUM_HEAL_LEVEL))
 
 /// Genetic damage still to grow out of the clone (0..100).
-/obj/machinery/clonepod/proc/clone_growth_load(mob/living/occupant)
+/obj/machinery/clonepod/proc/clone_growth_load(mob/living/occupant) as num
 	return occupant ? occupant.injury_load(INJURY_CATEGORY_GENETIC) : 0
 
 /// The clone is released once its genetic damage falls to this. Better
 /// scanners (higher heal_level) grow the clone out further before release:
 /// heal_level 20 releases at ~53, heal_level 100 only when fully grown.
-/obj/machinery/clonepod/proc/clone_release_load()
+/obj/machinery/clonepod/proc/clone_release_load() as num
 	return clamp((100 - heal_level) / CLONE_GROWTH_SCALE, 0, AFFLICTION_SEVERITY_TERMINAL)
 
-/obj/machinery/clonepod/proc/get_completion()
+/obj/machinery/clonepod/proc/get_completion() as num
 	var/mob/living/occupant = get_occupant()
 	if(!occupant)
 		return 0
@@ -391,7 +391,7 @@ MSG_DEF_SELF(clonepod/container_full, "the pod has too many containers loaded")
 	return clamp(100 * (AFFLICTION_SEVERITY_TERMINAL - clone_growth_load(occupant)) / span, 0, 100)
 
 /// Old verb "Eject Cloner".
-/obj/machinery/clonepod/proc/clonepod_eject(datum/act/op/A)
+/obj/machinery/clonepod/proc/clonepod_eject(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(user.stat != 0)
 		return
@@ -399,7 +399,7 @@ MSG_DEF_SELF(clonepod/container_full, "the pod has too many containers loaded")
 	add_fingerprint(user)
 	return
 
-/obj/machinery/clonepod/proc/go_out()
+/obj/machinery/clonepod/proc/go_out() as null
 	if(locked)
 		return
 
@@ -423,7 +423,7 @@ MSG_DEF_SELF(clonepod/container_full, "the pod has too many containers loaded")
 	return
 
 // Returns the total amount of biomass reagent in all of the pod's stored containers
-/obj/machinery/clonepod/proc/get_biomass()
+/obj/machinery/clonepod/proc/get_biomass() as num
 	var/biomass_count = 0
 	if(LAZYLEN(containers))
 		for(var/obj/item/reagent_containers/glass/G in containers)
@@ -434,7 +434,7 @@ MSG_DEF_SELF(clonepod/container_full, "the pod has too many containers loaded")
 	return biomass_count
 
 // Removes [amount] biomass, spread across all containers. Doesn't have any check that you actually HAVE enough biomass, though.
-/obj/machinery/clonepod/proc/remove_biomass(amount = CLONE_BIOMASS)		//Just in case it doesn't get passed a new amount, assume one clone
+/obj/machinery/clonepod/proc/remove_biomass(amount = CLONE_BIOMASS as num) as num		//Just in case it doesn't get passed a new amount, assume one clone
 	var/to_remove = 0	// Tracks how much biomass has been found so far
 	if(LAZYLEN(containers))
 		for(var/obj/item/reagent_containers/glass/G in containers)
@@ -455,7 +455,7 @@ MSG_DEF_SELF(clonepod/container_full, "the pod has too many containers loaded")
 	return 0
 
 // Empties all of the beakers from the cloning pod, used to refill it
-/obj/machinery/clonepod/proc/clonepod_empty_beakers(datum/act/op/A)
+/obj/machinery/clonepod/proc/clonepod_empty_beakers(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(user.stat != 0)
 		return
@@ -466,7 +466,7 @@ MSG_DEF_SELF(clonepod/container_full, "the pod has too many containers loaded")
 
 // Actually does all of the beaker dropping
 // Returns 1 if it succeeds, 0 if it fails. Added in case someone wants to add messages to the user.
-/obj/machinery/clonepod/proc/drop_beakers()
+/obj/machinery/clonepod/proc/drop_beakers() as num
 	if(LAZYLEN(containers))
 		var/turf/T = get_turf(src)
 		if(T)
@@ -476,7 +476,7 @@ MSG_DEF_SELF(clonepod/container_full, "the pod has too many containers loaded")
 		return	1
 	return 0
 
-/obj/machinery/clonepod/proc/malfunction()
+/obj/machinery/clonepod/proc/malfunction() as null
 	var/mob/living/occupant = get_occupant()
 	if(occupant)
 		connected_message("Critical Error!")
@@ -490,14 +490,14 @@ MSG_DEF_SELF(clonepod/container_full, "the pod has too many containers loaded")
 	go_out()
 
 /// An EMP may make the pod malfunction.
-/obj/machinery/clonepod/proc/clonepod_emp(datum/act/hit/emp/A)
+/obj/machinery/clonepod/proc/clonepod_emp(datum/act/hit/emp/A) as text
 	var/datum/damage_packet/packet = A.packet
 	if(!prob(100/packet.severity))
 		return HOOK_DECLINE
 	malfunction()
 	return HOOK_DECLINE
 
-/obj/machinery/clonepod/proc/appearance_state()
+/obj/machinery/clonepod/proc/appearance_state() as text
 	if(get_occupant() && !power_lost())
 		return "1"
 	if(mess)
@@ -512,11 +512,11 @@ MSG_DEF_SELF(clonepod/container_full, "the pod has too many containers loaded")
 CAPABILITIES(/obj/machinery/clonepod/full)
 	setup(PROC_REF(stock_biomass_bottles))
 
-/obj/machinery/clonepod/full/proc/stock_biomass_bottles()
+/obj/machinery/clonepod/full/proc/stock_biomass_bottles() as null
 	for(var/i = 1 to container_limit)
 		track_biomass_container(new /obj/item/reagent_containers/glass/bottle/biomass(src))
 
-/obj/machinery/clonepod/proc/track_biomass_container(obj/item/reagent_containers/glass/container)
+/obj/machinery/clonepod/proc/track_biomass_container(obj/item/reagent_containers/glass/container) as null
 	if(!container || (container in containers))
 		return
 	rel_add(src, nameof(containers), container)
@@ -528,7 +528,7 @@ CAPABILITIES(/obj/machinery/clonepod/full)
 	known_implant = TRUE
 	var/healthstring = "" as text
 
-/obj/item/implant/health/proc/sensehealth()
+/obj/item/implant/health/proc/sensehealth() as text
 	if(!implanted)
 		return "ERROR"
 	else

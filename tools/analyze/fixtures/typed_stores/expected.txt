@@ -2,5 +2,10 @@ list_op	code/content/stores.dm	33
 refused	code/content/stores.dm	31
 refused	code/content/stores.dm	38
 refused	code/content/stores.dm	48
+refused	code/content/stores.dm	73
+refused	code/content/stores.dm	74
 unproven	code/content/stores.dm	26
 unproven	code/content/stores.dm	27
+unproven	code/content/stores.dm	55
+unproven	code/content/stores.dm	56
+unproven	code/content/stores.dm	75

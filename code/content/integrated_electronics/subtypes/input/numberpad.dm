@@ -20,15 +20,16 @@
 		return
 	open_request(src, /datum/prompt/number/circuit_numberpad, PROC_REF(input_entered), answerer = user, original_client_ckey = original_client_ckey, question = "Enter a number, please.", title = "Number pad", default = get_pin_data(IC_OUTPUT, 1), timeout = 0, min_value = 0, max_value = INFINITY, step = 1)
 
-/obj/item/integrated_circuit/input/numberpad/proc/input_entered(datum/act/request/A)
+/obj/item/integrated_circuit/input/numberpad/proc/input_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	apply_input(A)
 	SStgui.update_uis(src)
 
-/obj/item/integrated_circuit/input/numberpad/proc/apply_input(datum/act/request/A)
+/obj/item/integrated_circuit/input/numberpad/proc/apply_input(datum/act/request/A) as null
 	var/datum/prompt/number/circuit_numberpad/request = A.request
-	var/mob/user = request.original_client_ckey ? GLOB.directory[request.original_client_ckey] : request.answerer
+	var/client/responder = request.original_client_ckey ? GLOB.directory[request.original_client_ckey] : null
+	var/mob/user = request.original_client_ckey ? responder?.mob : request.answerer
 	if(!user)
 		return
 	var/new_input = A.answer.value

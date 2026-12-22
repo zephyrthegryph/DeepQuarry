@@ -14,7 +14,7 @@ CAPABILITIES(/obj/item/melee)
 	configure(item_sounds(drop = SFX_ITEMS_DROP_METALWEAPON))
 
 // Attacks mobs (atm only simple ones due to friendly fire issues) that are adjacent to the target and user.
-/obj/item/proc/cleave(mob/living/user, atom/target)
+/obj/item/proc/cleave(mob/living/user, atom/target) as num
 	if(STATE_PEEK(src, item_misc, cleaving))
 		return FALSE // We're busy.
 	if(!target.Adjacent(user))
@@ -24,7 +24,7 @@ CAPABILITIES(/obj/item/melee)
 
 	STATE_SET(src, item_misc, cleaving, TRUE)
 	var/hit_mobs = 0
-	for(var/mob/living/simple_mob/SM in range(get_turf(target), 1))
+	for(var/mob/living/simple_mob/SM in exterior_range(get_turf(target), 1))
 		if(SM.stat == DEAD) // Don't beat a dead horse.
 			continue
 		if(SM == user) // Don't hit ourselves.  Simple mobs shouldn't be able to do this but that might change later to be able to hit all mob/living-s.
@@ -52,6 +52,6 @@ CAPABILITIES(/obj/item/melee)
 	..()
 
 // This is purely the visual effect of cleaving.
-/obj/item/proc/cleave_visual(mob/living/user, mob/living/target)
+/obj/item/proc/cleave_visual(mob/living/user, mob/living/target) as null
 	var/obj/effect/temporary_effect/cleave_attack/E = new(get_turf(src))
 	E.set_dir(get_dir(user, target))

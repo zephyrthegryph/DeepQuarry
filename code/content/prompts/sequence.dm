@@ -12,33 +12,33 @@
 // same arguments. The sequence is deleted when it ends: its typed state is the owner's to copy in on_done.
 
 /datum/ask_sequence
-	var/list/steps
+	var/list/steps //: list(list(text = json|/datum|path))
 	var/step_index = 0 as num
 	/// The spec of the question open now (a step proc's answer is stored under the key and flags of the spec it returned).
-	var/list/open_step
+	var/list/open_step //: list(text = json|/datum|path)
 	/// key -> answer, for keys the type declares no var for.
-	var/list/answers
+	var/list/answers //: list(text = json|path|/datum)
 	/// What step procs, on_done and on_stop run on (a plain reference: the sequence lives only while a question is open).
 	var/datum/owner
 	/// Proc-ref slot fields: filled only by ask_sequence_begin() from its slots (the proc_slots lint).
-	var/on_done
-	var/on_stop
+	var/on_done as text|null
+	var/on_stop as text|null
 	/// Who answers by default, as its handle (handle_of(): never kept alive by the sequence; a client's handle ends with its connection).
-	var/answerer_h
+	var/answerer_h //: num|text|null
 	/// What the questions are about (wrapped), or null.
-	var/subject_w
+	var/subject_w //: list(text = num|text)|text|/datum|null
 	/// Fields every step's request also gets (rights, ask_flags, usable_state: the re-checks of the whole sequence).
-	var/list/common_fields
+	var/list/common_fields //: list(text = num)
 	var/done = FALSE as num
 	/// TRUE when the step procs are procs of the sequence itself (called without the sequence argument): a self-contained set of questions.
 	var/self_owned = FALSE as num
 	/// TRUE when the owner's procs run with the answerer as usr (admin tools whose code still reads usr).
 	var/as_actor = FALSE as num
 	/// The sequence waiting for this one (wrapped), and the key this one's `result` is stored under in it.
-	var/parent_w
-	var/result_key
+	var/parent_w //: num|text|null
+	var/result_key //: text|null
 	/// The caller's own state for its on_done (a list the sequence never reads).
-	var/list/kept
+	var/list/kept //: list(text = json|path|/datum)
 
 CAPABILITIES(/datum/ask_sequence)
 	ref_one(nameof(owner))
@@ -48,11 +48,11 @@ CAPABILITIES(/datum/ask_sequence)
 	return handle_get(answerer_h)
 
 /// What the questions are about, or null.
-/datum/ask_sequence/proc/subject()
+/datum/ask_sequence/proc/subject() /*returns: text|list(json|path|/datum|/client|/file|/icon)|/client|/datum*/
 	return rerun_unwrap(subject_w)
 
 /// An answer so far, by key: the declared var, else from `answers`.
-/datum/ask_sequence/proc/get(key)
+/datum/ask_sequence/proc/get(key as text) /*returns: json|path|/datum*/
 	if(answers && (key in answers))
 		return answers[key]
 	if(sequence_var(key))
@@ -60,7 +60,7 @@ CAPABILITIES(/datum/ask_sequence)
 	return null
 
 /// Stores an answer: in the declared var named `key`, else in `answers`.
-/datum/ask_sequence/proc/put(key, value)
+/datum/ask_sequence/proc/put(key as text, value) as null
 	if(sequence_var(key))
 		set_var_by_name(key, value)
 		return
@@ -68,7 +68,7 @@ CAPABILITIES(/datum/ask_sequence)
 	answers[key] = value
 
 /// TRUE when `key` names a var a subtype declares (its typed state).
-/datum/ask_sequence/proc/sequence_var(key)
+/datum/ask_sequence/proc/sequence_var(key as text) as num
 	var/static/list/base_vars
 	if(!base_vars)
 		var/datum/ask_sequence/plain = new
@@ -78,34 +78,34 @@ CAPABILITIES(/datum/ask_sequence)
 	return istext(key) && (key in vars) && !(key in base_vars)
 
 /// The steps a sequence type asks when its starter names none (a self-contained set of questions).
-/datum/ask_sequence/proc/initial_steps()
+/datum/ask_sequence/proc/initial_steps() as /list /*returns: list(list(text = json|/datum|path))*/
 	return null
 
 /// A step that is a proc (ask_call(PROC_REF(x))): proc_ref is a proc-ref slot field, filled only by New()'s slot.
 /datum/ask_call
-	var/proc_ref
+	var/proc_ref //: text|/proc|null
 
-/datum/ask_call/New(step_proc)
+/datum/ask_call/New(step_proc /*: /proc|text */)
 	PROC_SLOT(step_proc)
 	proc_ref = step_proc
 
 /// A step proc of a sequence's steps: ask_call(PROC_REF(x)).
-/proc/ask_call(step_proc)
+/proc/ask_call(step_proc as text) as /datum/ask_call
 	PROC_SLOT(step_proc)
 	return new /datum/ask_call(step_proc)
 
-/datum/ask_sequence/proc/call_owner(proc_ref, ...)
+/datum/ask_sequence/proc/call_owner(proc_ref as text, ...) /*returns: num|text|/datum/ask_call|list(json|path|/datum|/client)*/
 	PROC_SLOT(proc_ref)
 	return call_on_owner(FALSE, proc_ref, args.Copy(2))
 
 /// Calls a step proc: on the sequence itself when it is self_owned, else like call_owner().
-/datum/ask_sequence/proc/call_step(proc_ref)
+/datum/ask_sequence/proc/call_step(proc_ref /*: /proc|text */) /*returns: num|text|/datum/ask_call|list(json|path|/datum|/client)*/
 	PROC_SLOT(proc_ref)
 	return call_on_owner(self_owned, proc_ref, list())
 
 /// proc_ref is a proc-ref slot (a step's ask_call(), on_done or on_stop: the proc_slots lint), so the call is planned, not guarded:
 /// with_actor() and run_owner_proc() are modelled at this call by runtime/crates/type-infer.
-/datum/ask_sequence/proc/call_on_owner(on_self, proc_ref, list/rest)
+/datum/ask_sequence/proc/call_on_owner(on_self as num, proc_ref as text, list/rest) /*returns: num|text|/datum/ask_call|list(json|path|/datum|/client)*/
 	PROC_SLOT(proc_ref)
 	var/list/call_args = on_self ? rest : list(src) + rest
 	var/global_proc = copytext("[proc_ref]", 1, 7) == "/proc/"
@@ -118,14 +118,14 @@ CAPABILITIES(/datum/ask_sequence)
 	return run_owner_proc(global_proc ? GLOBAL_PROC : target, proc_ref, call_args)
 
 /// call_on_owner() without an actor: calls proc_ref on target (GLOBAL_PROC for a global proc) with call_args.
-/datum/ask_sequence/proc/run_owner_proc(target, proc_ref, list/call_args)
+/datum/ask_sequence/proc/run_owner_proc(target /*: /datum|text */, proc_ref as text, list/call_args /*: list(json|path|/datum|/client|/file|/proc|/icon|/image) */) /*returns: dispatch(target,proc_ref)*/
 	PROC_SLOT(proc_ref)
 	if(target == GLOBAL_PROC)
 		return PLANNED_CALL_GLOBAL(proc_ref)(arglist(call_args))
 	return PLANNED_CALL(target, proc_ref)(arglist(call_args))
 
 /// Asks the next step, or runs on_done after the last.
-/datum/ask_sequence/proc/next_step()
+/datum/ask_sequence/proc/next_step() as null
 	if(done)
 		return
 	var/mob/user = actor()
@@ -163,7 +163,7 @@ CAPABILITIES(/datum/ask_sequence)
 	finish()
 
 /// Ends the sequence successfully: on_done runs on the owner, then the sequence waiting for this one goes on.
-/datum/ask_sequence/proc/finish()
+/datum/ask_sequence/proc/finish() as null
 	if(done)
 		return
 	done = TRUE
@@ -172,18 +172,18 @@ CAPABILITIES(/datum/ask_sequence)
 	deliver(TRUE)
 
 /// Goes on to the next step (a step that returned ASK_WAIT, once its child sequence is answered).
-/datum/ask_sequence/proc/resume()
+/datum/ask_sequence/proc/resume() as null
 	if(done)
 		return
 	next_step()
 
 /// Puts `more` (steps) right after the step open now.
-/datum/ask_sequence/proc/add_steps(list/more)
+/datum/ask_sequence/proc/add_steps(list/more /*: list(/datum/ask_call|null) */) as null
 	steps = steps.Copy(1, step_index + 1) + more + steps.Copy(step_index + 1)
 
 /// A step proc's way to ask a whole other set of questions of the same answerer: starts `child_type` (it asks its initial_steps()), and the child's `result` lands under `key` here
 /// when it finishes; a child that stops stops this sequence. Returns ASK_WAIT: the step returns it.
-/datum/ask_sequence/proc/ask_child(child_type, key, list/params)
+/datum/ask_sequence/proc/ask_child(child_type /*: path */, key as text, list/params) as text
 	var/list/child_params = params ? params.Copy() : list()
 	child_params["parent_w"] = rerun_wrap(src)
 	child_params["result_key"] = key
@@ -193,11 +193,11 @@ CAPABILITIES(/datum/ask_sequence)
 	return ASK_WAIT
 
 /// What this sequence hands the sequence waiting for it (kept as the answer "result", read with get("result")).
-/datum/ask_sequence/proc/set_result(value)
+/datum/ask_sequence/proc/set_result(value) as null
 	put("result", value)
 
 /// Hands the end of this sequence to the one waiting for it.
-/datum/ask_sequence/proc/deliver(ok, reason)
+/datum/ask_sequence/proc/deliver(ok as num, reason as text) as null
 	if(isnull(parent_w))
 		return
 	var/datum/ask_sequence/waiting = rerun_unwrap(parent_w)
@@ -209,7 +209,7 @@ CAPABILITIES(/datum/ask_sequence)
 	waiting.put(result_key, get("result"))
 	waiting.resume()
 
-/datum/ask_sequence/proc/step_answered(datum/act/request/A)
+/datum/ask_sequence/proc/step_answered(datum/act/request/A) as null
 	if(done)
 		return
 	var/list/step = open_step
@@ -225,7 +225,7 @@ CAPABILITIES(/datum/ask_sequence)
 	next_step()
 
 /// Ends the sequence early: on_stop runs once.
-/datum/ask_sequence/proc/stop(reason = "stopped")
+/datum/ask_sequence/proc/stop(reason = "stopped" as text) as null
 	if(done)
 		return
 	done = TRUE
@@ -234,7 +234,7 @@ CAPABILITIES(/datum/ask_sequence)
 	deliver(FALSE, reason)
 
 /// ask_sequence()'s body. `owner` is the caller's src. Returns the sequence, or a text reason it didn't start.
-/proc/ask_sequence_begin(datum/owner, sequence, mob/answerer, datum/subject, list/steps, on_done, on_stop, list/common_fields, list/params)
+/proc/ask_sequence_begin(datum/owner, sequence /*: /datum/ask_sequence/gear_tweak|path */, mob/answerer, datum/subject, list/steps, on_done as text, on_stop as text, list/common_fields /*: list(text = num) */, list/params) /*returns: text|/datum/ask_sequence*/
 	PROC_SLOT(on_done)
 	PROC_SLOT(on_stop)
 	if(istype(answerer, /client))
@@ -264,7 +264,7 @@ CAPABILITIES(/datum/ask_sequence)
 
 /// Starts the questions of an ADMIN_VERB body (`src` is the verb): the verb's rights are re-checked as each question opens and is answered. `on_done` is a PROC_REF
 /// on the verb called as (sequence); the verb's code after the questions lives there, and reads the answers with sequence.get(key).
-/datum/admin_verb/proc/ask_steps(client/user, sequence, list/steps, on_done, list/params)
+/datum/admin_verb/proc/ask_steps(client/user, sequence /*: path */, list/steps, on_done as text, list/params /*: list(text = /sound) */) /*returns: text|/datum/ask_sequence*/
 	PROC_SLOT(on_done)
 	if(!user?.mob)
 		return "gone"

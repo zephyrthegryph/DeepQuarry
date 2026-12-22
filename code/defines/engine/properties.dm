@@ -68,7 +68,7 @@
 /// else about it changing. A holder's aggregates are folded when read
 /// (ledger.recompute()), so a flip is seen by the next read.
 #define TAG_CLOCKED "clocked"
-// Wearable tags: what the item's slot_flags allow (constraints, rules.md �3).
+// Wearable tags: what the item's slot_flags allow (constraints, rules.md section 3).
 // The equip slot constraints (code/content/properties/equip_slots.dm) read these.
 #define TAG_WEAR_SUIT "wear_suit"
 #define TAG_WEAR_UNIFORM "wear_uniform"

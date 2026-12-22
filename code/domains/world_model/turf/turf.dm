@@ -41,13 +41,13 @@
 	var/blessed = 0 as num             // Has the turf been blessed?
 	var/dig_exhaustion_chance = 60 as num // Chance that the digging loot will be exhausted, if set to TURF_DIG_LOOT_EXHAUSTED then the turf is exhausted of loot. if set to TURF_DIG_LOOT_ENDLESS it will never run out.
 
-	var/list/decals
+	var/list/decals //: list(/icon|/image)
 
 	var/movement_cost = 0 as num       // How much the turf slows down movement, if any.
 
 	var/block_tele = FALSE as num      // If true, most forms of teleporting to or from this turf tile will fail.
 	var/can_build_into_floor = FALSE as num // Used for things like RCDs (and maybe lattices/floor tiles in the future), to see if a floor should replace it.
-	var/list/dangerous_objects // List of handles (handle_of) of the 'dangerous' objs that the turf holds that can cause something bad to happen when stepped on, used for AI mobs.
+	var/list/dangerous_objects /* List of handles (handle_of) of the 'dangerous' objs that the turf holds that can cause something bad to happen when stepped on, used for AI mobs. */ //: list(num)
 	var/tmp/changing_turf as num|null
 
 	var/blocks_nonghost_incorporeal = FALSE as num
@@ -102,7 +102,7 @@
 	barefootstep = FOOTSTEP_LAVA
 	clawfootstep = FOOTSTEP_LAVA
 
-/turf/Initialize(mapload)
+/turf/Initialize(mapload as num)
 	. = ..()
 	turf_instance_setup()
 
@@ -117,7 +117,7 @@
 	for(var/image/decal as anything in decals)
 		look.overlay(decal)
 
-/turf/proc/turf_instance_setup()
+/turf/proc/turf_instance_setup() as null
 	PRIVATE_PROC(TRUE)
 	if(length(contents)) // ALLOW(spatial): hot map-load path (one read per turf); skips the loop setup for empty turfs
 		for(var/atom/movable/AM in turf_contents_of_type(src, /atom/movable))
@@ -144,20 +144,18 @@
 	// being made then, and a transparent turf sets itself up from the deck below when it initializes (make_z_transparent()).
 	if(atoms_booting())
 		return
-	// GetAbove()/GetBelow() inlined: src is already the turf, and most z-levels have no neighbour.
-	if(HasAbove(z))
-		var/turf/Ab = get_step(src, UP)
-		Ab?.multiz_turf_new(src, DOWN)
-	if(HasBelow(z))
-		var/turf/Be = get_step(src, DOWN)
-		Be?.multiz_turf_new(src, UP)
+	// Through the logical deck links (GetAbove()/GetBelow()), never a raw step to z + 1; most z-levels have no neighbour.
+	var/turf/Ab = GetAbove(src)
+	Ab?.multiz_turf_new(src, DOWN)
+	var/turf/Be = GetBelow(src)
+	Be?.multiz_turf_new(src, UP)
 
 REGISTRY_MEMBERSHIP(/turf, REGISTRY_CLEANBOT_RESERVED_TURFS)
 
 /turf
 	destroy_hint = QDEL_HINT_IWILLGC
 
-/turf/on_destroy(force)
+/turf/on_destroy(force as num)
 	if (!changing_turf)
 		stack_trace("Improper turf qdel. Do not qdel turfs directly.")
 	changing_turf = FALSE
@@ -170,17 +168,17 @@ REGISTRY_MEMBERSHIP(/turf, REGISTRY_CLEANBOT_RESERVED_TURFS)
 
 /// Explosion entry point: every turf is a sink of the blast packet (damage.md §3, D-turf).
 /// Turfs that change turf instead of losing integrity override receive_explosion().
-/turf/ex_act(severity)
+/turf/ex_act(severity as num)
 	return receive_explosion(severity)
 
-/turf/proc/is_space()
+/turf/proc/is_space() as num
 	return 0
 
-/turf/proc/is_intact()
+/turf/proc/is_intact() as num
 	return 0
 
 // Used by shuttle code to check if this turf is empty enough to not crush want it lands on.
-/turf/proc/is_solid_structure()
+/turf/proc/is_solid_structure() /*returns: num|/obj/structure/lattice*/
 	return 1
 
 CAPABILITIES(/turf)
@@ -196,11 +194,11 @@ CAPABILITIES(/turf)
 	op("graffiti", ai(), takes("message", "click_parameters"), wait(PROC_REF(graffiti_time)), then(PROC_REF(graffiti_done)))
 
 /// The touch op: the old attack_hand.
-/turf/proc/turf_touch_op(datum/act/op/A)
+/turf/proc/turf_touch_op(datum/act/op/A) as num
 	return turf_hand(A.actor, null) ? OP_OK : OP_DECLINE
 
 /// The item op: the old attackby.
-/turf/proc/turf_item_op(datum/act/op/A)
+/turf/proc/turf_item_op(datum/act/op/A) as num
 	return turf_item(A.actor, A.held) ? OP_OK : OP_DECLINE
 
 /// Old attack_hand: toggle a door on the tile, or pull what you're pulling onto it. FALSE when neither. (Also called by name by what touches a tile for another.)
@@ -221,7 +219,7 @@ CAPABILITIES(/turf)
 		return 0
 	if(pulling.anchored || !isturf(pulling.loc))
 		return 0
-	if(pulling.loc != user.loc && get_dist(user, pulling) > 1)
+	if(pulling.loc != user.loc && exterior_dist(user, pulling) > 1)
 		return 0
 	if(ismob(pulling))
 		var/mob/M = pulling
@@ -249,11 +247,11 @@ CAPABILITIES(/turf)
 /turf
 
 // Hits a mob on the tile.
-/turf/proc/attack_tile(obj/item/W, mob/living/user)
+/turf/proc/attack_tile(obj/item/W, mob/living/user) as num
 	if(!istype(W))
 		return FALSE
 
-	var/list/viable_targets = list()
+	var/list/viable_targets /*: list(/mob/living) */ = list()
 	var/success = FALSE // Hitting something makes this true. If its still false, the miss sound is played.
 
 	for(var/mob/living/L in contents)
@@ -297,7 +295,7 @@ CAPABILITIES(/turf)
 	perform_op(user, src, "crawl_drag", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("thing" = O, "from" = O.loc))
 	return OP_OK
 
-/turf/proc/crawl_drag_time(datum/act/op/A)
+/turf/proc/crawl_drag_time(datum/act/op/A) as num
 	return 25 + (5 * A.actor.status_units(STAT_WEAKENED))
 
 /turf/proc/crawl_drag_done(datum/act/op/A) as num
@@ -374,14 +372,14 @@ CAPABILITIES(/turf)
 		if(QDELETED(mover))
 			return FALSE		//We were deleted.
 
-/turf/proc/is_plating()
+/turf/proc/is_plating() as num
 	return 0
 
-/turf/proc/levelupdate()
+/turf/proc/levelupdate() as null
 	for(var/obj/O in turf_contents_of_type(src, /obj))
 		O.hide(O.hides_under_flooring() && !is_plating())
 
-/turf/proc/AdjacentTurfs(check_blockage = TRUE as num)
+/turf/proc/AdjacentTurfs(check_blockage = TRUE as num) as /list /*returns: list(/turf)*/
 	. = list()
 	for(var/turf/T as anything in (trange(1,src) - src))
 		if(check_blockage)
@@ -391,23 +389,28 @@ CAPABILITIES(/turf)
 		else
 			. += T
 
-/turf/proc/CardinalTurfs(check_blockage = TRUE as num)
+/turf/proc/CardinalTurfs(check_blockage = TRUE as num) as /list /*returns: list(/turf)*/
 	. = list()
 	for(var/turf/T as anything in AdjacentTurfs(check_blockage))
 		if(T.x == src.x || T.y == src.y)
 			. += T
 
-/turf/proc/Distance(turf/t)
-	if(get_dist(src,t) == 1)
-		var/cost = (src.x - t.x) * (src.x - t.x) + (src.y - t.y) * (src.y - t.y)
+/turf/proc/Distance(turf/t) as num
+	// A path cost, called per step of a search: one distance. Across a page seam of the continuous exterior the canonical one, and the step's
+	// own delta (exterior_frame_delta(); raw x/y of two levels mean nothing there).
+	var/d = exterior_dist(src, t)
+	if(d == 1)
+		var/list/apart /*: list(num)|null */ = length(GLOB.exterior_route_levels) ? exterior_frame_delta(src, t) : null
+		var/dx = apart ? apart[1] : src.x - t.x
+		var/dy = apart ? apart[2] : src.y - t.y
+		var/cost = dx * dx + dy * dy
 		cost *= ((isnull(path_weight)? slowdown : path_weight) + (isnull(t.path_weight)? t.slowdown : t.path_weight))/2
 		return cost
-	else
-		return get_dist(src,t)
+	return d
 
-/turf/proc/AdjacentTurfsSpace()
-	var/L[] = new()
-	for(var/turf/t in oview(src,1))
+/turf/proc/AdjacentTurfsSpace() as /list /*returns: list(/turf)*/
+	var/L[] /*: list(/turf) */ = new()
+	for(var/turf/t in exterior_oview(src,1))
 		if(!t.density)
 			if(!LinkBlocked(src, t) && !TurfBlockedNonWindow(t))
 				L.Add(t)
@@ -435,15 +438,15 @@ CAPABILITIES(/turf)
 /turf/AllowDrop()
 	return TRUE
 
-/turf/proc/can_engrave()
+/turf/proc/can_engrave() as num
 	return FALSE
 
 /// A requirement of the Graffiti ops: the actor holds something sharp and this surface takes engraving.
-/turf/proc/engraved_by_held(datum/act/op/A)
+/turf/proc/engraved_by_held(datum/act/op/A) /*returns: path*/
 	var/obj/item/tool = A.held
 	return (tool && combat_of(tool).sharp && can_engrave()) ? null : /datum/msg/req_failed
 
-/turf/proc/try_graffiti(mob/vandal, obj/item/tool, click_parameters)
+/turf/proc/try_graffiti(mob/vandal, obj/item/tool, click_parameters as text) as num
 
 	if(!tool || !combat_of(tool).sharp || !can_engrave())
 		return FALSE
@@ -471,9 +474,9 @@ CAPABILITIES(/turf)
 	timeout = 0
 	recheck_on_open = TRUE
 	ask_flags = ASK_HELD | ASK_CAPABLE
-	var/click_parameters
+	var/click_parameters //: text|null
 
-/datum/prompt/text/graffiti/normalize(given)
+/datum/prompt/text/graffiti/normalize(given as text)
 	return istext(given) ? given : null
 
 /datum/prompt/text/graffiti/recheck_extra()
@@ -484,7 +487,7 @@ CAPABILITIES(/turf)
 		return "gone"
 	return wall.Adjacent(vandal) ? null : "too far away"
 
-/turf/proc/graffiti_entered(datum/act/request/context)
+/turf/proc/graffiti_entered(datum/act/request/context) as num
 	if(!context.answer)
 		return
 	var/datum/prompt/text/graffiti/ask = context.answer
@@ -499,7 +502,7 @@ CAPABILITIES(/turf)
 
 /turf/proc/graffiti_done(datum/act/op/A) as num
 	var/mob/vandal = A.actor
-	var/message = A.arg("message")
+	var/message /*: text */ = A.arg("message")
 	var/click_parameters = A.arg("click_parameters")
 	act_message(vandal, src, others = span_danger("%U% carves some graffiti into %T%."), chat_type = MESSAGE_TYPE_INFO)
 	var/obj/effect/decal/writing/graffiti = new(src)
@@ -507,7 +510,7 @@ CAPABILITIES(/turf)
 	graffiti.set_author(vandal.ckey)
 
 	if(click_parameters)
-		var/list/mouse_control = params2list(click_parameters)
+		var/list/mouse_control /*: list(text = text) */ = params2list(click_parameters)
 		var/p_x = 0
 		var/p_y = 0
 		if(mouse_control["icon-x"])
@@ -523,7 +526,7 @@ CAPABILITIES(/turf)
 	return OP_OK
 
 // Returns false if stepping into a tile would cause harm (e.g. open space while unable to fly, water tile while a slime, lava, etc).
-/turf/proc/is_safe_to_enter(mob/living/L)
+/turf/proc/is_safe_to_enter(mob/living/L) as num
 	if(LAZYLEN(dangerous_objects))
 		for(var/danger_handle in dangerous_objects)
 			var/obj/O = handle_get(danger_handle)
@@ -536,13 +539,16 @@ CAPABILITIES(/turf)
 /turf/proc/register_dangerous_object(obj/O) as num
 	if(!istype(O))
 		return FALSE
-	LAZYDISTINCTADD(dangerous_objects, handle_of(O))
+	if(!LAZYFIND(dangerous_objects, handle_of(O)))
+		LAZYINITLIST(dangerous_objects)
+		dangerous_objects.Add(handle_of(O))
 
 // Similar to above, for when the dangerous object stops being dangerous/gets deleted/moved/etc.
 /turf/proc/unregister_dangerous_object(obj/O) as num
 	if(!istype(O))
 		return FALSE
-	LAZYREMOVE(dangerous_objects, entity_handle_of(O))
+	dangerous_objects?.Remove(entity_handle_of(O))
+	UNSETEMPTY(dangerous_objects)
 	UNSETEMPTY(dangerous_objects) // This nulls the list var if it's empty.
 
 /turf/occult_act(mob/living/user)
@@ -553,26 +559,28 @@ CAPABILITIES(/turf)
 	return TRUE
 
 // We're about to be the A-side in a turf translation
-/turf/proc/pre_translate_A(turf/B)
+/turf/proc/pre_translate_A(turf/B) as null
 	return
 // We're about to be the B-side in a turf translation
-/turf/proc/pre_translate_B(turf/A)
+/turf/proc/pre_translate_B(turf/A) as null
 	return
 // We were the the A-side in a turf translation
-/turf/proc/post_translate_A(turf/B)
+/turf/proc/post_translate_A(turf/B) as null
 	return
 // We were the the B-side in a turf translation
-/turf/proc/post_translate_B(turf/A)
+/turf/proc/post_translate_B(turf/A) as null
 	return
 
-/turf/proc/add_vomit_floor(mob/living/M, toxvomit = NONE as num, purge = TRUE as num)
+/turf/proc/add_vomit_floor(mob/living/M, toxvomit = NONE as num, purge = TRUE as num) as null
 
-	var/obj/effect/decal/cleanable/vomit/V = new /obj/effect/decal/cleanable/vomit(src, contagion_copies(M.get_spreadable_contagions()))
+	// The contagions are added after: a list as the constructor's first argument is the `age` param, a number field that refuses it.
+	var/obj/effect/decal/cleanable/vomit/V = new /obj/effect/decal/cleanable/vomit(src)
 
 	if (QDELETED(V))
 		V = locate_within(src, /obj/effect/decal/cleanable/vomit)
 	if(!V)
 		return
+	V.add_contagions(contagion_copies(M.get_spreadable_contagions()), copy = FALSE)
 	if(toxvomit == VOMIT_PURPLE)
 		V.set_icon_state("vomitpurp_1")
 		V.set_random_icon_states(list("vomitpurp_1", "vomitpurp_2", "vomitpurp_3", "vomitpurp_4"))
@@ -589,7 +597,7 @@ CAPABILITIES(/turf)
 		if(H.ingested)
 			clear_reagents_to_vomit_pool(H, V)
 
-/proc/clear_reagents_to_vomit_pool(mob/living/carbon/human/H, obj/effect/decal/cleanable/vomit/V)
+/proc/clear_reagents_to_vomit_pool(mob/living/carbon/human/H, obj/effect/decal/cleanable/vomit/V) as null
 	H.ingested.trans_to(V, H.ingested.total_volume / 10)
 	for(var/datum/reagent/R in H.ingested.reagent_list)
 		H.ingested.remove_reagent(R, min(R.volume, 10))
@@ -597,7 +605,7 @@ CAPABILITIES(/turf)
 /**
 * 	Called when this turf is being washed. Washing a turf will also wash any mopable floor decals
 */
-/turf/wash(clean_types)
+/turf/wash(clean_types as num)
 	. = ..()
 
 	if(istype(src, /turf/simulated))
@@ -613,8 +621,8 @@ CAPABILITIES(/turf)
 		movable_content.wash(clean_types)
 
 /// Used during turf_cascade subsystem to determine additional effects when spreading, and directions it may spread
-/turf/proc/conversion_cascade_act(list/already_marked_turfs)
-	var/list/expanding_turfs = list()
+/turf/proc/conversion_cascade_act(list/already_marked_turfs /*: list(/turf) */) as /list /*returns: list(/turf)*/
+	var/list/expanding_turfs /*: list(/turf) */ = list()
 
 	for(var/expand_dir in GLOB.cardinalz)
 		var/turf/next_turf = get_step(src, expand_dir)

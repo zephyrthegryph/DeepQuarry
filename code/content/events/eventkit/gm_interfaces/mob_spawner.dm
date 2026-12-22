@@ -1,6 +1,6 @@
 /datum/eventkit/mob_spawner
 	// The path of the mob to be spawned
-	var/path
+	var/path as text|null
 
 	//The ai type path to be assigned to the mob
 	var/use_custom_ai = FALSE as num
@@ -28,7 +28,7 @@ CAPABILITIES(/datum/eventkit/mob_spawner)
 
 /datum/eventkit/mob_spawner/ui_static_data(datum/act/eval/A)
 	var/mob/user = A.actor
-	var/list/data = list()
+	var/list/data /*: list(text = num) */ = list()
 
 	data["initial_x"] = user.x;
 	data["initial_y"] = user.y;
@@ -43,15 +43,15 @@ CAPABILITIES(/datum/eventkit/mob_spawner)
 	data["ai_type"] = ai_type
 	data["faction"] = faction
 	data["intent"] = intent
-	var/list/merged_1 = ui_data_datum_eventkit_mob_spawner(A.actor, null, null)
+	var/list/merged_1 /*: list(text = null|num|text) */ = ui_data_datum_eventkit_mob_spawner(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /datum/eventkit/mob_spawner's window data.
-/datum/eventkit/mob_spawner/proc/ui_data_datum_eventkit_mob_spawner(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/data = list()
+/datum/eventkit/mob_spawner/proc/ui_data_datum_eventkit_mob_spawner(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = null|num|text)*/
+	var/list/data /*: list(text = null|num|text) */ = list()
 
 	if(loc_lock)
 		data["loc_x"] = user.x
@@ -90,37 +90,37 @@ CAPABILITIES(/datum/eventkit/mob_spawner)
 
 	return data
 
-/datum/eventkit/mob_spawner/proc/ui_gate(datum/act/op/A)
+/datum/eventkit/mob_spawner/proc/ui_gate(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!check_rights_for(user.client, R_SPAWN))
 		return FALSE
 	return TRUE
 
-/datum/eventkit/mob_spawner/proc/ui_act_select_path(datum/act/op/A)
+/datum/eventkit/mob_spawner/proc/ui_act_select_path(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	apply_spawner_setting("select_path", A.step_value("value"))
 	return TRUE
 
-/datum/eventkit/mob_spawner/proc/ui_act_toggle_custom_ai(datum/act/op/A)
+/datum/eventkit/mob_spawner/proc/ui_act_toggle_custom_ai(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	set_use_custom_ai(!use_custom_ai)
 	return TRUE
 
-/datum/eventkit/mob_spawner/proc/ui_act_set_faction(datum/act/op/A)
+/datum/eventkit/mob_spawner/proc/ui_act_set_faction(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	apply_spawner_setting("set_faction", A.step_value("value"))
 	return TRUE
 
-/datum/eventkit/mob_spawner/proc/ui_act_set_intent(datum/act/op/A)
+/datum/eventkit/mob_spawner/proc/ui_act_set_intent(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	apply_spawner_setting("set_intent", A.step_value("value"))
 	return TRUE
 
-/datum/eventkit/mob_spawner/proc/ui_act_set_ai_path(datum/act/op/A)
+/datum/eventkit/mob_spawner/proc/ui_act_set_ai_path(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -129,13 +129,13 @@ CAPABILITIES(/datum/eventkit/mob_spawner)
 	to_chat(user, span_warning("AI path selection no longer available; mob behaviors are per-subtype."))
 	return TRUE
 
-/datum/eventkit/mob_spawner/proc/ui_act_loc_lock(datum/act/op/A)
+/datum/eventkit/mob_spawner/proc/ui_act_loc_lock(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	set_loc_lock(!loc_lock)
 	return TRUE
 
-/datum/eventkit/mob_spawner/proc/ui_act_start_spawn(datum/act/op/A, amount, desc, flavor_text, health, max_health, melee_damage_lower, melee_damage_upper, name, size_multiplier, x, y, z)
+/datum/eventkit/mob_spawner/proc/ui_act_start_spawn(datum/act/op/A, amount as num, desc as text, flavor_text as text, health as num, max_health as num, melee_damage_lower as num, melee_damage_upper as num, name as text, size_multiplier as num, x as num, y as num, z as num) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -143,7 +143,7 @@ CAPABILITIES(/datum/eventkit/mob_spawner)
 		return TRUE
 	return apply_spawn_choice(user, amount, desc, flavor_text, health, max_health, melee_damage_lower, melee_damage_upper, name, size_multiplier, x, y, z)
 
-/datum/eventkit/mob_spawner/proc/apply_spawn_choice(mob/original_actor, spawn_amount, spawn_desc, spawn_flavor_text, spawn_health, spawn_max_health, spawn_melee_damage_lower, spawn_melee_damage_upper, spawn_name, spawn_size_multiplier, spawn_x, spawn_y, spawn_z)
+/datum/eventkit/mob_spawner/proc/apply_spawn_choice(mob/original_actor, spawn_amount as num, spawn_desc as text, spawn_flavor_text as text, spawn_health as num, spawn_max_health as num, spawn_melee_damage_lower as num, spawn_melee_damage_upper as num, spawn_name as text, spawn_size_multiplier as num, spawn_x as num, spawn_y as num, spawn_z as num) as num
 	var/amount = spawn_amount
 	var/name = spawn_name
 	var/x = spawn_x
@@ -215,16 +215,16 @@ ADMIN_VERB(eventkit_open_mob_spawner, R_SPAWN, "Open Mob Spawner", "Opens an adv
 	var/datum/eventkit/mob_spawner/spawner = new()
 	spawner.tgui_interact(user.mob)
 
-/datum/eventkit/mob_spawner/proc/mob_paths(datum/act/op/A)
+/datum/eventkit/mob_spawner/proc/mob_paths(datum/act/op/A) as /list /*returns: list(path)*/
 	return typesof(/mob)
 
-/datum/eventkit/mob_spawner/proc/faction_default(datum/act/op/A)
+/datum/eventkit/mob_spawner/proc/faction_default(datum/act/op/A) as text
 	return faction ? faction : "neutral"
 
-/datum/eventkit/mob_spawner/proc/intent_default(datum/act/op/A)
+/datum/eventkit/mob_spawner/proc/intent_default(datum/act/op/A) as text
 	return intent ? intent : I_HELP
 
-/datum/eventkit/mob_spawner/proc/apply_spawner_setting(setting_action, value)
+/datum/eventkit/mob_spawner/proc/apply_spawner_setting(setting_action as text, value as text) as null
 	switch(setting_action)
 		if("select_path")
 			set_path(value)
@@ -250,7 +250,7 @@ ADMIN_VERB(eventkit_open_mob_spawner, R_SPAWN, "Open Mob Spawner", "Opens an adv
 	title = "Faction"
 	timeout = 0
 
-/datum/prompt/text/mob_spawner_faction/normalize(given)
+/datum/prompt/text/mob_spawner_faction/normalize(given as text)
 	return istext(given) ? given : null
 
 /datum/prompt/choice/mob_spawner_spawn

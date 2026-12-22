@@ -1,5 +1,5 @@
 // Contents phases of the destroy transaction (L1, doc/rewrite/lifecycle.md
-// Â§2-3): phase 0.5 (mind, pre-order, whole tree) and phase 3 (everything
+// §2-3): phase 0.5 (mind, pre-order, whole tree) and phase 3 (everything
 // else, post-order per holder). Both are called from destroy_transaction()
 // (code/library/lifecycle/transaction.dm); nothing else calls them.
 //
@@ -14,7 +14,7 @@
 /// has a loc when each TRANSFER(mind) resolver runs. A no-op today -- no
 /// slot_def sets is_mind_slot yet (FluffStation Medical, O2) -- and cheap when so: one
 /// ledger peek and a defs walk per holder in the tree, nothing per thing.
-/proc/lifecycle_resolve_minds(atom/movable/root)
+/proc/lifecycle_resolve_minds(atom/movable/root) as null
 	var/datum/ledger/L = ledger_peek(root)
 	if(L)
 		for(var/datum/relation_definition/slot/def as anything in L.defs)
@@ -36,7 +36,7 @@
 /// 0.5 already resolved those, tree-wide, before this ever runs.
 /// `forced`: the destroy is a forced one (qdel(force = TRUE): cleanup, admin delete). Its SPILL slots delete their contents instead of
 /// spilling them (admission.md D10: spill is the default for gameplay destruction; a forced delete leaves no litter).
-/atom/movable/proc/lifecycle_resolve_contents(forced = FALSE as num)
+/atom/movable/proc/lifecycle_resolve_contents(forced = FALSE as num) as null
 	var/datum/ledger/L = ledger_probe(src, destroying = TRUE) // builds it if this is its first use
 	if(!L)
 		return
@@ -67,7 +67,7 @@
 /// while the ledger still exists: phase 4 disposes of its runtime-owned ledger through
 /// clear_containment_ledger(), so a later destroy check would read a missing ledger and
 /// reported holder-kept contents (a machine's radio, a sleeper's beaker) as unreleased.
-/atom/movable/proc/lifecycle_check_released()
+/atom/movable/proc/lifecycle_check_released() as null
 	if((containment_ledger() || slot_defs_for(src)) && holds_unreleased())
 		stack_trace("[type] still holds contents after the destroy transaction's contents phase -- it should have released them: [unreleased_report()]")
 
@@ -94,7 +94,7 @@
 /// What holds_unreleased() objected to, for Destroy()'s stack trace: each offending slot with
 /// its things, plus contents no slot accounts for.
 /atom/movable/proc/unreleased_report() as text
-	var/list/parts = list()
+	var/list/parts /*: list(text) */ = list()
 	var/datum/ledger/L = containment_ledger()
 	if(!L)
 		parts += "no ledger"
@@ -105,7 +105,7 @@
 		if(def.drop_policy == SLOT_DROP_HOLDER || def.is_mind_slot)
 			continue
 		var/list/things = L.slots[def.slot_id]
-		var/list/names = list()
+		var/list/names /*: list(text) */ = list()
 		for(var/atom/movable/thing as anything in things)
 			names += "[thing] ([thing.type], loc=[thing.loc == src ? "holder" : thing.loc])"
 		if(length(names))
@@ -115,11 +115,11 @@
 /// Lifecycle property (doc/rewrite/proposals/relations.md D17): a thing that must outlive its container's deletion whatever the slot's drop policy
 /// says (a mob with a mind or a client, a brain or MMI holding one, the nuclear disk). A container's destroy transaction spills it instead of
 /// deleting it. Default FALSE; a type that qualifies overrides it.
-/atom/movable/proc/survives_container()
+/atom/movable/proc/survives_container() as num
 	return FALSE
 
 /// Applies `def`'s policy to the one `thing` already in its slot on `holder`.
-/proc/lifecycle_resolve_slot_entry(atom/movable/holder, datum/relation_definition/slot/def, atom/movable/thing, atom/drop, atom/movable/successor, forced = FALSE as num)
+/proc/lifecycle_resolve_slot_entry(atom/movable/holder, datum/relation_definition/slot/def, atom/movable/thing, atom/drop, atom/movable/successor, forced = FALSE as num) as null
 	var/flags = LEDGER_MOVE_FORCED | LEDGER_MOVE_DESTROYING
 	var/policy = def.drop_policy
 	if(forced && policy == SLOT_DROP_SPILL) // a forced delete leaves no litter (admission.md D10)
@@ -152,7 +152,7 @@
 	if(thing.loc == holder)
 		spent(thing)
 
-/// L3 (doc/rewrite/lifecycle.md Â§5): the successor replace_with() is
+/// L3 (doc/rewrite/lifecycle.md §5): the successor replace_with() is
 /// building, set just before it qdels the original. SLOT_DROP_KEEP_WITH
 /// slots move their contents here instead of spilling; read (and cleared)
 /// only by lifecycle_resolve_contents()

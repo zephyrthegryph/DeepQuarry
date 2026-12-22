@@ -16,7 +16,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/powertool)
 	setup(PROC_REF(configure_power_tool))
 	owns_one(nameof(my_tool), /obj/item, starts = nameof(tooltype))
 
-/obj/item/mecha_parts/mecha_equipment/tool/powertool/proc/configure_power_tool()
+/obj/item/mecha_parts/mecha_equipment/tool/powertool/proc/configure_power_tool() as null
 	my_tool.name = name
 	my_tool.set_anchored(TRUE)
 	my_tool.set_canremove(FALSE)

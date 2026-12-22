@@ -2,11 +2,11 @@
 	real_name = "Test Dummy"
 	status_flags = CANPUSH
 
-/mob/living/carbon/human/dummy/proc/dummy_godmode_ready(datum/act/timer/A)
+/mob/living/carbon/human/dummy/proc/dummy_godmode_ready(datum/act/timer/A) as null
 	enable_godmode()
 
 /// Preview dummies are in no mob registry.
-/mob/living/carbon/human/dummy/skips_registry(registry_id)
+/mob/living/carbon/human/dummy/skips_registry(registry_id as text)
 	return TRUE
 
 /mob/living/carbon/human/dummy
@@ -25,12 +25,12 @@
 
 
 /// Dress only after the inherited empty-mannequin setup has cleared its inventory.
-/mob/living/carbon/human/dummy/mannequin/autoequip/proc/prepare_display_outfit()
+/mob/living/carbon/human/dummy/mannequin/autoequip/proc/prepare_display_outfit() as null
 	dress_up()
 	if(autorotate)
 		turntable()
 
-/mob/living/carbon/human/dummy/mannequin/autoequip/proc/dress_up()
+/mob/living/carbon/human/dummy/mannequin/autoequip/proc/dress_up() as null
 
 	for(var/obj/item/I in contents_of(loc))
 		if(istype(I, /obj/item/clothing))
@@ -42,10 +42,10 @@
 		var/obj/item/rig/rig = get_equipped_item(SLOT_ID_BACK)
 		rig.toggle_seals(src)
 
-/mob/living/carbon/human/dummy/mannequin/autoequip/proc/turntable()
+/mob/living/carbon/human/dummy/mannequin/autoequip/proc/turntable() as null
 	turntable_step(SOUTH)
 
-/mob/living/carbon/human/dummy/mannequin/autoequip/proc/turntable_step(facing)
+/mob/living/carbon/human/dummy/mannequin/autoequip/proc/turntable_step(facing as num) as null
 	set_dir(facing)
 	after(src, 2 SECONDS, PROC_REF(turntable_step), with = list(turn(facing, 90)))
 
@@ -227,3 +227,14 @@ CAPABILITIES(/mob/living/carbon/human/dummy/mannequin)
 
 CAPABILITIES(/mob/living/carbon/human/dummy/mannequin/autoequip)
 	setup(PROC_REF(prepare_display_outfit))
+
+/// A slime-calming or slime-enraging wave (XFORM_FX_MOOD, code/library/transformations/transformation_effects.dm) reaches this person: a
+/// slime-bodied species has its berserk effect lifted or set for 30 seconds and is told; it keeps its free will.
+/mob/living/carbon/human/feel_slime_mood_wave(calm as num) as null
+	if(!species?.is_slime_bodied)
+		return
+	if(calm)
+		remove_body_effect(/datum/body_effect/berserk)
+	else
+		apply_body_effect(/datum/body_effect/berserk, 30 SECONDS)
+	to_chat(src, span_warning(calm ? "An intense wave of relaxing calm is felt from inside, but you remain in control of yourself." : "An intense wave of rage is felt from inside, but you remain in control of yourself."))

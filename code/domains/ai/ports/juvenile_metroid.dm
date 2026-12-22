@@ -55,7 +55,7 @@ TYPE_TABLE(/mob/living/simple_mob/metroid/juvenile, get_ai_target_selectors, lis
 
 /datum/target_selector/metroid_prefer_monkey
 
-/datum/target_selector/metroid_prefer_monkey/select(datum/ai_brain/brain, list/candidates)
+/datum/target_selector/metroid_prefer_monkey/select(datum/ai_brain/brain, list/candidates /*: list(/mob/living) */)
 	if(!length(candidates))
 		return null
 	for(var/mob/living/M as anything in candidates)
@@ -127,17 +127,19 @@ TYPE_TABLE(/mob/living/simple_mob/metroid/juvenile, get_ai_target_selectors, lis
 	return istype(owner, /mob/living/simple_mob/metroid/juvenile)
 
 /datum/ai_behavior/metroid_evolve/evaluate(datum/ai_brain/brain, atom/source)
-	var/mob/living/simple_mob/metroid/juvenile/MJ = brain.holder
-	if(!istype(MJ))
+	var/mob/living/controlled_mob = brain.holder
+	if(!istype(controlled_mob, /mob/living/simple_mob/metroid/juvenile))
 		return null
+	var/mob/living/simple_mob/metroid/juvenile/MJ = controlled_mob
 	if(nutrition_of(MJ) < MJ.evo_point)
 		return null
 	return AI_RESULT(2, MJ)
 
 /datum/ai_behavior/metroid_evolve/start(datum/ai_brain/brain, atom/target, atom/source)
-	var/mob/living/simple_mob/metroid/juvenile/MJ = brain.holder
-	if(!istype(MJ))
+	var/mob/living/controlled_mob = brain.holder
+	if(!istype(controlled_mob, /mob/living/simple_mob/metroid/juvenile))
 		return BEHAVIOR_FAILED
+	var/mob/living/simple_mob/metroid/juvenile/MJ = controlled_mob
 	// evolve() re-checks nutrition / buckled / vore state and handles the queen
 	// egg-laying path itself.
 	MJ.evolve()

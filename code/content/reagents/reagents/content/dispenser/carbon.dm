@@ -14,7 +14,7 @@
 /datum/reagent/carbon
 	immune_species_ingest = SPECIES_TAG_BIT(IS_DIONA) // P2-S13
 
-/datum/reagent/carbon/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/carbon/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	if(M.ingested && M.ingested.reagent_list.len > 1) // Need to have at least 2 reagents - cabon and something to remove
 		var/effect = 1 / (M.ingested.reagent_list.len - 1)
 		for(var/datum/reagent/R in M.ingested.reagent_list)

@@ -1,5 +1,5 @@
 /// Clears the matrix's a-f variables to identity.
-/matrix/proc/Clear()
+/matrix/proc/Clear() as /matrix
 	a = 1
 	b = 0
 	c = 0
@@ -10,7 +10,7 @@
 
 
 /// Runs Scale, Turn, and Translate if supplied parameters, then multiplies by others if set.
-/matrix/proc/Update(scale_x, scale_y, rotation, offset_x, offset_y, list/others)
+/matrix/proc/Update(scale_x as num, scale_y as num, rotation as num, offset_x as num, offset_y as num, list/others /*: /matrix|list(/matrix) */) as /matrix
 	var/x_null = isnull(scale_x)
 	var/y_null = isnull(scale_y)
 	if (!x_null || !y_null)

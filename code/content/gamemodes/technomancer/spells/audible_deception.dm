@@ -15,7 +15,7 @@
 	cast_methods = CAST_RANGED | CAST_USE
 	aspect = ASPECT_AIR
 	cooldown = 10
-	var/static/list/available_sounds = list(
+	var/static/list/available_sounds = list( //: list(text = text)
 		"Blade Slice"			=	SFX_WEAPONS_BLADESLICE,
 		"Energy Blade Slice"	=	SFX_WEAPONS_BLADE1,
 		"Explosions"			=	SFX_EXPLOSION,
@@ -62,7 +62,7 @@
 		"Honk"					=	SFX_ITEMS_BIKEHORN,
 		"Bone Fracture"			=	SFX_FRACTURE,
 		)
-	var/selected_sound = null
+	var/selected_sound = null //: /file|/icon|null
 
 /obj/item/spell/audible_deception/on_use_cast(mob/user)
 	var/list/sound_options = available_sounds.Copy()
@@ -70,12 +70,12 @@
 		sound_options["!!AIR HORN!!"] = 'sound/items/AirHorn.ogg'
 	open_request(src, /datum/prompt/choice/technomancer_carried, PROC_REF(deception_sound_chosen), answerer = user, subject = src, title = "Sounds", question = "Select the sound you want to make.", choices = sound_options)
 
-/obj/item/spell/audible_deception/proc/deception_sound_chosen(datum/act/request/A)
+/obj/item/spell/audible_deception/proc/deception_sound_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	return deception_sound_chosen_apply(A)
 
-/obj/item/spell/audible_deception/proc/deception_sound_chosen_apply(datum/act/request/A)
+/obj/item/spell/audible_deception/proc/deception_sound_chosen_apply(datum/act/request/A) as null
 	var/datum/prompt/choice/technomancer_carried/ask = A.answer
 	if(ask.value)
 		selected_sound = ask.choices[ask.value]

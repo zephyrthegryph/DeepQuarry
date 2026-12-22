@@ -10,7 +10,7 @@
 
 	var/mob/living/silicon/ai/carded_ai
 
-/obj/item/aicard/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/aicard/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(!istype(M, /mob/living/silicon/decoy))
 		return ..()
 	else
@@ -57,7 +57,7 @@ CAPABILITIES(/obj/item/aicard)
 		data["wireless"] = !carded_ai().control_disabled
 		data["flushing"] = flush
 
-		var/list/laws = list()
+		var/list/laws /*: list(text) */ = list()
 		for(var/datum/ai_law/law in carded_ai().laws.all_laws())
 			if(law in carded_ai().laws.ion_laws) // If we're an ion law, give it an ion index code
 				laws.Add(ionnum() + ". " + law.law)
@@ -68,12 +68,12 @@ CAPABILITIES(/obj/item/aicard)
 
 	return data
 
-/obj/item/aicard/proc/ui_gate(datum/act/op/A)
+/obj/item/aicard/proc/ui_gate(datum/act/op/A) as num
 	if(!carded_ai())
 		return FALSE
 	return TRUE
 
-/obj/item/aicard/proc/ui_act_wipe(datum/act/op/A)
+/obj/item/aicard/proc/ui_act_wipe(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -82,7 +82,7 @@ CAPABILITIES(/obj/item/aicard)
 	wipe_ai()
 	return TRUE
 
-/obj/item/aicard/proc/ui_act_radio(datum/act/op/A)
+/obj/item/aicard/proc/ui_act_radio(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -91,7 +91,7 @@ CAPABILITIES(/obj/item/aicard)
 	to_chat(user, span_notice("You [carded_ai().aiRadio.disabledAi ? "disable" : "enable"] the AI's Subspace Transceiver."))
 	return TRUE
 
-/obj/item/aicard/proc/ui_act_wireless(datum/act/op/A)
+/obj/item/aicard/proc/ui_act_wireless(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -114,7 +114,7 @@ CAPABILITIES(/obj/item/aicard)
 	else
 		look.state("aicard")
 
-/obj/item/aicard/proc/grab_ai(mob/living/silicon/ai/ai, mob/living/user)
+/obj/item/aicard/proc/grab_ai(mob/living/silicon/ai/ai, mob/living/user) as num
 	if(!ai.client && !ai.deployed_shell)
 		to_chat(user, span_danger("ERROR:") + " AI [ai.name] is offline. Unable to transfer.", type = MESSAGE_TYPE_WARNING)
 		return 0
@@ -134,9 +134,9 @@ CAPABILITIES(/obj/item/aicard)
 	perform_op(user, src, "grab_ai", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("ai" = ai))
 	return 1
 
-/obj/item/aicard/proc/grab_ai_timed_done(datum/act/op/A)
+/obj/item/aicard/proc/grab_ai_timed_done(datum/act/op/A) as num
 	var/mob/living/silicon/ai/ai = A.arg("ai")
-	var/mob/living/user = A.actor
+	var/mob/user = A.actor
 	if(QDELETED(ai))
 		return OP_REFUSED
 	if(carded_ai())
@@ -165,33 +165,34 @@ CAPABILITIES(/obj/item/aicard)
 	ai.set_canmove(1)
 	return OP_OK
 
-/obj/item/aicard/proc/clear()
+/obj/item/aicard/proc/clear() as null
 	if(carded_ai() && istype(carded_ai().loc, /turf))
 		carded_ai().set_canmove(0)
 		carded_ai().carded = 0
 	name = initial(name)
 	rel_clear(src, nameof(carded_ai))
 
-/obj/item/aicard/see_emote(mob/living/M, text)
+/obj/item/aicard/see_emote(mob/living/M, text as text)
 	if(carded_ai() && carded_ai().client)
 		var/rendered = span_message("[text]")
 		carded_ai().show_message(rendered, 2)
 	..()
 
-/obj/item/aicard/show_message(msg, type, alt, alt_type, chat_type)
+/obj/item/aicard/show_message(msg as text, type as num|text, alt as num|text, alt_type as num, chat_type as text)
 	if(carded_ai() && carded_ai().client)
 		var/rendered = span_message("[msg]")
 		carded_ai().show_message(rendered, type, chat_type = chat_type)
 	..()
 
-/obj/item/aicard/relaymove(mob/user, direction)
+/obj/item/aicard/relaymove(mob/user, direction as num)
 	if(user.stat || user.has_status(STAT_STUNNED))
 		return
-	var/obj/item/rig/rig = src.get_rig()
-	if(istype(rig))
+	var/obj/item/equipped_item = src.get_rig()
+	if(istype(equipped_item, /obj/item/rig))
+		var/obj/item/rig/rig = equipped_item
 		rig.forced_move(direction, user)
 
-/obj/item/aicard/proc/wipe_ai()
+/obj/item/aicard/proc/wipe_ai() as null
 	var/mob/living/silicon/ai/our_ai = carded_ai()
 	set_flush(TRUE)
 	STATE_SET(our_ai, mob_misc, suiciding, TRUE)
@@ -199,7 +200,7 @@ CAPABILITIES(/obj/item/aicard)
 	wipe_ai_tick(our_ai, 0)
 
 /// Once a second while the carded AI dies: the shell link fails more and more.
-/obj/item/aicard/proc/wipe_ai_tick(mob/living/silicon/ai/our_ai, power_lost)
+/obj/item/aicard/proc/wipe_ai_tick(mob/living/silicon/ai/our_ai, power_lost as num) as null
 	if(QDELETED(our_ai) || our_ai.stat == DEAD)
 		set_flush(FALSE)
 		return

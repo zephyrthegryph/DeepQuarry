@@ -1,16 +1,16 @@
-/proc/log_href(text, list/data)
+/proc/log_href(text as text, list/data) as null
 	logger.Log(LOG_CATEGORY_HREF, text, data)
 
 /**
  * Appends a tgui-related log entry. All arguments are optional.
  */
 /proc/log_tgui(
-	user,
-	message,
-	context,
+	user /*: /mob|/client */,
+	message /*: text */,
+	context /*: text */,
 	datum/tgui_window/window,
 	datum/src_object,
-)
+) as null
 
 	var/entry = ""
 	// Insert user info
@@ -43,7 +43,7 @@
 
 /// What a tgui page reported (tgui/errors.ts: a failure, or breadcrumbs of its lifecycle). A failure keeps its context-tagged line in href.log
 /// as before and also goes to tgui.log; breadcrumbs go to tgui.log only. `claimed_document` is the document the page says it is.
-/proc/log_tgui_client_error(user, list/payload, datum/tgui_window/window, claimed_document)
+/proc/log_tgui_client_error(user /*: /client|/mob */, list/payload /*: list(text = json) */, datum/tgui_window/window, claimed_document as text) as null
 	if(!islist(payload))
 		return
 	if(payload["kind"] != "breadcrumb")
@@ -51,7 +51,7 @@
 	log_tgui_client_report(user, payload, window, claimed_document)
 
 /// A page text field, bounded: the page chooses what it sends.
-/proc/tgui_client_text(value, max_length = 300 as num)
+/proc/tgui_client_text(value, max_length = 300 as num) as text
 	if(istext(value))
 		return copytext(value, 1, max_length + 1)
 	if(isnum(value))
@@ -59,7 +59,7 @@
 	return null
 
 /// One report in tgui.log, with the window id, the document and generation, and the interface it concerns. Rate limited per client.
-/proc/log_tgui_client_report(user, list/payload, datum/tgui_window/window, claimed_document)
+/proc/log_tgui_client_report(user /*: /client|/mob */, list/payload /*: list(text = json) */, datum/tgui_window/window, claimed_document as text) as null
 	var/client/player
 	if(istype(user, /client))
 		player = user
@@ -100,7 +100,7 @@
 
 /// A page-lifecycle line the server saw (a window opened, a stale page ignored, a column window closed): href.log keeps it as it did, and
 /// tgui.log keeps it beside what the pages report, so one file tells the story of a page from both ends.
-/proc/log_tgui_lifecycle(user, message, datum/tgui_window/window, context)
+/proc/log_tgui_lifecycle(user /*: /client|/mob */, message as text, datum/tgui_window/window, context as text) as null
 	log_tgui(user, message, context = context, window = window)
 	var/client/player
 	if(istype(user, /client))

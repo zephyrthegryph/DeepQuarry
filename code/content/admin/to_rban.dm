@@ -4,14 +4,14 @@
 #define TORFILE "data/ToR_ban.bdb"
 #define TOR_UPDATE_INTERVAL 216000	//~6 hours
 
-/proc/ToRban_isbanned(ip_address)
+/proc/ToRban_isbanned(ip_address) as num
 	var/savefile/F = new(TORFILE)
 	if(F)
 		if( ip_address in F.dir )
 			return 1
 	return 0
 
-/proc/ToRban_autoupdate()
+/proc/ToRban_autoupdate() as null
 	var/savefile/F = new(TORFILE)
 	if(F)
 		var/last_update
@@ -21,23 +21,23 @@
 	return
 
 /// after() target from world/New: the ToR list refresh, if enabled.
-/proc/ToRban_autoupdate_if_enabled()
+/proc/ToRban_autoupdate_if_enabled() as null
 	if(CONFIG_GET(flag/ToRban))
 		ToRban_autoupdate()
 
 /// Downloads the ToR exit list on the I/O lane (io_job); returns at once. `requester` (optional)
 /// is told when the update lands.
-/proc/ToRban_update(client/requester)
+/proc/ToRban_update(client/requester) as null
 	log_world("Downloading updated ToR data...")
 	io_job(null, /datum/io_backend/http, RUSTG_HTTP_METHOD_GET, "https://check.torproject.org/exit-addresses", "", null, /proc/ToRban_update_done, requester?.ckey)
 
 /// io_job() callback: stores the downloaded exit addresses.
-/proc/ToRban_update_done(response_arg, error, requester_ckey)
+/proc/ToRban_update_done(response_arg /*: /datum/http_response */, error as text, requester_ckey) as null
 	var/datum/http_response/response = response_arg
 	if(error || !response?.body)
 		log_world("ToR data update aborted: [error || "no data"].")
 		return
-	var/list/rawlist = splittext(response.body, "\n")
+	var/list/rawlist /*: list(text) */ = splittext(response.body, "\n")
 	if(rawlist.len)
 		fdel(TORFILE)
 		var/savefile/F = new(TORFILE)
@@ -103,12 +103,12 @@ ADMIN_VERB(ToRban, R_ADMIN|R_SERVER, "ToRban", "Modifies the TorBan settings.", 
 			open_request(src, /datum/prompt/text/admin_tor_find, PROC_REF(address_entered), answerer = user.mob)
 	return
 
-/datum/admin_verb/ToRban/proc/address_selected(datum/act/request/context)
+/datum/admin_verb/ToRban/proc/address_selected(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	remove_address(context)
 
-/datum/admin_verb/ToRban/proc/remove_address(datum/act/request/context)
+/datum/admin_verb/ToRban/proc/remove_address(datum/act/request/context) as null
 	var/client/user = context.request.answerer.client
 	var/choice = context.request.value
 	var/savefile/F = new(TORFILE)
@@ -116,12 +116,12 @@ ADMIN_VERB(ToRban, R_ADMIN|R_SERVER, "ToRban", "Modifies the TorBan settings.", 
 		F.dir.Remove(choice)
 		to_chat(user, span_filter_adminlog(span_bold("Address removed")))
 
-/datum/admin_verb/ToRban/proc/address_entered(datum/act/request/context)
+/datum/admin_verb/ToRban/proc/address_entered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	find_address(context)
 
-/datum/admin_verb/ToRban/proc/find_address(datum/act/request/context)
+/datum/admin_verb/ToRban/proc/find_address(datum/act/request/context) as null
 	var/client/user = context.request.answerer.client
 	var/input = context.request.value
 	if(input)
@@ -157,13 +157,13 @@ ADMIN_VERB(ToRban, R_ADMIN|R_SERVER, "ToRban", "Modifies the TorBan settings.", 
 		return "gone"
 	return admin_can(answerer.client, 0) ? null : "no admin rights"
 
-/datum/prompt/choice/admin_tor_menu_replay/normalize(given)
+/datum/prompt/choice/admin_tor_menu_replay/normalize(given as text)
 	return istext(given) ? given : null
 
-/datum/prompt/choice/admin_tor_menu_replay/refusal(given)
+/datum/prompt/choice/admin_tor_menu_replay/refusal(given as text)
 	return null
 
-/datum/admin_verb/ToRban/proc/ToRban_replay_answered(datum/act/request/A)
+/datum/admin_verb/ToRban/proc/ToRban_replay_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/actor = A.request.answerer

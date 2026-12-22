@@ -21,13 +21,13 @@
 	reference = "emitter_right"
 
 
-/obj/structure/particle_accelerator/particle_emitter/proc/set_delay(delay)
+/obj/structure/particle_accelerator/particle_emitter/proc/set_delay(delay as num) as num
 	if(delay && delay >= 0)
 		fire_delay = delay
 		return 1
 	return 0
 
-/obj/structure/particle_accelerator/particle_emitter/proc/emit_particle(strength = 0)
+/obj/structure/particle_accelerator/particle_emitter/proc/emit_particle(strength = 0 as num) as num
 	if(COOLDOWN_FINISHED(src, shot_cooldown))
 		COOLDOWN_START(src, shot_cooldown, fire_delay)
 		var/obj/effect/accelerated_particle/A = null

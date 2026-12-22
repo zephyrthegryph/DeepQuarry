@@ -1,7 +1,7 @@
 // Check Attacks — structured TGUI for default unarmed-attack selection.
 
 /// Open panels: host key -> the panel's handle_of (a deleted panel stops resolving).
-GLOBAL_ALIST_EMPTY(attacks_panels)
+GLOBAL_ALIST_EMPTY(attacks_panels) //: alist(num|text = num|text)
 
 /datum/attacks_panel
 	var/mob/living/carbon/human/host
@@ -13,7 +13,9 @@ GLOBAL_ALIST_EMPTY(attacks_panels)
 /datum/attacks_panel/lifecycle_dematerialize()
 	. = ..()
 	if(host)
-		GLOB.attacks_panels -= handle_of(host)
+		var/panel_key_id = handle_of(host)
+		if(GLOB.attacks_panels)
+			GLOB.attacks_panels -= panel_key_id
 
 CAPABILITIES(/datum/attacks_panel)
 	ref_one(nameof(host), /mob/living/carbon/human)
@@ -33,7 +35,7 @@ CAPABILITIES(/datum/attacks_panel)
 	if(!host || !host.species)
 		return data
 	data["default_name"] = host.default_attack()?.attack_name
-	var/list/rows = list()
+	var/list/rows /*: list(list(text = null|num|text)) */ = list()
 	for(var/datum/unarmed_attack/u_attack in host.species.unarmed_attacks)
 		rows += list(list(
 			"ref" = handle_of(u_attack),
@@ -43,13 +45,13 @@ CAPABILITIES(/datum/attacks_panel)
 	data["attacks"] = rows
 	return data
 
-/datum/attacks_panel/proc/ui_gate(datum/act/op/A)
+/datum/attacks_panel/proc/ui_gate(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!host || user != host)
 		return FALSE
 	return TRUE
 
-/datum/attacks_panel/proc/ui_act_set_default(datum/act/op/A, ref)
+/datum/attacks_panel/proc/ui_act_set_default(datum/act/op/A, ref /*: /datum/unarmed_attack */) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!isnull(ref) && !(ref in ui_source_host_species_unarmed_attacks()))
@@ -58,23 +60,21 @@ CAPABILITIES(/datum/attacks_panel)
 	if(u_attack)
 		host.set_default_attack(u_attack)
 		host.check_attacks()
-	SStgui.update_uis(src)
 	return TRUE
 
-/datum/attacks_panel/proc/ui_act_reset_default(datum/act/op/A)
+/datum/attacks_panel/proc/ui_act_reset_default(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	host.set_default_attack(null)
 	host.check_attacks()
-	SStgui.update_uis(src)
 	return TRUE
 
 /// The list the UI_ARG_REF rows resolve refs in.
-/datum/attacks_panel/proc/ui_source_host_species_unarmed_attacks()
+/datum/attacks_panel/proc/ui_source_host_species_unarmed_attacks() as /list /*returns: list(/datum/unarmed_attack)*/
 	return host.species?.unarmed_attacks
 
 // Check Attacks verb now opens a structured TGUI panel.
-/mob/living/carbon/human/proc/check_attacks()
+/mob/living/carbon/human/proc/check_attacks() as null
 	var/key = handle_of(src)
 	var/datum/attacks_panel/panel = handle_get(ALAZYACCESS(GLOB.attacks_panels, key))
 	if(!panel)
@@ -82,5 +82,5 @@ CAPABILITIES(/datum/attacks_panel)
 		GLOB.attacks_panels[key] = handle_of(panel)
 	panel.tgui_interact(src)
 
-/mob/living/carbon/human/proc/check_attacks_op(datum/act/op/A)
+/mob/living/carbon/human/proc/check_attacks_op(datum/act/op/A) as null
 	check_attacks()

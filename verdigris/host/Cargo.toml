@@ -10,9 +10,10 @@ description = "The host-value layer under every verdigris bind: one value type a
 # (zero cost; i686 only). `inproc`: HostValue is a Copy handle and the operations go through the `Host` installed for
 # the current call (`with_host`); builds on any target.
 byond = ["dep:byondapi"]
-inproc = ["dep:inventory", "dep:eyre"]
+inproc = ["dep:inventory", "dep:eyre", "dep:serde"]
 
 [dependencies]
+serde = { version = "1", features = ["derive"], optional = true }
 byondapi = { workspace = true, optional = true }
 inventory = { version = "0.3", optional = true }
 eyre = { workspace = true, optional = true }

@@ -1,5 +1,5 @@
 // The Gun //
-/obj/item/gun/projectile/cell_loaded/medical/get_mechanics_info(list/additional_information)
+/obj/item/gun/projectile/cell_loaded/medical/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("Uses interchangeable nanite discharge cells in a magazine. Each cell is a different healing beam type, and up to three can be loaded in the magazine. \
 	Each cell usually provides four discharges of that beam type, and multiple cells of the same type may be loaded to increase the number of shots for that type.") + additional_information)
 
@@ -25,7 +25,7 @@ CAPABILITIES(/obj/item/gun/projectile/cell_loaded/medical)
 
 
 
-/obj/item/ammo_magazine/cell_mag/medical/get_mechanics_info(list/additional_information)
+/obj/item/ammo_magazine/cell_mag/medical/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This magazine holds self-charging nanite fabricators to power the NERD 'Medigun'. Up to three can be loaded at once, and each provides four shots of their respective healing type. \
 	Loading multiple of the same type will provide additional shots of that type. The batteries can be recharged in a normal recharger.") + additional_information)
 

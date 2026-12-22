@@ -56,7 +56,7 @@ CAPABILITIES(/mob/living/simple_mob/blob/spore)
 // Destroy() drops the body out before letting go.
 
 // the infested body falls out as the spore bursts.
-/mob/living/simple_mob/blob/spore/on_destroy(force)
+/mob/living/simple_mob/blob/spore/on_destroy(force as num)
 	if(infested)
 		infested.forceMove(get_turf(src))
 		visible_message(span_warning("\The [infested] falls to the ground as the blob spore bursts.")) // ALLOW(decl): message names the infested mob
@@ -64,7 +64,7 @@ CAPABILITIES(/mob/living/simple_mob/blob/spore)
 
 /mob/living/simple_mob/blob/spore
 
-/mob/living/simple_mob/blob/spore/on_death(gibbed)
+/mob/living/simple_mob/blob/spore/on_death(gibbed as num)
 	. = ..()
 	if(overmind)
 		overmind.blob_type.on_spore_death(src)
@@ -85,7 +85,7 @@ CAPABILITIES(/mob/living/simple_mob/blob/spore)
 /mob/living/simple_mob/blob/spore/life_special(datum/seq_frame/life/F)
 	..()
 	if(src.can_infest && !src.is_infesting && isturf(src.loc))
-		for(var/mob/living/carbon/human/H in view(src,1))
+		for(var/mob/living/carbon/human/H in exterior_seen(src,1))
 			if(H.stat != DEAD) // We want zombies.
 				continue
 			if(HAS_SYNTHETIC_BIOLOGY(H)) // Not philosophical zombies.
@@ -99,7 +99,7 @@ CAPABILITIES(/mob/living/simple_mob/blob/spore)
 	if(src.factory && src.z != src.factory.z) // This is to prevent spores getting lost in space and making the factory useless.
 		spent(src)
 
-/mob/living/simple_mob/blob/spore/proc/infest(mob/living/carbon/human/H)
+/mob/living/simple_mob/blob/spore/proc/infest(mob/living/carbon/human/H) as null
 	set_is_infesting(TRUE)
 	set_endurance(endurance + (H.body?.worn_armor(UPPER_TORSO, MELEE))) //That zombie's got armor, I want armor!
 
@@ -122,9 +122,9 @@ CAPABILITIES(/mob/living/simple_mob/blob/spore)
 	if(infested) // If we've infested someone, use their ID.
 		return infested.GetIdCard()
 
-/mob/living/simple_mob/blob/spore/apply_bonus_melee_damage(A, damage_to_do)
+/mob/living/simple_mob/blob/spore/apply_bonus_melee_damage(A /*: /atom */, damage_to_do)
 	var/helpers = 0
-	for(var/mob/living/simple_mob/blob/spore/S in view(1, src))
+	for(var/mob/living/simple_mob/blob/spore/S in exterior_seen(1, src))
 		if(S == src) // Don't count ourselves.
 			continue
 		if(!IIsAlly(S)) // Only friendly spores make us stronger.

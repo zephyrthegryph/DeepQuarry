@@ -27,7 +27,7 @@ CAPABILITY_TYPE(planted_charge, CAP_PLANTED_CHARGE, /datum/capability/planted_ch
 	look.overlay(look_image('icons/obj/assemblies.dmi', "plastic-explosive2"))
 
 /// Old attackby.
-/obj/item/plastique/proc/interaction_item(datum/act/op/A)
+/obj/item/plastique/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(I.has_tool_quality(TOOL_MULTITOOL) || istype(I, /obj/item/assembly/signaler))
@@ -35,7 +35,7 @@ CAPABILITY_TYPE(planted_charge, CAP_PLANTED_CHARGE, /datum/capability/planted_ch
 		return OP_PASS
 	return OP_DECLINE
 
-/obj/item/plastique/proc/screwdriver_used(datum/act/op/A)
+/obj/item/plastique/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	set_open_panel(!open_panel)
@@ -43,19 +43,19 @@ CAPABILITY_TYPE(planted_charge, CAP_PLANTED_CHARGE, /datum/capability/planted_ch
 	playsound(src, sounds_of(tool).use, 50, TRUE)
 	return OP_OK
 
-/obj/item/plastique/proc/wirecutter_used(datum/act/op/A)
+/obj/item/plastique/proc/wirecutter_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	wires_open(src, user)
 	return OP_OK
 
-/obj/item/plastique/proc/multitool_used(datum/act/op/A)
+/obj/item/plastique/proc/multitool_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	wires_open(src, user)
 	return OP_OK
 
 
 
-/obj/item/plastique/proc/explode_wire(datum/act/A)
+/obj/item/plastique/proc/explode_wire(datum/notice/wire_cut/A) as null
 	var/datum/notice/wire_cut/N = A
 	if(istype(N) && N.mended)
 		return
@@ -77,28 +77,29 @@ CAPABILITIES(/obj/item/plastique)
 	ref_one(nameof(target), /atom)
 
 /// ASK_HELD used either actual hand, not the input event's saved held reference.
-/obj/item/plastique/proc/timer_item_in_hands(datum/act/op/A)
-	var/mob/living/actor = A.actor
-	if(!istype(actor))
+/obj/item/plastique/proc/timer_item_in_hands(datum/act/op/A) /*returns: path*/
+	var/mob/acting_mob = A.actor
+	if(!istype(acting_mob, /mob/living))
 		return /datum/msg/op/not_available
+	var/mob/living/actor = acting_mob
 	return actor.item_is_in_hands(src) ? null : /datum/msg/op/not_available
 
-/obj/item/plastique/proc/timer_set(datum/act/op/A)
-	var/datum/prompt/number/R = A.answer
+/obj/item/plastique/proc/timer_set(datum/act/op/A) as num
+	var/datum/request/R = A.answer
 	set_timer(CLAMP(R.value, 10, 60000))
 	to_chat(A.actor, "Timer set for [timer] seconds.")
 	return OP_OK
 
 /// What a charge cannot be planted on: a mob, fixed-fabric or shuttle ground, storage and clothing.
-/obj/item/plastique/proc/plantable(datum/act/op/A)
+/obj/item/plastique/proc/plantable(datum/act/op/A) as num
 	var/atom/target = A.target
 	return !(ismob(target) || istype(target, /turf/open/fixed) || istype(target, /turf/simulated/shuttle) || istype(target, /obj/item/storage/) || istype(target, /obj/item/clothing/accessory/storage/) || istype(target, /obj/item/clothing/under))
 
-/obj/item/plastique/proc/plant_started(datum/act/op/A)
+/obj/item/plastique/proc/plant_started(datum/act/op/A) as null
 	A.actor.do_attack_animation(A.target)
 	return null
 
-/obj/item/plastique/proc/planted(datum/act/op/A)
+/obj/item/plastique/proc/planted(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/atom/movable/target = A.target
 	user.drop_item()
@@ -117,7 +118,7 @@ CAPABILITIES(/obj/item/plastique)
 	after(src, timer SECONDS, PROC_REF(explode), with = list(get_turf(target)))
 	return OP_OK
 
-/obj/item/plastique/proc/explode(location)
+/obj/item/plastique/proc/explode(location /*: /turf */) as num
 	if(!target_ref())
 		rel_set(src, nameof(target), get_atom_on_turf(src))
 	if(!target_ref())
@@ -137,7 +138,7 @@ CAPABILITIES(/obj/item/plastique)
 		revoke(target_ref(), /datum/capability/planted_charge, src)
 	consume(src)
 
-/obj/item/plastique/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/plastique/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	return NONE
 
 /obj/item/plastique/seismic
@@ -174,7 +175,7 @@ CAPABILITIES(/obj/item/plastique)
 /obj/item/plastique/seismic/locked
 	desc = "Used to dig holes in specific areas without too much extra hole. Has extra mechanism that safely implodes the bomb if it is used in close proximity to the facility."
 
-/obj/item/plastique/seismic/locked/explode(location)
+/obj/item/plastique/seismic/locked/explode(location /*: /turf */)
 	if(!target_ref())
 		rel_set(src, nameof(target), get_atom_on_turf(src))
 	if(!target_ref())

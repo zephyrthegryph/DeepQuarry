@@ -15,7 +15,7 @@
 	var/access_code = 0 as num
 	var/tmp/datum/money_account/linked_account
 
-/obj/item/eftpos/proc/prepare_financial_terminal()
+/obj/item/eftpos/proc/prepare_financial_terminal() as null
 	//by default, connect to the station account
 	//the user of the EFTPOS device can change the target account though, and no-one will be the wiser (except whoever's being charged)
 	rel_set(src, nameof(linked_account), GLOB.station_account)
@@ -40,10 +40,10 @@
 	if(!R.stamped)
 		R.stamped = new
 	R.add_stamp_mark("paper_stamp-cent", 0, 0)
-	R.stamped += /obj/item/stamp
+	LAZYADD(R.stamped, /obj/item/stamp)
 	R.set_stamps(R.stamps + ("<HR><i>This paper has been stamped by the EFTPOS device.</i>"))
 
-/obj/item/eftpos/proc/print_reference()
+/obj/item/eftpos/proc/print_reference() as null
 	var/obj/item/paper/R = new(src.loc)
 	R.name = "Reference: [eftpos_name]"
 	R.set_info(span_bold("[eftpos_name] reference") + "<br><br>")
@@ -64,9 +64,9 @@
 // Topic switch is converted to tgui_act below.
 
 /// Old attack_self.
-/obj/item/eftpos/proc/interaction_self(datum/act/op/A)
+/obj/item/eftpos/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
-	if(get_dist(src, user) > 1)
+	if(exterior_dist(src, user) > 1)
 		SStgui.close_uis(src)
 		return TRUE
 	tgui_interact(user)
@@ -100,22 +100,22 @@ CAPABILITIES(/obj/item/eftpos)
 	data["machine_id"] = machine_id
 	data["transaction_purpose"] = transaction_purpose
 	data["transaction_amount"] = transaction_amount
-	var/list/merged_1 = ui_data_obj_item_eftpos(A.actor, null, null)
+	var/list/merged_1 /*: list(text = num|text) */ = ui_data_obj_item_eftpos(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /obj/item/eftpos's window data.
-/obj/item/eftpos/proc/ui_data_obj_item_eftpos(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/data = list()
+/obj/item/eftpos/proc/ui_data_obj_item_eftpos(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = num|text)*/
+	var/list/data /*: list(text = num|text) */ = list()
 	data["transaction_locked"] = !!transaction_locked
 	data["transaction_paid"] = !!transaction_paid
 	data["linked_account_name"] = linked_account() ? linked_account().owner_name : ""
 	return data
 
 /// Old attackby.
-/obj/item/eftpos/proc/interaction_item(datum/act/op/A)
+/obj/item/eftpos/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 
@@ -135,7 +135,7 @@ CAPABILITIES(/obj/item/eftpos)
 						to_chat(user, "[icon2html(src, user.client)]" + span_warning("Invalid transaction amount."))
 					else if(transaction_amount <= E.worth)
 						play_sfx(src, SFX_MACHINES_CHIME)
-						src.visible_message("[icon2html(src,viewers(src))] \The [src] chimes.")
+						src.visible_message("[icon2html(src,exterior_viewers(src))] \The [src] chimes.")
 						set_transaction_paid(1)
 
 						E.set_worth(E.worth - transaction_amount)
@@ -152,12 +152,12 @@ CAPABILITIES(/obj/item/eftpos)
 	return OP_PASS
 
 // Topic switch lifted into tgui_act with stable action names.
-/obj/item/eftpos/proc/ui_act_change_code(datum/act/op/A)
+/obj/item/eftpos/proc/ui_act_change_code(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/datum/tgui/ui = A.window_ui() || SStgui.get_open_ui(user, src) // the window the button was pressed in
 	return eftpos_change_code_stage(user, ui, list())
 
-/obj/item/eftpos/proc/eftpos_change_code_stage(mob/user, datum/tgui/ui, list/eftpos_answers)
+/obj/item/eftpos/proc/eftpos_change_code_stage(mob/user, datum/tgui/ui, list/eftpos_answers) as num
 	if(!("k147" in eftpos_answers))
 		open_request(src, /datum/prompt/number/eftpos_settings, PROC_REF(eftpos_settings_number_answered), answerer = user, eftpos_ui = ui, eftpos_answers = eftpos_answers, eftpos_action = "change_code", eftpos_key = "k147", question = "Re-enter the current EFTPOS access code", title = "Confirm old EFTPOS code")
 		return
@@ -168,7 +168,7 @@ CAPABILITIES(/obj/item/eftpos)
 		if(!("k149" in eftpos_answers))
 			open_request(src, /datum/prompt/number/eftpos_settings, PROC_REF(eftpos_settings_number_answered), answerer = user, eftpos_ui = ui, eftpos_answers = eftpos_answers, eftpos_action = "change_code", eftpos_key = "k149", question = "Enter a new access code for this device (4-6 digits, numbers only)", title = "Enter new EFTPOS code", eftpos_max = 999999, eftpos_min = 1000)
 			return
-		var/trycode = eftpos_answers["k149"]
+		var/trycode = num_or_null(eftpos_answers["k149"])
 		if(isnull(trycode))
 			return
 		if(trycode >= 1000 && trycode <= 999999)
@@ -180,12 +180,12 @@ CAPABILITIES(/obj/item/eftpos)
 		to_chat(user, "[icon2html(src, user.client)]" + span_warning("Incorrect code entered."))
 	return TRUE
 
-/obj/item/eftpos/proc/ui_act_change_id(datum/act/op/A)
+/obj/item/eftpos/proc/ui_act_change_id(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/datum/tgui/ui = A.window_ui() || SStgui.get_open_ui(user, src) // the window the button was pressed in
 	return eftpos_change_id_stage(user, ui, list())
 
-/obj/item/eftpos/proc/eftpos_change_id_stage(mob/user, datum/tgui/ui, list/eftpos_answers)
+/obj/item/eftpos/proc/eftpos_change_id_stage(mob/user, datum/tgui/ui, list/eftpos_answers) as num
 	if(!("k159" in eftpos_answers))
 		open_request(src, /datum/prompt/number/eftpos_settings, PROC_REF(eftpos_settings_number_answered), answerer = user, eftpos_ui = ui, eftpos_answers = eftpos_answers, eftpos_action = "change_id", eftpos_key = "k159", question = "Re-enter the current EFTPOS access code", title = "Confirm EFTPOS code")
 		return
@@ -196,7 +196,7 @@ CAPABILITIES(/obj/item/eftpos)
 		if(!("k161" in eftpos_answers))
 			open_request(src, /datum/prompt/text/eftpos_settings, PROC_REF(eftpos_settings_text_answered), answerer = user, eftpos_ui = ui, eftpos_answers = eftpos_answers, eftpos_action = "change_id", eftpos_key = "k161", question = "Enter a new terminal ID for this device", title = "Enter new EFTPOS ID", max_len = MAX_NAME_LEN, name_text = TRUE)
 			return
-		var/_answer_k161 = eftpos_answers["k161"]
+		var/_answer_k161 = text_or_null(eftpos_answers["k161"])
 		if(isnull(_answer_k161))
 			return
 		set_eftpos_name(_answer_k161 + " EFTPOS scanner")
@@ -205,12 +205,12 @@ CAPABILITIES(/obj/item/eftpos)
 		to_chat(user, "[icon2html(src, user.client)]" + span_warning("Incorrect code entered."))
 	return TRUE
 
-/obj/item/eftpos/proc/ui_act_link_account(datum/act/op/A)
+/obj/item/eftpos/proc/ui_act_link_account(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/datum/tgui/ui = A.window_ui() || SStgui.get_open_ui(user, src) // the window the button was pressed in
 	return eftpos_link_account_stage(user, ui, list())
 
-/obj/item/eftpos/proc/eftpos_link_account_stage(mob/user, datum/tgui/ui, list/eftpos_answers)
+/obj/item/eftpos/proc/eftpos_link_account_stage(mob/user, datum/tgui/ui, list/eftpos_answers) as num
 	if(!("k167" in eftpos_answers))
 		open_request(src, /datum/prompt/number/eftpos_settings, PROC_REF(eftpos_settings_number_answered), answerer = user, eftpos_ui = ui, eftpos_answers = eftpos_answers, eftpos_action = "link_account", eftpos_key = "k167", question = "Enter account number to pay EFTPOS charges into", title = "New account number")
 		return
@@ -232,28 +232,28 @@ CAPABILITIES(/obj/item/eftpos)
 		to_chat(user, "[icon2html(src, user.client)]" + span_warning("Account not found."))
 	return TRUE
 
-/obj/item/eftpos/proc/ui_act_trans_purpose(datum/act/op/A)
+/obj/item/eftpos/proc/ui_act_trans_purpose(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/datum/tgui/ui = A.window_ui() || SStgui.get_open_ui(user, src) // the window the button was pressed in
 	return eftpos_trans_purpose_stage(user, ui, list())
 
-/obj/item/eftpos/proc/eftpos_trans_purpose_stage(mob/user, datum/tgui/ui, list/eftpos_answers)
+/obj/item/eftpos/proc/eftpos_trans_purpose_stage(mob/user, datum/tgui/ui, list/eftpos_answers) as num
 	if(!("k178" in eftpos_answers))
 		open_request(src, /datum/prompt/text/eftpos_settings, PROC_REF(eftpos_settings_text_answered), answerer = user, eftpos_ui = ui, eftpos_answers = eftpos_answers, eftpos_action = "trans_purpose", eftpos_key = "k178", question = "Enter reason for EFTPOS transaction", title = "Transaction purpose", name_text = FALSE)
 		return
-	var/choice = eftpos_answers["k178"]
+	var/choice = text_or_null(eftpos_answers["k178"])
 	if(isnull(choice))
 		return
 	if(choice)
 		set_transaction_purpose(choice)
 	return TRUE
 
-/obj/item/eftpos/proc/ui_act_trans_value(datum/act/op/A)
+/obj/item/eftpos/proc/ui_act_trans_value(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/datum/tgui/ui = A.window_ui() || SStgui.get_open_ui(user, src) // the window the button was pressed in
 	return eftpos_trans_value_stage(user, ui, list())
 
-/obj/item/eftpos/proc/eftpos_trans_value_stage(mob/user, datum/tgui/ui, list/eftpos_answers)
+/obj/item/eftpos/proc/eftpos_trans_value_stage(mob/user, datum/tgui/ui, list/eftpos_answers) as num
 	if(!("k183" in eftpos_answers))
 		open_request(src, /datum/prompt/number/eftpos_settings, PROC_REF(eftpos_settings_number_answered), answerer = user, eftpos_ui = ui, eftpos_answers = eftpos_answers, eftpos_action = "trans_value", eftpos_key = "k183", question = "Enter amount for EFTPOS transaction", title = "Transaction amount")
 		return
@@ -266,12 +266,12 @@ CAPABILITIES(/obj/item/eftpos)
 		set_transaction_amount(round(try_num))
 	return TRUE
 
-/obj/item/eftpos/proc/ui_act_toggle_lock(datum/act/op/A)
+/obj/item/eftpos/proc/ui_act_toggle_lock(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/datum/tgui/ui = A.window_ui() || SStgui.get_open_ui(user, src) // the window the button was pressed in
 	return eftpos_toggle_lock_stage(user, ui, list())
 
-/obj/item/eftpos/proc/eftpos_toggle_lock_stage(mob/user, datum/tgui/ui, list/eftpos_answers)
+/obj/item/eftpos/proc/eftpos_toggle_lock_stage(mob/user, datum/tgui/ui, list/eftpos_answers) as num
 	if(transaction_locked)
 		if(transaction_paid)
 			set_transaction_locked(0)
@@ -291,20 +291,20 @@ CAPABILITIES(/obj/item/eftpos)
 	return TRUE
 
 /// Locking a transaction needs an account to pay into; unlocking never does.
-/obj/item/eftpos/proc/req_can_toggle_lock(datum/act/op/A)
+/obj/item/eftpos/proc/req_can_toggle_lock(datum/act/op/A) /*returns: path*/
 	return (transaction_locked || linked_account()) ? null : MSG(eftpos/no_account_for_lock)
 
-/obj/item/eftpos/proc/req_has_linked_account(datum/act/op/A)
+/obj/item/eftpos/proc/req_has_linked_account(datum/act/op/A) /*returns: path*/
 	return linked_account() ? null : MSG(eftpos/unable_to_link)
 
-/obj/item/eftpos/proc/ui_act_scan_card(datum/act/op/A)
+/obj/item/eftpos/proc/ui_act_scan_card(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = user.get_active_hand()
 	if(istype(I, /obj/item/card))
 		scan_card(I, user = user)
 	return TRUE
 
-/obj/item/eftpos/proc/ui_act_reset(datum/act/op/A)
+/obj/item/eftpos/proc/ui_act_reset(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = user.get_active_hand()
 	if(istype(I, /obj/item/card))
@@ -317,10 +317,10 @@ CAPABILITIES(/obj/item/eftpos)
 		to_chat(user, "[icon2html(src, user.client)]" + span_info("Access code reset to 0."))
 	return TRUE
 
-/obj/item/eftpos/proc/scan_card(obj/item/card/I, obj/item/ID_container, mob/user)
+/obj/item/eftpos/proc/scan_card(obj/item/card/I, obj/item/ID_container, mob/user) as null
 	return scan_card_stage(I, ID_container, user)
 
-/obj/item/eftpos/proc/scan_card_stage(obj/item/card/I, obj/item/ID_container, mob/user, pin, pin_ready = FALSE)
+/obj/item/eftpos/proc/scan_card_stage(obj/item/card/I, obj/item/ID_container, mob/user, pin, pin_ready = FALSE as num) as null
 	if (istype(I, /obj/item/card/id))
 		var/obj/item/card/id/C = I
 		if(I==ID_container || ID_container == null)
@@ -358,7 +358,7 @@ CAPABILITIES(/obj/item/eftpos)
 						if(!D.suspended)
 							if(charge_amount <= D.money)
 								play_sfx(src, SFX_MACHINES_CHIME)
-								src.visible_message("[icon2html(src,viewers(src))] \The [src] chimes.")
+								src.visible_message("[icon2html(src,exterior_viewers(src))] \The [src] chimes.")
 								set_transaction_paid(1)
 
 								if(!transfer_account_funds(D, linked_account(), charge_amount, transaction_purpose, machine_id))
@@ -383,7 +383,7 @@ CAPABILITIES(/obj/item/eftpos)
 			else
 				act_message(user, src, others = span_info("%U% swipes a card through %T%."))
 				play_sfx(src, SFX_MACHINES_CHIME)
-				src.visible_message("[icon2html(src,viewers(src))] \The [src] chimes.")
+				src.visible_message("[icon2html(src,exterior_viewers(src))] \The [src] chimes.")
 				set_transaction_paid(1)
 
 	//emag?
@@ -433,17 +433,17 @@ CAPABILITIES(/datum/prompt/number/eftpos_pin)
 	if((payer_card_expected && QDELETED(payer_card)) || (card_holder_expected && QDELETED(card_holder)) || (operator_expected && QDELETED(operator)))
 		return "gone"
 
-/obj/item/eftpos/proc/pin_entered(datum/act/request/A)
+/obj/item/eftpos/proc/pin_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	. = pin_apply(A)
 	SStgui.update_uis(src)
 
-/obj/item/eftpos/proc/pin_apply(datum/act/request/A)
+/obj/item/eftpos/proc/pin_apply(datum/act/request/A) as null
 	var/datum/prompt/number/eftpos_pin/ask = A.answer
 	return scan_card_stage(ask.payer_card, ask.card_holder, ask.operator, ask.value, TRUE)
 
-/obj/item/eftpos/proc/eftpos_settings_text_answered(datum/act/request/context)
+/obj/item/eftpos/proc/eftpos_settings_text_answered(datum/act/request/context) as num
 	if(!context.answer)
 		return
 	var/datum/prompt/text/eftpos_settings/ask = context.answer
@@ -451,7 +451,7 @@ CAPABILITIES(/datum/prompt/number/eftpos_pin)
 	eftpos_answers[ask.eftpos_key] = ask.value
 	return eftpos_settings_resume(ask.eftpos_ui, ask.eftpos_action, eftpos_answers)
 
-/obj/item/eftpos/proc/eftpos_settings_number_answered(datum/act/request/context)
+/obj/item/eftpos/proc/eftpos_settings_number_answered(datum/act/request/context) as num
 	if(!context.answer)
 		return
 	var/datum/prompt/number/eftpos_settings/ask = context.answer
@@ -460,7 +460,7 @@ CAPABILITIES(/datum/prompt/number/eftpos_pin)
 	return eftpos_settings_resume(ask.eftpos_ui, ask.eftpos_action, eftpos_answers)
 
 /// Match the original typed UI replay gates; stages have no UI arguments to parse.
-/obj/item/eftpos/proc/eftpos_settings_resume(datum/tgui/ui, action, list/eftpos_answers)
+/obj/item/eftpos/proc/eftpos_settings_resume(datum/tgui/ui, action as text, list/eftpos_answers) as num
 	if(QDELETED(src) || !ui || ui.status != STATUS_INTERACTIVE)
 		return FALSE
 	var/replayed
@@ -487,9 +487,9 @@ CAPABILITIES(/datum/prompt/number/eftpos_pin)
 	timeout = 0
 	var/datum/tgui/eftpos_ui
 	var/eftpos_ui_expected = FALSE as num
-	var/list/eftpos_answers
-	var/eftpos_action
-	var/eftpos_key
+	var/list/eftpos_answers //: list(text = num|text|null)
+	var/eftpos_action //: text|null
+	var/eftpos_key //: text|null
 
 CAPABILITIES(/datum/prompt/text/eftpos_settings)
 	ref_one(nameof(eftpos_ui), /datum/tgui)
@@ -503,7 +503,7 @@ CAPABILITIES(/datum/prompt/text/eftpos_settings)
 		rel_set(src, nameof(eftpos_ui), captured_ui)
 
 /// The old text kind stripped name tokens; its max length belonged to the window only.
-/datum/prompt/text/eftpos_settings/normalize(given)
+/datum/prompt/text/eftpos_settings/normalize(given as text)
 	if(!istext(given))
 		return null
 	return name_text ? strip_name_tokens(given) : given
@@ -517,9 +517,9 @@ CAPABILITIES(/datum/prompt/text/eftpos_settings)
 	timeout = 0
 	var/datum/tgui/eftpos_ui
 	var/eftpos_ui_expected = FALSE as num
-	var/list/eftpos_answers
-	var/eftpos_action
-	var/eftpos_key
+	var/list/eftpos_answers //: list(text = num|text|null)
+	var/eftpos_action //: text|null
+	var/eftpos_key //: text|null
 	var/eftpos_min = 0 as num
 	var/eftpos_max = INFINITY as num
 

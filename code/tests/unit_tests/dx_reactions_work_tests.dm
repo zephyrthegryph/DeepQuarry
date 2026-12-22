@@ -15,25 +15,25 @@
 	. += work_every(1 SECONDS, PROC_REF(pump_step), when = nameof(on))
 	. += work_every(2 SECONDS, PROC_REF(pump_late), after = /datum/rxw_pump, budget = 3)
 
-/datum/rxw_pump/proc/pump_step(dt)
+/datum/rxw_pump/proc/pump_step(dt as num) as null
 	steps += dt
 
-/datum/rxw_pump/proc/pump_late(dt)
+/datum/rxw_pump/proc/pump_late(dt as num) as null
 	late += dt
 
 /// The proc form of `when`.
 /datum/rxw_gate
-	var/open = FALSE
+	var/open = FALSE as num
 	var/list/steps = list()
 
 /datum/rxw_gate/reactions()
 	. = ..()
 	. += work_every(1 SECONDS, PROC_REF(gate_step), when_proc = PROC_REF(gate_open))
 
-/datum/rxw_gate/proc/gate_open()
+/datum/rxw_gate/proc/gate_open() as num
 	return open
 
-/datum/rxw_gate/proc/gate_step(dt)
+/datum/rxw_gate/proc/gate_step(dt as num) as null
 	steps += dt
 
 /// A capability whose holders an every(members = ...) runs for.
@@ -43,7 +43,7 @@
 /obj/cap_fixture/rxw_holder
 	var/ticks = 0
 
-/obj/cap_fixture/rxw_holder/declared_capabilities(list/into)
+/obj/cap_fixture/rxw_holder/declared_capabilities(list/into /*: list(/datum/entry) */)
 	..()
 	into += dx_test_cap(/datum/capability/dx_test/rxw, "rxw")
 
@@ -51,7 +51,7 @@
 	. = ..()
 	. += work_every(1 SECONDS, PROC_REF(holder_tick), members = /datum/capability/dx_test/rxw)
 
-/obj/cap_fixture/rxw_holder/proc/holder_tick(dt)
+/obj/cap_fixture/rxw_holder/proc/holder_tick(dt as num) as null
 	ticks += dt
 
 /// Typed relations.
@@ -65,13 +65,13 @@
 
 /// A fresh injected time for run_item(): each call is far past the last, so an item shared between tests (one per
 /// reaction signature) is always due.
-/proc/rxw_now()
+/proc/rxw_now() as num
 	var/static/base = 0
 	base = max(base, world.time) + 1000
 	return base
 
 /// The work item of the `index`-th reaction of `kind` in D's type table.
-/proc/rxw_item(datum/D, kind, index = 1)
+/proc/rxw_item(datum/D, kind as num, index = 1 as num) as /datum/work_item/reaction
 	var/datum/rx_table/T = rx_table_of(D)
 	var/list/reactions
 	switch(kind)

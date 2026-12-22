@@ -80,7 +80,7 @@
 
 /datum/gear/eyes/security/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"standard security HUD"=/obj/item/clothing/glasses/hud/security,
 		"prescription security HUD"=/obj/item/clothing/glasses/hud/security/prescription,
 		"security HUD sunglasses"=/obj/item/clothing/glasses/sunglasses/sechud,
@@ -100,7 +100,7 @@
 
 /datum/gear/eyes/medical/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"standard medical HUD"=/obj/item/clothing/glasses/hud/health,
 		"prescription medical HUD"=/obj/item/clothing/glasses/hud/health/prescription,
 		"medical HUD aviators"=/obj/item/clothing/glasses/hud/health/aviator,
@@ -117,7 +117,7 @@
 
 /datum/gear/eyes/janitor/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"standard Contaminant HUD"=/obj/item/clothing/glasses/hud/janitor,
 		"prescription Contaminant HUD"=/obj/item/clothing/glasses/hud/janitor/prescription
 	)
@@ -131,7 +131,7 @@
 
 /datum/gear/eyes/meson/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"standard meson goggles"=/obj/item/clothing/glasses/meson,
 		"prescription meson goggles"=/obj/item/clothing/glasses/meson/prescription,
 		"meson retinal projector"=/obj/item/clothing/glasses/omnihud/eng/meson,
@@ -161,7 +161,7 @@
 
 /datum/gear/eyes/sun/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"sunglasses"=/obj/item/clothing/glasses/sunglasses,
 		"extra large sunglasses"=/obj/item/clothing/glasses/sunglasses/big,
 		"aviators"=/obj/item/clothing/glasses/sunglasses/aviator,
@@ -195,7 +195,7 @@
 
 /datum/gear/eyes/arglasses/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"standard AR glasses"=/obj/item/clothing/glasses/omnihud,
 		"prescription AR glasses"=/obj/item/clothing/glasses/omnihud/prescription,
 	)
@@ -217,7 +217,7 @@
 
 /datum/gear/eyes/arglasses_sec/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"standard AR-Security glasses"=/obj/item/clothing/glasses/omnihud/sec,
 		"prescription AR-Security glasses"=/obj/item/clothing/glasses/omnihud/sec/prescription
 	)
@@ -230,7 +230,7 @@
 
 /datum/gear/eyes/arglasses_sci/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"standard AR-Research glasses"=/obj/item/clothing/glasses/omnihud/rnd,
 		"prescription AR-Research glasses"=/obj/item/clothing/glasses/omnihud/rnd/prescription
 	)
@@ -243,7 +243,7 @@
 
 /datum/gear/eyes/arglasses_eng/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"standard AR-Engineering glasses"=/obj/item/clothing/glasses/omnihud/eng,
 		"prescription AR-Engineering glasses"=/obj/item/clothing/glasses/omnihud/eng/prescription
 	)
@@ -256,7 +256,7 @@
 
 /datum/gear/eyes/arglasses_med/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"standard AR-Medical glasses"=/obj/item/clothing/glasses/omnihud/med,
 		"prescription AR-Medical glasses"=/obj/item/clothing/glasses/omnihud/med/prescription
 	)
@@ -270,7 +270,7 @@
 
 /datum/gear/eyes/arglasses_all/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"standard AR-Command glasses"=/obj/item/clothing/glasses/omnihud/all,
 		"prescription AR-Command glasses"=/obj/item/clothing/glasses/omnihud/all/prescription
 	)

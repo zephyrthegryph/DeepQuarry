@@ -4,7 +4,7 @@
 	anchored = 1
 	can_atmos_pass = ATMOS_PASS_PROC
 
-/obj/effect/ceiling/CanZASPass(turf/T, is_zone)
+/obj/effect/ceiling/CanZASPass(turf/T, is_zone as num)
 	if(T == GetAbove(src))
 		return FALSE // Keep your air up there, buddy
 	return TRUE

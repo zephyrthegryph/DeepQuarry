@@ -9,7 +9,7 @@
 
 /datum/gear/uniform/engineer_selector/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"skirt"=/obj/item/clothing/under/rank/engineer/skirt,
 		"turtleneck"=/obj/item/clothing/under/rank/engineer/turtleneck,
 		"voidsuit underlayer"=/obj/item/clothing/under/undersuit/hazard,

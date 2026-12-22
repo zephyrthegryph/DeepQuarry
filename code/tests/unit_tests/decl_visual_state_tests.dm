@@ -5,9 +5,9 @@
 	..()
 	dview(0, test_floor())
 	status_policies()
-/datum/unit_test/decl_visual/proc/scope_fixture()
+/datum/unit_test/decl_visual/proc/scope_fixture() as null
 	set_global(nameof(GLOB.coalesce_runs), GLOB.coalesce_runs)
-/datum/unit_test/decl_visual/proc/layer_of(atom/A, state)
+/datum/unit_test/decl_visual/proc/layer_of(atom/A, state as text) as /mutable_appearance
 	for(var/layer in A.overlays)
 		var/mutable_appearance/L = new(layer)
 		if(L.icon_state == state)

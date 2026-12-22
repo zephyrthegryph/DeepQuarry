@@ -9,7 +9,7 @@
 /datum/preference/color/human/blood_color/create_default_value()
 	return "#A10808"
 
-/datum/preference/color/human/blood_color/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/color/human/blood_color/apply_to_human(mob/living/carbon/human/target, value as text)
 	return
 
 
@@ -32,13 +32,13 @@
 /// The trait point budget a character has: its species' points, or the saved custom budget when an admin set traits_cheating.
 /// Read live rather than trusting the saved number, which only moved on a species change (a character that never changed
 /// species kept the old default of 0 and could take no positive trait).
-/datum/preferences/proc/trait_point_budget()
+/datum/preferences/proc/trait_point_budget() as num
 	if(read_preference(/datum/preference/numeric/human/traits_cheating))
 		return read_preference(/datum/preference/numeric/human/starting_trait_points)
 	var/datum/species/S = GLOB.all_species[read_preference(/datum/preference/choiced/species)]
 	return S ? S.trait_points : STARTING_SPECIES_POINTS
 
-/datum/preference/numeric/human/starting_trait_points/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/numeric/human/starting_trait_points/apply_to_human(mob/living/carbon/human/target, value as num)
 	return
 
 
@@ -54,7 +54,7 @@
 /datum/preference/numeric/human/max_traits/create_default_value()
 	return MAX_SPECIES_TRAITS
 
-/datum/preference/numeric/human/max_traits/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/numeric/human/max_traits/apply_to_human(mob/living/carbon/human/target, value as num)
 	return
 
 
@@ -71,7 +71,7 @@
 /datum/preference/numeric/human/traits_cheating/create_default_value()
 	return 0
 
-/datum/preference/numeric/human/traits_cheating/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/numeric/human/traits_cheating/apply_to_human(mob/living/carbon/human/target, value as num)
 	return
 
 
@@ -88,13 +88,13 @@
 	can_randomize = FALSE
 	required_category = TRAIT_TYPE_POSITIVE
 
-/datum/preference/typed_list/traits/pos_traits/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/typed_list/traits/pos_traits/apply_to_human(mob/living/carbon/human/target, value /*: list(path) */)
 	return
-/datum/preference/typed_list/traits/pos_traits/apply_to_living(mob/living/target, value)
+/datum/preference/typed_list/traits/pos_traits/apply_to_living(mob/living/target, value /*: list(path) */)
 	return
-/datum/preference/typed_list/traits/pos_traits/apply_to_silicon(mob/living/silicon/target, value)
+/datum/preference/typed_list/traits/pos_traits/apply_to_silicon(mob/living/silicon/target, value /*: list(path) */)
 	return
-/datum/preference/typed_list/traits/pos_traits/apply_to_animal(mob/living/simple_mob/target, value)
+/datum/preference/typed_list/traits/pos_traits/apply_to_animal(mob/living/simple_mob/target, value /*: list(path) */)
 	return
 
 
@@ -105,13 +105,13 @@
 	can_randomize = FALSE
 	required_category = TRAIT_TYPE_NEUTRAL
 
-/datum/preference/typed_list/traits/neu_traits/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/typed_list/traits/neu_traits/apply_to_human(mob/living/carbon/human/target, value /*: list(path) */)
 	return
-/datum/preference/typed_list/traits/neu_traits/apply_to_living(mob/living/target, value)
+/datum/preference/typed_list/traits/neu_traits/apply_to_living(mob/living/target, value /*: list(path) */)
 	return
-/datum/preference/typed_list/traits/neu_traits/apply_to_silicon(mob/living/silicon/target, value)
+/datum/preference/typed_list/traits/neu_traits/apply_to_silicon(mob/living/silicon/target, value /*: list(path) */)
 	return
-/datum/preference/typed_list/traits/neu_traits/apply_to_animal(mob/living/simple_mob/target, value)
+/datum/preference/typed_list/traits/neu_traits/apply_to_animal(mob/living/simple_mob/target, value /*: list(path) */)
 	return
 
 
@@ -122,11 +122,11 @@
 	can_randomize = FALSE
 	required_category = TRAIT_TYPE_NEGATIVE
 
-/datum/preference/typed_list/traits/neg_traits/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/typed_list/traits/neg_traits/apply_to_human(mob/living/carbon/human/target, value /*: list(path) */)
 	return
-/datum/preference/typed_list/traits/neg_traits/apply_to_living(mob/living/target, value)
+/datum/preference/typed_list/traits/neg_traits/apply_to_living(mob/living/target, value /*: list(path) */)
 	return
-/datum/preference/typed_list/traits/neg_traits/apply_to_silicon(mob/living/silicon/target, value)
+/datum/preference/typed_list/traits/neg_traits/apply_to_silicon(mob/living/silicon/target, value /*: list(path) */)
 	return
-/datum/preference/typed_list/traits/neg_traits/apply_to_animal(mob/living/simple_mob/target, value)
+/datum/preference/typed_list/traits/neg_traits/apply_to_animal(mob/living/simple_mob/target, value /*: list(path) */)
 	return

@@ -5,12 +5,12 @@
  */
 /datum/asset_cache_item
 	/// the name of this asset item, becomes the key in SSassets.cache list
-	var/name
+	var/name as text|null
 	/// md5() of the file this asset item represents.
 	var/hash //: text
 	/// the file this asset represents
 	/// The file the asset represents: a file, an icon or a path, as the registering code handed it.
-	var/resource //: any
+	var/resource //: text|/file|/icon|null
 	/// our file extension e.g. .png, .gif, etc
 	var/ext = "" as text
 	/// Should this file also be sent via the legacy browse_rsc system
@@ -20,7 +20,7 @@
 	/// css file. (css files resolve urls relative to the css file, so the
 	/// legacy system can't be used if the css file itself could go out over
 	/// the cdn)
-	var/namespace = null
+	var/namespace = null //: text|null
 	/// True if this is the parent css or html file for an asset's namespace
 	var/namespace_parent = FALSE as num
 	/// TRUE for keeping local asset names when browse_rsc backend is used
@@ -28,7 +28,7 @@
 
 ///pass in a valid file_hash if you have one to save it from needing to do it again.
 ///pass in a valid dmi file path string e.g. "icons/path/to/dmi_file.dmi" to make generating the hash less expensive
-/datum/asset_cache_item/New(name, file, file_hash, dmi_file_path)
+/datum/asset_cache_item/New(name as text, file /*: text|/file|/icon */, file_hash as text, dmi_file_path as text)
 	// A compiled-in resource is the same bytes for the whole build, so its
 	// hash is kept in the cross-round cache (asset_cache_known_hash()).
 	var/compiled = isfile(file)
@@ -61,8 +61,8 @@
 		ext = ".[copytext(name, extstart+1)]"
 	resource = file
 
-/datum/asset_cache_item/vv_edit_var(var_name, var_value)
+/datum/asset_cache_item/vv_edit_var(var_name as text, var_value /*: json|path|/datum|/client|/icon|/file|/proc|/image|/mutable_appearance */)
 	return FALSE
 
-/datum/asset_cache_item/CanProcCall(procname)
+/datum/asset_cache_item/CanProcCall(procname as text)
 	return FALSE

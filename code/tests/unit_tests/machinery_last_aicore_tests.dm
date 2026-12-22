@@ -13,9 +13,9 @@
 	var/duration = 2 SECONDS
 	var/tool_speed = 1
 	var/dismantling = FALSE
-	var/interruption = null
+	var/interruption = null //: text|null
 
-/datum/unit_test/machinery_last_aicore/proc/begin_core_pin(mob/H, obj/structure/AIcore/C, obj/item/T)
+/datum/unit_test/machinery_last_aicore/proc/begin_core_pin(mob/H, obj/structure/AIcore/C, obj/item/T) as /datum
 	// The old-handler pins passed before conversion. Native ops now recover the intercepted click.
 	test_click(H, C, T)
 	var/datum/work = running(H)

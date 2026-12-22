@@ -9,9 +9,9 @@
 	//power_rating = 7500			//7500 W ~ 10 HP
 	pipe_flags = PIPING_DEFAULT_LAYER_ONLY|PIPING_ONE_PER_TURF
 
-	var/list/stored_material
+	var/list/stored_material //: list(text = num)
 	// Capacity increases with matter bin quality
-	var/list/storage_capacity
+	var/list/storage_capacity //: list(text = num)
 	// Speed at which we convert CO2 to O2.  Increases with manipulator quality
 	var/moles_per_tick = 1 as num
 	// Power required to convert one mole of CO2 to O2 (this is powering the grow lights).  Improves with capacitors
@@ -49,11 +49,11 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/algae_farm)
 	op("ejectMaterial", ui_act("ejectMaterial", arg("mat", schema_text(4096))), then(PROC_REF(ui_act_ejectmaterial)))
 
 /// Switched to active (grow lights on) and operable.
-/obj/machinery/atmospherics/binary/algae_farm/proc/farming()
+/obj/machinery/atmospherics/binary/algae_farm/proc/farming() as num
 	return operable() && use_power >= USE_POWER_ACTIVE
 
 /// Not farming: clear the error and report only the idle draw (what the step did when it parked).
-/obj/machinery/atmospherics/binary/algae_farm/proc/show_idle_readout()
+/obj/machinery/atmospherics/binary/algae_farm/proc/show_idle_readout() as null
 	set_recent_moles_transferred(0)
 	set_ui_error(null)
 	if(use_power == USE_POWER_IDLE)
@@ -64,7 +64,7 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/algae_farm)
 /obj/machinery/atmospherics/binary/algae_farm/filled
 	stored_material = list(MAT_ALGAE = 10000, MAT_GRAPHITE = 0)
 
-/obj/machinery/atmospherics/binary/algae_farm/proc/configure_outlet()
+/obj/machinery/atmospherics/binary/algae_farm/proc/configure_outlet() as null
 	desc = initial(desc) + " Its outlet port is to the [dir2text(dir)]."
 	default_apply_parts()
 
@@ -74,11 +74,11 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/algae_farm)
 		reconsider()
 
 /// Its input's gas changed (its gas watch): it looks again whether it has work.
-/obj/machinery/atmospherics/binary/algae_farm/proc/gas_changed(list/observation, index)
+/obj/machinery/atmospherics/binary/algae_farm/proc/gas_changed(list/observation /*: list(num) */, index /*: num */) as null
 	reconsider()
 
 /// Whether it has work: farming, with algae, room for graphite and CO2 on its input (or left inside). Idle, it shows its idle readout.
-/obj/machinery/atmospherics/binary/algae_farm/proc/reconsider(datum/act/A)
+/obj/machinery/atmospherics/binary/algae_farm/proc/reconsider(datum/act/A) as null
 	var/now = farming() && stored_material[MAT_ALGAE] >= algae_per_mole && stored_material[MAT_GRAPHITE] + carbon_per_mole <= storage_capacity[MAT_GRAPHITE] \
 		&& LINDA_GAS_AMT(air1, input_gas) + LINDA_GAS_AMT(internal, input_gas) >= MINIMUM_MOLES_TO_FILTER
 	set_working(now)
@@ -96,7 +96,7 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/algae_farm)
 		set_ui_error(null)
 
 /// One service interval of farming (its every(), while it has work).
-/obj/machinery/atmospherics/binary/algae_farm/proc/farm_step(datum/act/A)
+/obj/machinery/atmospherics/binary/algae_farm/proc/farm_step(datum/act/A) as null
 	set_recent_moles_transferred(0)
 	set_last_power_draw(power_of(src).active)
 
@@ -191,10 +191,10 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/algae_farm)
 	return data
 
 /// /obj/machinery/atmospherics/binary/algae_farm's window data.
-/obj/machinery/atmospherics/binary/algae_farm/proc/ui_data_obj_machinery_atmospherics_binary_algae_farm(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/obj/machinery/atmospherics/binary/algae_farm/proc/ui_data_obj_machinery_atmospherics_binary_algae_farm(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = list(list(text = null|num|text))|list(text = null|num|text)|null|text)*/
 	var/list/data = list()
 
-	var/list/materials_ui = list()
+	var/list/materials_ui /*: list(list(text = null|num|text)) */ = list()
 	for(var/M in stored_material)
 		materials_ui[++materials_ui.len] = list(
 				"name" = M,
@@ -223,14 +223,14 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/algae_farm)
 
 	return data
 
-/obj/machinery/atmospherics/binary/algae_farm/proc/ui_act_toggle(datum/act/op/A)
+/obj/machinery/atmospherics/binary/algae_farm/proc/ui_act_toggle(datum/act/op/A) as num
 	if(use_power == USE_POWER_IDLE)
 		set_use_power(USE_POWER_ACTIVE)
 	else
 		set_use_power(USE_POWER_IDLE)
 	return OP_OK
 
-/obj/machinery/atmospherics/binary/algae_farm/proc/ui_act_ejectmaterial(datum/act/op/A, mat) as num
+/obj/machinery/atmospherics/binary/algae_farm/proc/ui_act_ejectmaterial(datum/act/op/A, mat as text) as num
 	if(!(mat in stored_material))
 		return OP_OK
 	eject_materials(mat, 0)
@@ -240,7 +240,7 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/algae_farm)
 // TODO - These should be replaced with materials datum.
 
 // 0 amount = 0 means ejecting a full stack; -1 means eject everything
-/obj/machinery/atmospherics/binary/algae_farm/proc/eject_materials(material_name, amount)
+/obj/machinery/atmospherics/binary/algae_farm/proc/eject_materials(material_name as text, amount as num) as null
 	if(!stored_material[material_name])
 		return
 	var/datum/material/matdata = get_material_by_name(material_name)
@@ -276,7 +276,7 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/algae_farm)
 		units_to_eject -= to_set
 
 // Attept to load materials.  Returns 0 if item wasn't a stack of materials, otherwise 1 (even if failed to load)
-/obj/machinery/atmospherics/binary/algae_farm/proc/try_load_materials(mob/user, obj/item/stack/material/S)
+/obj/machinery/atmospherics/binary/algae_farm/proc/try_load_materials(mob/user, obj/item/stack/material/S) as num
 	if(!istype(S))
 		return 0
 	if(!(S.material.name in stored_material))
@@ -315,8 +315,8 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/algae_farm)
 /obj/item/stack/material/algae/ten
 	amount = 10
 
-/obj/machinery/atmospherics/binary/algae_farm/proc/build_storage_capacity()
+/obj/machinery/atmospherics/binary/algae_farm/proc/build_storage_capacity() as /list /*returns: list(text = num)*/
 	return list(MAT_ALGAE = 10000, MAT_GRAPHITE = 10000)
 
-/obj/machinery/atmospherics/binary/algae_farm/proc/build_stored_material()
+/obj/machinery/atmospherics/binary/algae_farm/proc/build_stored_material() as /list /*returns: list(text = num)*/
 	return list(MAT_ALGAE = 0, MAT_GRAPHITE = 0)

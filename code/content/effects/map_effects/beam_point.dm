@@ -6,15 +6,17 @@
 	icon_state = "beam_point"
 
 	// General variables.
-	var/list/my_beams // Instances of beams. Deleting one will kill the beam.
+	var/list/my_beams /* Instances of beams. Deleting one will kill the beam. */ //: list(/datum/beam)
 	var/id = "A" as text // Two beam_points must share the same ID to be connected to each other.
 	var/max_beams = 10 as num // How many concurrent beams to seperate beam_points to have at once. Set to zero to only act as targets for other beam_points.
 	var/seek_range = 7 as num // How far to look for an end beam_point when not having a beam. Defaults to screen height/width. Make sure this is below beam_max_distance.
 
 	// Controls how and when the beam is created.
 	var/make_beams_on_init = FALSE as num
-	var/static/list/on_duration = list(2 SECONDS, 2 SECONDS, 2 SECONDS) // How long the beam should stay on for, if use_timer is true. Alternates between each duration in the list.
-	var/static/list/off_duration = list(3 SECONDS, 0.5 SECOND, 0.5 SECOND) // How long it should stay off for. List length is not needed to be the same as on_duration.
+	// How long the beam should stay on for, if use_timer is true. Alternates between each duration in the list.
+	var/static/list/on_duration = list(2 SECONDS, 2 SECONDS, 2 SECONDS) //: list(num)
+	// How long it should stay off for. List length is not needed to be the same as on_duration.
+	var/static/list/off_duration = list(3 SECONDS, 0.5 SECOND, 0.5 SECOND) //: list(num)
 	/// Turns the beams on and off on a timer while set (only while a client is near).
 	var/use_timer = FALSE as num
 	var/timer_on_index = 1 as num // Index to use for on_duration list.
@@ -29,7 +31,7 @@
 	var/beam_icon_state = "b_beam" as text // Icon state to use for visuals.
 	var/beam_time = INFINITY as num // How long the beam lasts. By default it will last forever until destroyed.
 	var/beam_max_distance = 10 as num // If the beam is farther than this, it will be destroyed. Make sure it's higher than seek_range.
-	var/beam_type = /obj/effect/ebeam // The type of beam. Default has no special properties. Some others may do things like hurt things touching it.
+	var/beam_type = /obj/effect/ebeam /* The type of beam. Default has no special properties. Some others may do things like hurt things touching it. */ //: path|null
 	var/beam_sleep_time = 3 as num // How often the beam updates visually. Suggested to leave this alone, 3 is already fast.
 
 REGISTRY_MEMBERSHIP(/obj/effect/map_effect/beam_point, REGISTRY_BEAM_POINTS)
@@ -42,21 +44,21 @@ CAPABILITIES(/obj/effect/map_effect/beam_point)
 	setup(PROC_REF(start_beams))
 
 /// The deciseconds to the next beam change.
-/obj/effect/map_effect/beam_point/proc/beam_delay(datum/act/A)
+/obj/effect/map_effect/beam_point/proc/beam_delay(datum/act/A) as num
 	return next_beam_delay
 
-/obj/effect/map_effect/beam_point/proc/start_beams()
+/obj/effect/map_effect/beam_point/proc/start_beams() as null
 	if(make_beams_on_init)
 		create_beams()
 	next_beam_delay = initial_delay
 
 // its beams go with it.
-/obj/effect/map_effect/beam_point/on_destroy(force)
+/obj/effect/map_effect/beam_point/on_destroy(force as num)
 	destroy_all_beams()
 	..()
 
 // This is the top level proc to make the magic happen.
-/obj/effect/map_effect/beam_point/proc/create_beams()
+/obj/effect/map_effect/beam_point/proc/create_beams() as null
 	if(length(my_beams) >= max_beams)
 		return
 	var/beams_to_fill = max_beams - length(my_beams)
@@ -67,7 +69,7 @@ CAPABILITIES(/obj/effect/map_effect/beam_point)
 		build_beam(point)
 
 // Finds a suitable beam point.
-/obj/effect/map_effect/beam_point/proc/seek_beam_point()
+/obj/effect/map_effect/beam_point/proc/seek_beam_point() as /obj/effect/map_effect/beam_point
 	for(var/obj/effect/map_effect/beam_point/point in REGISTRY_MEMBERS(REGISTRY_BEAM_POINTS))
 		if(id != point.id)
 			continue // Not linked together by ID.
@@ -81,7 +83,7 @@ CAPABILITIES(/obj/effect/map_effect/beam_point)
 
 // Checks if the two points have an active beam between them.
 // Used to make sure two points don't have more than one beam.
-/obj/effect/map_effect/beam_point/proc/has_active_beam(obj/effect/map_effect/beam_point/them)
+/obj/effect/map_effect/beam_point/proc/has_active_beam(obj/effect/map_effect/beam_point/them) as num
 	// First, check our beams.
 	for(var/datum/beam/B in my_beams)
 		if(B.target() == them)
@@ -98,7 +100,7 @@ CAPABILITIES(/obj/effect/map_effect/beam_point)
 
 	return FALSE
 
-/obj/effect/map_effect/beam_point/proc/build_beam(atom/beam_target)
+/obj/effect/map_effect/beam_point/proc/build_beam(atom/beam_target) as num
 	if(!beam_target)
 		log_mapping("[src] ([src.type] \[[x],[y],[z]\]) failed to build its beam due to not having a target.")
 		return FALSE
@@ -110,7 +112,7 @@ CAPABILITIES(/obj/effect/map_effect/beam_point)
 
 	return TRUE
 
-/obj/effect/map_effect/beam_point/proc/destroy_beam(datum/beam/B)
+/obj/effect/map_effect/beam_point/proc/destroy_beam(datum/beam/B) as num
 	if(!B)
 		log_mapping("[src] ([src.type] \[[x],[y],[z]\]) was asked to destroy a beam that does not exist.")
 		return FALSE
@@ -126,13 +128,13 @@ CAPABILITIES(/obj/effect/map_effect/beam_point)
 
 	return TRUE
 
-/obj/effect/map_effect/beam_point/proc/destroy_all_beams()
+/obj/effect/map_effect/beam_point/proc/destroy_all_beams() as num
 	for(var/datum/beam/B in my_beams)
 		destroy_beam(B)
 	return TRUE
 
 // This code makes me sad.
-/obj/effect/map_effect/beam_point/proc/handle_beam_timer(datum/act/A)
+/obj/effect/map_effect/beam_point/proc/handle_beam_timer(datum/act/A) as null
 	if(QDELETED(src))
 		return
 

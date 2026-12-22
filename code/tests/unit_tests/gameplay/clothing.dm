@@ -48,7 +48,7 @@
 /// The drawn layers of the tail copy that shows in `H`'s facing and of the uniform (both must be among its overlays), or null.
 /// The tail is drawn once on each tail layer, each copy holding only the frames of its facings (tail_look()), so the copy that shows
 /// is the one on get_tail_layer(); a clip-masked tail has one copy, found by the fallback.
-/datum/unit_test/gameplay/tail_over_uniform/proc/tail_and_uniform(mob/living/carbon/human/H)
+/datum/unit_test/gameplay/tail_over_uniform/proc/tail_and_uniform(mob/living/carbon/human/H) as /list
 	var/image/uniform = H.look_layers()[UNIFORM_LAYER]
 	var/image/tail
 	for(var/index in list(H.get_tail_layer(), TAIL_UPPER_LAYER, TAIL_UPPER_LAYER_HIGH, TAIL_UPPER_LAYER_LOW, TAIL_LOWER_LAYER))

@@ -383,10 +383,10 @@ CAPABILITIES(/obj/item/clothing/head/helmet/space/void/aether)
 	op("aether_select_color_verb", menu(button = "Helmet Color"), label("Helmet Color"), needs(carried()), asks(/datum/prompt/choice, fields = list("question" = "Select a new color:", "title" = computed(PROC_REF(aether_select_color_verb_a1_title)), "choices" = list("White", "Blue", "Purple", "Yellow", "Red", "Green"), "timeout" = 0), step = "a1"), then(PROC_REF(aether_select_color_verb)))
 
 /// Old verb "Helmet Color".
-/obj/item/clothing/head/helmet/space/void/aether/proc/aether_select_color_verb_a1_title(datum/act/op/A)
+/obj/item/clothing/head/helmet/space/void/aether/proc/aether_select_color_verb_a1_title(datum/act/op/A) as text
 	return "[src] Color"
 
-/obj/item/clothing/head/helmet/space/void/aether/proc/aether_select_color_verb(datum/act/op/A)
+/obj/item/clothing/head/helmet/space/void/aether/proc/aether_select_color_verb(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/choice = A.step_value("a1")
 	if(!choice)

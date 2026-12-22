@@ -59,12 +59,12 @@ MSG_DEF_SELF(mob_attacks/no_hands, "You can't pick things up.")
 			then(CAP_PROC(slam))))
 
 /// Off the attack cooldown (the one a click sets: checkClickCooldown()).
-/datum/capability/lib/mob_attacks/proc/ready(datum/act/op/A)
+/datum/capability/lib/mob_attacks/proc/ready(datum/act/op/A) /*returns: path*/
 	var/mob/living/L = A.actor
 	return (istype(L) && L.checkClickCooldown()) ? null : /datum/msg/mob_attacks/cooling
 
 /// The mob has an innate projectile.
-/datum/capability/lib/mob_attacks/proc/has_shot(datum/act/op/A)
+/datum/capability/lib/mob_attacks/proc/has_shot(datum/act/op/A) /*returns: path*/
 	var/mob/living/simple_mob/SM = A.actor
 	return (istype(SM) && !isnull(SM.projectiletype)) ? null : /datum/msg/mob_attacks/no_shot
 
@@ -81,7 +81,7 @@ MSG_DEF_SELF(mob_attacks/no_hands, "You can't pick things up.")
 	return OP_OK
 
 /// The shot: shoot_target() at the target.
-/datum/capability/lib/mob_attacks/proc/shoot(datum/act/op/A)
+/datum/capability/lib/mob_attacks/proc/shoot(datum/act/op/A) as num
 	var/mob/living/simple_mob/SM = A.actor
 	var/atom/victim = A.target
 	if(!istype(SM) || !istype(victim) || QDELETED(victim))
@@ -96,6 +96,12 @@ MSG_DEF_SELF(mob_attacks/no_hands, "You can't pick things up.")
 	var/atom/where = A.target
 	if(!istype(L) || !istype(where) || QDELETED(where))
 		return OP_FAILED
+	var/turf/there = get_turf(where)
+	if(there && L.z != there.z && length(GLOB.exterior_route_levels) && exterior_frame_pair(L, there))
+		// Across a page seam of the continuous exterior step_to() walks one level: one step on the canonical grid, which Move() resolves
+		// through the seam (exterior_step_target()).
+		step(L, exterior_get_dir(L, there))
+		return OP_OK
 	step_to(L, where)
 	return OP_OK
 
@@ -109,13 +115,13 @@ MSG_DEF_SELF(mob_attacks/no_hands, "You can't pick things up.")
 	L.ISpecialAttack(victim)
 	return OP_OK
 
-/datum/capability/lib/mob_attacks/proc/has_gun(datum/act/op/A)
+/datum/capability/lib/mob_attacks/proc/has_gun(datum/act/op/A) /*returns: path*/
 	return (istype(A.held, /obj/item/gun)) ? null : /datum/msg/mob_attacks/no_item
 
-/datum/capability/lib/mob_attacks/proc/has_grenade(datum/act/op/A)
+/datum/capability/lib/mob_attacks/proc/has_grenade(datum/act/op/A) /*returns: path*/
 	return (istype(A.held, /obj/item/grenade)) ? null : /datum/msg/mob_attacks/no_item
 
-/datum/capability/lib/mob_attacks/proc/fire(datum/act/op/A)
+/datum/capability/lib/mob_attacks/proc/fire(datum/act/op/A) as num
 	var/mob/living/L = A.actor
 	var/obj/item/gun/G = A.held
 	var/atom/victim = A.target
@@ -138,11 +144,11 @@ MSG_DEF_SELF(mob_attacks/no_hands, "You can't pick things up.")
 	L.setClickCooldown(8)
 	return OP_OK
 
-/datum/capability/lib/mob_attacks/proc/can_pick_up(datum/act/op/A)
+/datum/capability/lib/mob_attacks/proc/can_pick_up(datum/act/op/A) /*returns: path*/
 	var/mob/living/simple_mob/SM = A.actor
 	return (istype(SM) && SM.has_hands) ? null : /datum/msg/mob_attacks/no_hands
 
-/datum/capability/lib/mob_attacks/proc/pick_up(datum/act/op/A)
+/datum/capability/lib/mob_attacks/proc/pick_up(datum/act/op/A) as num
 	var/mob/living/L = A.actor
 	var/obj/item/I = A.target
 	if(!istype(L) || !istype(I) || QDELETED(I))
@@ -150,10 +156,11 @@ MSG_DEF_SELF(mob_attacks/no_hands, "You can't pick things up.")
 	L.put_in_any_hand_if_possible(I)
 	return I.loc == L ? OP_OK : OP_FAILED
 
-/datum/capability/lib/mob_attacks/proc/alarm(datum/act/op/A)
-	var/mob/living/L = A.actor
-	if(!istype(L))
+/datum/capability/lib/mob_attacks/proc/alarm(datum/act/op/A) as num
+	var/mob/acting_mob = A.actor
+	if(!istype(acting_mob, /mob/living))
 		return OP_FAILED
+	var/mob/living/L = acting_mob
 	act_message(L, null, others = span_warning("%U% sounds an alarm!"))
 	return OP_OK
 
@@ -166,7 +173,7 @@ MSG_DEF_SELF(mob_attacks/no_hands, "You can't pick things up.")
 	return OP_OK
 
 /// The impact: heavy damage and a knock-down.
-/datum/capability/lib/mob_attacks/proc/slam_hit(mob/living/simple_mob/SM, atom/victim)
+/datum/capability/lib/mob_attacks/proc/slam_hit(mob/living/simple_mob/SM, atom/victim) as null
 	generic_hit(victim, SM, rand(SM.melee_damage_lower, SM.melee_damage_upper) * MOB_SLAM_MULTIPLIER, "slams into")
 	act_message(SM, victim, others = span_danger("%U% slams into %T% with crushing force!"))
 	if(isliving(victim))
@@ -174,7 +181,7 @@ MSG_DEF_SELF(mob_attacks/no_hands, "You can't pick things up.")
 		V.apply_effect(2, WEAKEN)
 
 /// The dash after the wind-up: up to six tiles toward the target, stopping on contact; a slam if it got there.
-/datum/capability/lib/mob_attacks/proc/charge(datum/act/op/A)
+/datum/capability/lib/mob_attacks/proc/charge(datum/act/op/A) as num
 	var/mob/living/simple_mob/SM = A.actor
 	var/atom/victim = A.target
 	if(!istype(SM) || !istype(victim) || QDELETED(victim))

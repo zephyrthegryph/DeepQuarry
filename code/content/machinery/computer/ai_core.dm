@@ -40,14 +40,14 @@ CAPABILITIES(/obj/structure/AIcore)
 	owns_one(nameof(brain), on_destroy = ON_DESTROY_CONTAINED)
 
 /// A map-placed core starts with the map's default law set (owns_one(starts =)); a built one gets its laws from its board.
-/obj/structure/AIcore/proc/make_laws(current, mapload)
+/obj/structure/AIcore/proc/make_laws(current /*: /datum|path|null */, mapload as num) as /datum/ai_laws
 	if(mapload)
 		return new using_map.default_law_type
 
 
 
 /// Old attackby.
-/obj/structure/AIcore/proc/interaction_item(datum/act/op/A)
+/obj/structure/AIcore/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/P = A.held
 
@@ -105,74 +105,74 @@ CAPABILITIES(/obj/structure/AIcore)
 				set_icon_state("3b")
 	return OP_PASS
 
-/obj/structure/AIcore/proc/reinforced_panel(datum/act/op/A)
+/obj/structure/AIcore/proc/reinforced_panel(datum/act/op/A) /*returns: path*/
 	return (read_once(A.held.get_material_name()) == MAT_RGLASS) ? null : MSG(ai_core/reinforced_glass)
 
-/obj/structure/AIcore/proc/attackby_timed_done(datum/act/op/A)
+/obj/structure/AIcore/proc/attackby_timed_done(datum/act/op/A) as num
 	set_icon_state("3")
 	to_chat(A.actor, span_notice("You add cables to the frame."))
 	return OP_OK
 
-/obj/structure/AIcore/proc/attackby_timed_done2(datum/act/op/A)
+/obj/structure/AIcore/proc/attackby_timed_done2(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("You put in the glass panel."))
 	set_icon_state("4")
 	return OP_OK
 
-/obj/structure/AIcore/proc/frame_wrench_duration(datum/act/op/A)
+/obj/structure/AIcore/proc/frame_wrench_duration(datum/act/op/A) as num
 	var/obj/item/tool = A.held_provider()
 	return 2 SECONDS * tooling_of(tool).speed * tool_skill_factor(A.actor, TOOL_WRENCH)
 
-/obj/structure/AIcore/proc/frame_weld_duration(datum/act/op/A)
+/obj/structure/AIcore/proc/frame_weld_duration(datum/act/op/A) as num
 	var/obj/item/tool = A.held_provider()
 	return 2 SECONDS * tooling_of(tool).speed * tool_skill_factor(A.actor, TOOL_WELDER)
 
-/obj/structure/AIcore/deactivated/proc/core_wrench_duration(datum/act/op/A)
+/obj/structure/AIcore/deactivated/proc/core_wrench_duration(datum/act/op/A) as num
 	var/obj/item/tool = A.held_provider()
 	return 4 SECONDS * tooling_of(tool).speed * tool_skill_factor(A.actor, TOOL_WRENCH)
-/obj/structure/AIcore/proc/construction_welder_started(datum/act/op/A)
+/obj/structure/AIcore/proc/construction_welder_started(datum/act/op/A) as null
 	var/obj/item/tool = A.held_provider()
 	var/obj/item/weldingtool/welder = tool.get_welder()
 	welder.eyecheck(A.actor)
 	construction_tool_started(A)
-/obj/structure/AIcore/proc/construction_tool_started(datum/act/op/A)
+/obj/structure/AIcore/proc/construction_tool_started(datum/act/op/A) as null
 	var/obj/item/tool = A.held_provider()
 	if(sounds_of(tool).use)
 		play_sfx(src, sounds_of(tool).use, volume = 50, vary = TRUE)
-/obj/structure/AIcore/proc/frame_anchored(datum/act/op/A)
+/obj/structure/AIcore/proc/frame_anchored(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("You wrench the frame into place."))
 	set_anchored(TRUE)
 	return OP_OK
 
-/obj/structure/AIcore/proc/frame_unanchored(datum/act/op/A)
+/obj/structure/AIcore/proc/frame_unanchored(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("You unfasten the frame."))
 	set_anchored(FALSE)
 	return OP_OK
 
 /// The frame holds a circuit board (the board steps and its removal).
-/obj/structure/AIcore/proc/has_circuit(datum/act/op/A)
+/obj/structure/AIcore/proc/has_circuit(datum/act/op/A) as num
 	return !!read_once(circuit)
 
-/obj/structure/AIcore/proc/has_brain(datum/act/op/A)
+/obj/structure/AIcore/proc/has_brain(datum/act/op/A) as num
 	return !!read_once(brain)
 
-/obj/structure/AIcore/proc/brain_out_refusal(datum/act/op/A)
+/obj/structure/AIcore/proc/brain_out_refusal(datum/act/op/A) as text
 	return read_once(brain) ? "get that brain out of there first" : null
 
-/obj/structure/AIcore/proc/board_fastened(datum/act/op/A)
+/obj/structure/AIcore/proc/board_fastened(datum/act/op/A) as num
 	var/obj/item/tool = A.held
 	playsound(src, sounds_of(tool).use, 50, 1)
 	to_chat(A.actor, span_notice("You screw the circuit board into place."))
 	set_icon_state("2")
 	return OP_OK
 
-/obj/structure/AIcore/proc/board_unfastened(datum/act/op/A)
+/obj/structure/AIcore/proc/board_unfastened(datum/act/op/A) as num
 	var/obj/item/tool = A.held
 	playsound(src, sounds_of(tool).use, 50, 1)
 	to_chat(A.actor, span_notice("You unfasten the circuit board."))
 	set_icon_state("1")
 	return OP_OK
 
-/obj/structure/AIcore/proc/board_removed(datum/act/op/A)
+/obj/structure/AIcore/proc/board_removed(datum/act/op/A) as num
 	var/obj/item/tool = A.held
 	playsound(src, sounds_of(tool).use, 50, 1)
 	to_chat(A.actor, span_notice("You remove the circuit board."))
@@ -181,7 +181,7 @@ CAPABILITIES(/obj/structure/AIcore)
 	rel_take(src, nameof(circuit))
 	return OP_OK
 
-/obj/structure/AIcore/proc/brain_removed(datum/act/op/A)
+/obj/structure/AIcore/proc/brain_removed(datum/act/op/A) as num
 	var/obj/item/tool = A.held
 	playsound(src, sounds_of(tool).use, 50, 1)
 	to_chat(A.actor, span_notice("You remove the brain."))
@@ -190,7 +190,7 @@ CAPABILITIES(/obj/structure/AIcore)
 	set_icon_state("3")
 	return OP_OK
 
-/obj/structure/AIcore/proc/panel_removed(datum/act/op/A)
+/obj/structure/AIcore/proc/panel_removed(datum/act/op/A) as num
 	var/obj/item/tool = A.held
 	playsound(src, sounds_of(tool).use, 50, 1)
 	to_chat(A.actor, span_notice("You remove the glass panel."))
@@ -198,7 +198,7 @@ CAPABILITIES(/obj/structure/AIcore)
 	new /obj/item/stack/material/glass/reinforced(loc, 2)
 	return OP_OK
 
-/obj/structure/AIcore/proc/cables_cut(datum/act/op/A)
+/obj/structure/AIcore/proc/cables_cut(datum/act/op/A) as num
 	var/obj/item/tool = A.held
 	playsound(src, sounds_of(tool).use, 50, 1)
 	to_chat(A.actor, span_notice("You remove the cables."))
@@ -206,13 +206,13 @@ CAPABILITIES(/obj/structure/AIcore)
 	new /obj/item/stack/cable_coil(loc, 5)
 	return OP_OK
 REGISTRY_MEMBERSHIP(/obj/structure/AIcore, REGISTRY_EMPTY_AI_CORES)
-/obj/structure/AIcore/proc/welder_act_tool_done(datum/act/op/A)
+/obj/structure/AIcore/proc/welder_act_tool_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You deconstruct the frame."))
 	replace_with(src, /obj/item/stack/material/plasteel, 4)
 
 /// The paneled core's monitor is connected: the brain becomes the AI (or, with none, an empty core waits for one).
-/obj/structure/AIcore/proc/monitor_connected(datum/act/op/A)
+/obj/structure/AIcore/proc/monitor_connected(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	playsound(src, sounds_of(tool).use, 50, 1)
@@ -231,7 +231,7 @@ REGISTRY_MEMBERSHIP(/obj/structure/AIcore, REGISTRY_EMPTY_AI_CORES)
 	destroyed(src, user, "deconstructed")
 	return OP_OK
 
-/obj/structure/AIcore/deactivated/proc/latejoin_answered(datum/act/op/A)
+/obj/structure/AIcore/deactivated/proc/latejoin_answered(datum/act/op/A) as null
 	if(!A.step_value("latejoin"))
 		return
 	registry_join(REGISTRY_EMPTY_AI_CORES, src)
@@ -245,7 +245,7 @@ REGISTRY_MEMBERSHIP(/obj/structure/AIcore/deactivated, REGISTRY_AI_CORES_DEACTIV
 	anchored = TRUE
 	state = 20//So it doesn't interact based on the above. Not really necessary.
 
-/obj/structure/AIcore/deactivated/proc/load_ai(mob/living/silicon/ai/transfer, obj/item/aicard/card, mob/user)
+/obj/structure/AIcore/deactivated/proc/load_ai(mob/living/silicon/ai/transfer, obj/item/aicard/card, mob/user) as null
 
 	if(!istype(transfer) || locate_within(src, /mob/living/silicon/ai))
 		return
@@ -275,7 +275,7 @@ CAPABILITIES(/obj/structure/AIcore/deactivated)
 	op("deactivated_interaction_item", item(/obj/item), then(PROC_REF(deactivated_interaction_item)))
 
 /// Old attackby.
-/obj/structure/AIcore/deactivated/proc/deactivated_interaction_item(datum/act/op/A)
+/obj/structure/AIcore/deactivated/proc/deactivated_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 
@@ -290,20 +290,20 @@ CAPABILITIES(/obj/structure/AIcore/deactivated)
 
 	return OP_DECLINE
 
-/obj/structure/AIcore/deactivated/proc/wrench_act_tool_done3(datum/act/op/A)
+/obj/structure/AIcore/deactivated/proc/wrench_act_tool_done3(datum/act/op/A) as num
 	var/mob/user = A.actor
 	act_message(user, src, others = span_bold("%U%") + " finishes fastening down %T%!")
 	set_anchored(TRUE)
 	return ITEM_INTERACT_SUCCESS
 
-/obj/structure/AIcore/deactivated/proc/wrench_act_tool_failed3(datum/act/op/A)
+/obj/structure/AIcore/deactivated/proc/wrench_act_tool_failed3(datum/act/op/A) as num
 	var/mob/user = A.actor
 	act_message(user, src, others = span_bold("%U%") + " decides not to bolt %T%.")
 	return ITEM_INTERACT_SUCCESS
 
 /// The deactivated cores by the name the admin's question lists them under.
-/proc/empty_ai_core_choices()
-	var/list/cores = list()
+/proc/empty_ai_core_choices() as /list /*returns: list(text = /obj/structure/AIcore/deactivated)*/
+	var/list/cores /*: list(text = /obj/structure/AIcore/deactivated) */ = list()
 	for(var/obj/structure/AIcore/deactivated/current_ai_struct in REGISTRY_MEMBERS(REGISTRY_AI_CORES_DEACTIVATED))
 		cores["[current_ai_struct] ([current_ai_struct.loc.loc])"] = current_ai_struct
 	return cores
@@ -312,10 +312,10 @@ ADMIN_VERB(empty_ai_core_toggle_latejoin, R_ADMIN|R_SERVER|R_EVENT, "Toggle AI C
 	perform_op(user.mob, user.admin_datum(), "empty_ai_core_latejoin", origin = ORIGIN_SYSTEM)
 
 /// The admin still holds the rights to do this when the answer arrives.
-/datum/admins/proc/empty_ai_core_latejoin_valid(datum/act/op/A)
+/datum/admins/proc/empty_ai_core_latejoin_valid(datum/act/op/A) as text
 	return (read_once(A.actor?.client) == read_once(owner()) && check_rights_for(read_once(owner()), R_ADMIN|R_SERVER|R_EVENT)) ? null : "administrator rights required"
 
-/datum/admins/proc/empty_ai_core_latejoin_chosen(datum/act/op/A)
+/datum/admins/proc/empty_ai_core_latejoin_chosen(datum/act/op/A) as null
 	var/id = A.step_value("core")
 	var/mob/user = A.actor
 
@@ -330,16 +330,16 @@ ADMIN_VERB(empty_ai_core_toggle_latejoin, R_ADMIN|R_SERVER|R_EVENT, "Toggle AI C
 		registry_join(REGISTRY_EMPTY_AI_CORES, ai_struct)
 		to_chat(user, span_infoplain("\The [id] is now [span_green("available")] for latejoining AIs."))
 
-/obj/structure/AIcore/deactivated/proc/unbolted(datum/act/op/A)
+/obj/structure/AIcore/deactivated/proc/unbolted(datum/act/op/A) as null
 	var/mob/user = A.actor
 	act_message(user, src, others = span_bold("%U%") + " finishes unfastening %T%!")
 	set_anchored(FALSE)
 
-/obj/structure/AIcore/deactivated/proc/unbolt_abandoned(datum/act/op/A)
+/obj/structure/AIcore/deactivated/proc/unbolt_abandoned(datum/act/op/A) as null
 	var/mob/user = A.actor
 	act_message(user, src, others = span_bold("%U%") + " decides not to unbolt %T%.")
 
 // The core owns its laws until it builds an AI, which adopts them (own_take() in the build step).
 
-/datum/admins/proc/empty_ai_core_options(datum/act/op/A)
+/datum/admins/proc/empty_ai_core_options(datum/act/op/A) as /list /*returns: list(text)*/
 	return assoc_to_keys(empty_ai_core_choices())

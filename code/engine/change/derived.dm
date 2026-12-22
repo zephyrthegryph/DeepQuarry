@@ -34,25 +34,25 @@
 
 /datum/derived_entry
 	/// DKIND_*.
-	var/kind
+	var/kind as num|null
 	/// derive(): the cached var.
-	var/name
+	var/name as text|null
 	/// Var names (text) and /datum/derived_hop.
-	var/list/reads
+	var/list/reads //: list(text|num|/datum/derived_hop)
 	/// Contributed by a capability (derived_reads()): adds reads, doesn't make the holder exact.
 	var/implicit = FALSE as num
 
 /// A read through a declared relation: the value of `remote` on what `link` names.
 /datum/derived_hop
-	var/link
-	var/remote
+	var/link as text|null
+	var/remote as text|null
 	var/each = FALSE as num
 
 /// Interned like own entries: a base type's derived() repeated in every subtype's per-type list is one datum.
 /// Entries are read-only once returned (derived_entry_implicit() makes the implicit twin instead of writing).
-/proc/derived_entry(kind, name, list/reads, implicit = FALSE as num)
-	var/static/list/interned = list()
-	var/list/parts = list("[kind]", "[name]", "[!!implicit]")
+/proc/derived_entry(kind as num, name as text, list/reads /*: list(text|num|/datum/derived_hop) */, implicit = FALSE as num) as /datum/derived_entry
+	var/static/list/interned /*: list(text = /datum/derived_entry) */ = list()
+	var/list/parts /*: list(text) */ = list("[kind]", "[name]", "[!!implicit]")
 	for(var/read in reads)
 		if(istype(read, /datum/derived_hop))
 			var/datum/derived_hop/H = read
@@ -72,46 +72,46 @@
 	return E
 
 /// The implicit (capability-contributed) form of `E`.
-/proc/derived_entry_implicit(datum/derived_entry/E)
+/proc/derived_entry_implicit(datum/derived_entry/E) as /datum/derived_entry
 	return E.implicit ? E : derived_entry(E.kind, E.name, E.reads, TRUE)
 
 /// draw() and hidden_verbs() read these: a change re-draws.
-/proc/drawn_from(...)
+/proc/drawn_from(... /*: text|num|/datum/derived_hop */) as /datum/derived_entry
 	return derived_entry(DKIND_DRAWN, null, args.Copy())
 
 /// tgui_data() reads these: a change pushes the open windows.
-/proc/ui_from(...)
+/proc/ui_from(... /*: text|num|/datum/derived_hop */) as /datum/derived_entry
 	return derived_entry(DKIND_UI, null, args.Copy())
 
 /// ui_static_data() reads these: a change resends the open windows' static data (a full update).
-/proc/ui_static_from(...)
+/proc/ui_static_from(... /*: text|num|/datum/derived_hop */) as /datum/derived_entry
 	return derived_entry(DKIND_UI_STATIC, null, args.Copy())
 
 /// push_to_rust() reads these: a change runs it, once per frame however many of them changed.
-/proc/rust_push(...)
+/proc/rust_push(... /*: text|num|/datum/derived_hop */) as /datum/derived_entry
 	return derived_entry(DKIND_PUSH, null, args.Copy())
 
 /// More reads of the type's on_change() reaction whose handler is `handler` (a PROC_REF): a change of any of them runs
 /// that reaction, coalesced with its declared reads. Written by tools/ci/derived_reads_lint.py into
 /// code/_generated/reads.dm for the presentation reactions (the HUD, sight and canmove passes of /mob/living), from what
 /// their handler procs and helpers read; rx_table_build() merges them into the reaction.
-/proc/reaction_reads(handler, ...)
+/proc/reaction_reads(handler as text, ... /*: text|num|/datum/derived_hop */) as /datum/derived_entry
 	return derived_entry(DKIND_REACTION, handler, args.Copy(2))
 
 /// A cached var `var_name` (nameof(var)), recomputed by derive_<var_name>() (pure) only when one of
 /// `reads` changed. Only the framework writes it; other entries may read it.
-/proc/derive(var_name, ...)
+/proc/derive(var_name as text, ... /*: text|num|/datum/derived_hop */) as /datum/derived_entry
 	return derived_entry(DKIND_DERIVE, var_name, args.Copy(2))
 
 /// A read of `remote` (nameof(/type::var)) on what the declared relation `link` names.
-/proc/rel(link, remote)
+/proc/rel(link as text, remote as text) as /datum/derived_hop
 	var/datum/derived_hop/H = new
 	H.link = link
 	H.remote = remote
 	return H
 
 /// A read of `remote` on every member of the declared list relation `link`.
-/proc/rel_each(link, remote)
+/proc/rel_each(link as text, remote as text) as /datum/derived_hop
 	var/datum/derived_hop/H = new
 	H.link = link
 	H.remote = remote
@@ -120,7 +120,7 @@
 
 /// What this type's derived procs read (see the header). Built once per type like capabilities() and
 /// shared: `. = ..()` then `. += drawn_from(...)` and so on. Pure: read no instance state.
-/datum/proc/derived() as /list
+/datum/proc/derived() as /list /*returns: list(/datum/derived_entry)*/
 	SHOULD_CALL_PARENT(TRUE)
 	return list()
 
@@ -136,12 +136,12 @@
 
 /// The entries a capability contributes to its holder's derived(): drawn_from / ui_from
 /// of the holder vars its draw() and ui_data() read. Pure.
-/datum/capability/proc/derived_reads(atom/holder)
+/datum/capability/proc/derived_reads(atom/holder) as /list /*returns: list(text)*/
 	return null
 
 /// The coalesced Rust sync of a type that declares rust_push(...): runs once per frame after any of
 /// its reads state_changed (and after every plain state_changed()). Read state, push it, write nothing.
-/datum/proc/push_to_rust()
+/datum/proc/push_to_rust() as null
 	SHOULD_NOT_SLEEP(TRUE)
 	return
 
@@ -149,62 +149,62 @@
 
 /// One derive() value of a type.
 /datum/derived_var
-	var/name
+	var/name as text|null
 	var/proc_name as text|null
 	/// DEP_* bit of this value in refresh_queued.
 	var/bit as num|null
 	/// The plain var reads (text), for ordering values that read other values.
-	var/list/local_reads
+	var/list/local_reads //: list(text)
 
 /// A hop over one relation var to one remote var, and the outputs and values it feeds.
 /datum/derived_use
-	var/link
-	var/remote
+	var/link as text|null
+	var/remote as text|null
 	var/mask = 0 as num
 
 /datum/derived_table
-	var/owner_type
+	var/owner_type //: path|null
 	/// The type declares something of its own (a capability's contribution alone doesn't).
 	var/exact = FALSE as num
 	/// local var name -> outputs and value bits that read it.
-	var/list/by_var
+	var/list/by_var //: list(text = num)
 	/// derive() values in dependency order.
-	var/list/derived_vars
+	var/list/derived_vars //: list(/datum/derived_var)
 	/// name -> /datum/derived_var.
-	var/list/derived_by_name
+	var/list/derived_by_name //: list(text = /datum/derived_var)
 	/// link var -> list of /datum/derived_use.
-	var/list/uses_by_link
+	var/list/uses_by_link //: list(text = list(/datum/derived_use))
 	/// factor reads: parallel lists of stat ids and the outputs and values that read it.
 
 /// Everything below: global registries, filled when a type's table is compiled.
-/// type -> /datum/derived_table, or 0 for a type that declares nothing (built on first sight).
-GLOBAL_LIST_EMPTY(derived_tables)
+/// type -> /datum/derived_table, or null for a type that declares nothing (built on first sight).
+GLOBAL_LIST_EMPTY(derived_tables) //: list(path = /datum/derived_table|null)
 /// var name -> TRUE: read locally by some table, or a relation var some table hops over.
-GLOBAL_LIST_EMPTY(derived_read_vars)
+GLOBAL_LIST_EMPTY(derived_read_vars) //: list(text = num)
 /// relation var -> TRUE: some table hops over it (the relation layer calls derived_linked()).
-GLOBAL_LIST_EMPTY(derived_link_vars)
+GLOBAL_LIST_EMPTY(derived_link_vars) //: list(text = num)
 /// var name -> TRUE: some table reads it through a hop (a change notifies the dependents).
-GLOBAL_LIST_EMPTY(derived_remote_vars)
+GLOBAL_LIST_EMPTY(derived_remote_vars) //: list(text = num)
 /// Reverse index of REL views a hop follows: target slot (slot_of()) -> source slot -> link var (or a list
 /// of them). Weak slots, so nothing here keeps a datum alive; stale entries are pruned when read.
-GLOBAL_ALIST_EMPTY(derived_watch)
+GLOBAL_ALIST_EMPTY(derived_watch) //: alist(num = alist(num = text|list(text)))
 /// Compile errors (tests read them).
-GLOBAL_LIST_EMPTY(derived_errors)
-GLOBAL_VAR_INIT(derived_error_expected, FALSE)
+GLOBAL_LIST_EMPTY(derived_errors) //: list(text)
+GLOBAL_VAR_INIT(derived_error_expected, FALSE) //: num|null
 /// Depth of output evaluation (test builds: a tracked write while it is above 0 is reported).
-GLOBAL_VAR_INIT(derived_evaluating, 0)
+GLOBAL_VAR_INIT(derived_evaluating, 0) //: num|null
 /// Test builds: ref text -> var names whose change no output of an exact entity reads (the drift audit
 /// names them as the likely undeclared reads).
-GLOBAL_LIST_EMPTY(derived_ignored)
+GLOBAL_LIST_EMPTY(derived_ignored) //: list(text = list(text))
 /// Test builds: ref text -> times the UI output was flushed for that exact entity.
-GLOBAL_LIST_EMPTY(derived_ui_flushes)
+GLOBAL_LIST_EMPTY(derived_ui_flushes) //: list(text = num)
 /// Test builds: reports of a tracked write inside an output.
-GLOBAL_LIST_EMPTY(derived_write_violations)
-GLOBAL_VAR_INIT(derived_write_expected, FALSE)
+GLOBAL_LIST_EMPTY(derived_write_violations) //: list(text)
+GLOBAL_VAR_INIT(derived_write_expected, FALSE) //: num|null
 
-/proc/derived_error(datum/D, message)
+/proc/derived_error(datum/D, message as text) as null
 	var/text = "DERIVED: [D.type]: [message]"
-	GLOB.derived_errors += text
+	LAZYADD(GLOB.derived_errors, text)
 	if(!GLOB.derived_error_expected)
 		stack_trace(text)
 
@@ -213,20 +213,19 @@ GLOBAL_VAR_INIT(derived_write_expected, FALSE)
 /proc/derived_table_of(datum/D) as /datum/derived_table
 	if(!islist(GLOB?.derived_tables))
 		return null // the globals are still being built
-	var/known = GLOB.derived_tables[D.type]
-	if(!isnull(known))
-		return known || null
+	if(D.type in GLOB.derived_tables)
+		return GLOB.derived_tables[D.type]
 	var/list/entries = type_list(D, TYPE_PROC_REF(/datum, derived))
 	var/datum/derived_table/T = length(entries) ? derived_compile(D, entries) : null
-	GLOB.derived_tables[D.type] = T || 0
+	GLOB.derived_tables[D.type] = T
 	return T
 
 /// TRUE when D's type declares its dependencies: a change to a var nobody reads re-derives nothing.
-/proc/derived_is_exact(datum/D)
+/proc/derived_is_exact(datum/D) as num
 	return !!GLOB?.derived_tables?[D.type]
 
 /// The relation table entry for `link` on D's type when it is a declared OWN or REL var, else null.
-/proc/derived_relation_entry(datum/D, link)
+/proc/derived_relation_entry(datum/D, link as text) as /list /*returns: list(text = /datum|/proc|json|path)*/
 	if(!(link in D.vars))
 		return null
 	var/list/entry = own_table_of(D).entries[link]
@@ -234,8 +233,8 @@ GLOBAL_VAR_INIT(derived_write_expected, FALSE)
 		return entry
 	return null
 
-/proc/derived_use_of(datum/derived_table/T, datum/derived_hop/H)
-	var/list/uses = T.uses_by_link[H.link]
+/proc/derived_use_of(datum/derived_table/T, datum/derived_hop/H) as /datum/derived_use
+	var/list/uses /*: list(/datum/derived_use) */ = T.uses_by_link[H.link]
 	if(!uses)
 		uses = list()
 		T.uses_by_link[H.link] = uses
@@ -248,7 +247,7 @@ GLOBAL_VAR_INIT(derived_write_expected, FALSE)
 	uses += U
 	return U
 
-/proc/derived_entry_label(datum/derived_entry/E)
+/proc/derived_entry_label(datum/derived_entry/E) as text
 	switch(E.kind)
 		if(DKIND_DRAWN)
 			return "drawn_from"
@@ -263,13 +262,13 @@ GLOBAL_VAR_INIT(derived_write_expected, FALSE)
 /// Builds D's table from its derived() entries: every read's consumers (outputs and derive values), the
 /// hop uses, the factor reads and the value order. Reports each mistake through derived_error() and
 /// drops that read.
-/proc/derived_compile(datum/D, list/entries)
+/proc/derived_compile(datum/D, list/entries /*: list(/datum/derived_entry|null) */) as /datum/derived_table
 	var/datum/derived_table/T = new
 	T.owner_type = D.type
 	T.by_var = list()
 	T.uses_by_link = list()
 	// The derive() values first: their bits are what the other entries' reads point at.
-	var/list/dvars = list()
+	var/list/dvars /*: list(text = /datum/derived_var) */ = list()
 	for(var/datum/derived_entry/E as anything in entries)
 		if(E.kind != DKIND_DERIVE || dvars[E.name])
 			continue
@@ -308,6 +307,10 @@ GLOBAL_VAR_INIT(derived_write_expected, FALSE)
 			T.exact = TRUE
 		var/label = derived_entry_label(E)
 		for(var/read in E.reads)
+			if(isnum(read) && read > CAPKEY_ID_BASE)
+				var/capkey = "capkey:[read]"
+				T.by_var[capkey] = (T.by_var[capkey] || 0) | bit
+				continue
 			if(istext(read))
 				if(!(read in D.vars) && !lookup_read_declared(D, read))
 					derived_error(D, "[label] reads [read], which is not a var of the type")
@@ -315,7 +318,7 @@ GLOBAL_VAR_INIT(derived_write_expected, FALSE)
 				T.by_var[read] = (T.by_var[read] || 0) | bit
 				GLOB.derived_read_vars[read] = TRUE
 				if(V)
-					V.local_reads += read
+					LAZYADD(V.local_reads, read)
 			else if(istype(read, /datum/derived_hop))
 				var/datum/derived_hop/H = read
 				var/list/entry = derived_relation_entry(D, H.link)
@@ -343,10 +346,10 @@ GLOBAL_VAR_INIT(derived_write_expected, FALSE)
 				T.by_var[read] = (T.by_var[read] || 0) | DEP_DRAW
 				GLOB.derived_read_vars[read] = TRUE
 	// Values that read other values run after them.
-	var/list/todo = list()
+	var/list/todo /*: list(/datum/derived_var) */ = list()
 	for(var/name in dvars)
 		todo += dvars[name]
-	var/list/ordered = list()
+	var/list/ordered /*: list(/datum/derived_var) */ = list()
 	var/progressed = TRUE
 	while(length(todo) && progressed)
 		progressed = FALSE
@@ -371,30 +374,30 @@ GLOBAL_VAR_INIT(derived_write_expected, FALSE)
 
 /// The holder vars the draw() D's type runs reads, from the change graph's plan (code/engine/change/plan.dm): the nearest type (D's own or an
 /// ancestor) that defines a draw.
-/proc/derived_generated_draw_reads(datum/D)
+/proc/derived_generated_draw_reads(datum/D) as /list /*returns: list(text)*/
 	return plan_keys(D.type, PLAN_DRAW)
 
-GLOBAL_LIST_EMPTY(draw_key_names) // key -> TRUE: some type's draw reads it (built from generated_draw_keys on the first publication)
-GLOBAL_VAR_INIT(draw_key_names_built, FALSE)
+GLOBAL_LIST_EMPTY(draw_key_names) /* key -> TRUE: some type's draw reads it (built from generated_draw_keys on the first publication) */ //: list(text = num)
+GLOBAL_VAR_INIT(draw_key_names_built, FALSE) //: num|null
 
 /// The published keys the draw() D's type runs reads through a READS_AS accessor (`nutrition_of(src)` stands for MOB_KEY_NUTRITION), as the build
 /// generated them: the nearest type (D's own or an ancestor) that defines a draw. A PUBLISH_CHANGE of one redraws D (draw_reads_key()).
-/proc/derived_generated_draw_keys(datum/D)
-	var/list/table = GLOB.generated_draw_keys
+/proc/derived_generated_draw_keys(datum/D) as /list /*returns: list(text)*/
+	var/list/table /*: list(text = list(text)) */ = GLOB.generated_draw_keys
 	if(!length(table))
 		return null
 	var/path = D.type
 	while(path)
-		var/list/keys = table["[path]"]
+		var/list/keys /*: list(text) */ = table["[path]"]
 		if(keys)
 			return keys
-		var/datum/typed = path
+		var/datum/typed /*: path /datum */ = path
 		path = initial(typed.parent_type)
 	return null
 
 /// TRUE when the draw of A reads the published key `key`. Asked on every PUBLISH_CHANGE of an atom, so the set of keys any draw reads is
 /// built once and a key nobody's draw reads costs one list lookup.
-/proc/draw_reads_key(atom/A, key)
+/proc/draw_reads_key(atom/A, key as text) as num
 	if(!GLOB.draw_key_names_built)
 		GLOB.draw_key_names_built = TRUE
 		for(var/type in GLOB.generated_draw_keys)
@@ -402,7 +405,7 @@ GLOBAL_VAR_INIT(draw_key_names_built, FALSE)
 				GLOB.draw_key_names[read] = TRUE
 	if(!GLOB.draw_key_names[key])
 		return FALSE
-	var/list/keys = derived_generated_draw_keys(A)
+	var/list/keys /*: list(text) */ = derived_generated_draw_keys(A)
 	return !isnull(keys) && (key in keys)
 
 // ---- attach: the first instance's catch-up ----
@@ -413,7 +416,7 @@ GLOBAL_VAR_INIT(draw_key_names_built, FALSE)
  * Atoms are attached by caps_init(src) when their type derives deps; a non-atom datum calls this once from
  * New() (and state_changed(src) for its first refresh).
  */
-/proc/derived_attach(datum/D)
+/proc/derived_attach(datum/D) as null
 	lookup_reads_prepare(D)
 	var/datum/derived_table/T = derived_table_of(D)
 	if(!T)
@@ -432,7 +435,7 @@ GLOBAL_VAR_INIT(draw_key_names_built, FALSE)
 
 // ---- the reverse index (REL views), kept by views.dm ----
 
-/proc/derived_index_add(datum/target, datum/source, link)
+/proc/derived_index_add(datum/target, datum/source, link as text) as null
 	var/target_key = SLOT(target)
 	var/alist/index = GLOB.derived_watch[target_key]
 	if(!index)
@@ -448,7 +451,7 @@ GLOBAL_VAR_INIT(draw_key_names_built, FALSE)
 	else if(current != link)
 		index[source_key] = list(current, link)
 
-/proc/derived_index_remove(datum/target, datum/source, link)
+/proc/derived_index_remove(datum/target, datum/source, link as text) as null
 	var/target_key = SLOT(target)
 	var/alist/index = GLOB.derived_watch[target_key]
 	if(!index)
@@ -470,22 +473,22 @@ GLOBAL_VAR_INIT(draw_key_names_built, FALSE)
 
 /// The relation layer indexed source.link -> target (_rel_index(), only reached for a relation var some
 /// table hops over): index it, and re-derive what reads through that hop.
-/proc/derived_linked(datum/source, link, datum/target)
+/proc/derived_linked(datum/source, link as text, datum/target) as null
 	var/datum/derived_table/T = GLOB.derived_tables[source.type]
 	if(!T)
 		return
-	var/list/uses = T.uses_by_link[link]
+	var/list/uses /*: list(/datum/derived_use) */ = T.uses_by_link[link]
 	if(!uses)
 		return
 	derived_index_add(target, source, link)
 	derived_touch_link(source, T, link)
 
 /// The relation layer un-indexed source.link -> target.
-/proc/derived_unlinked(datum/source, link, datum/target)
+/proc/derived_unlinked(datum/source, link as text, datum/target) as null
 	var/datum/derived_table/T = GLOB.derived_tables[source.type]
 	if(!T)
 		return
-	var/list/uses = T.uses_by_link[link]
+	var/list/uses /*: list(/datum/derived_use) */ = T.uses_by_link[link]
 	if(!uses)
 		return
 	derived_index_remove(target, source, link)
@@ -493,7 +496,7 @@ GLOBAL_VAR_INIT(draw_key_names_built, FALSE)
 
 /// What reads `link` on `holder`, itself or through a hop (a hop's link var is a read of the type), changed:
 /// mark it.
-/proc/derived_touch_link(datum/holder, datum/derived_table/T, link)
+/proc/derived_touch_link(datum/holder, datum/derived_table/T, link as text) as null
 	if(QDELING(holder))
 		return
 	var/mask = T.by_var[link] || 0
@@ -502,7 +505,7 @@ GLOBAL_VAR_INIT(draw_key_names_built, FALSE)
 
 /// A framework write changed holder.var_name (an ownership accessor, a relation view, a stamp): the
 /// outputs that read it, and that hop over it, re-derive. Callers check GLOB.derived_read_vars first.
-/proc/derived_var_touched(datum/holder, var_name)
+/proc/derived_var_touched(datum/holder, var_name as text) as null
 	var/datum/derived_table/T = GLOB.derived_tables[holder.type]
 	if(T)
 		derived_touch_link(holder, T, var_name)
@@ -513,7 +516,7 @@ GLOBAL_VAR_INIT(draw_key_names_built, FALSE)
  * `target`'s var_name changed: mark every entity that reads it through a hop. The dependents of an
  * OWN child are its owner; those of a REL view are the sources indexed on it (derived_watch).
  */
-/proc/derived_notify_remote(datum/target, var_name)
+/proc/derived_notify_remote(datum/target, var_name as text) as null
 	if(target.own_holder_ref)
 		var/datum/holder = owner_of(target)
 		if(holder)
@@ -531,7 +534,7 @@ GLOBAL_VAR_INIT(draw_key_names_built, FALSE)
 			derived_mark_hop(source, link, var_name)
 
 /// `dependent` reads `remote` through its relation var `link`: mark what that feeds.
-/proc/derived_mark_hop(datum/dependent, link, remote)
+/proc/derived_mark_hop(datum/dependent, link as text, remote as text) as null
 	if(QDELING(dependent))
 		return
 	var/datum/derived_table/T = GLOB.derived_tables[dependent.type]
@@ -549,14 +552,14 @@ GLOBAL_VAR_INIT(draw_key_names_built, FALSE)
  * hop to the var are marked first. An exact type answers with the outputs that read var_name (0 when
  * none), any other type with DEP_ALL.
  */
-/proc/derived_mask(datum/E, var_name)
+/proc/derived_mask(datum/E, var_name as text) as num
 	. = derived_mask_of(E, var_name)
 	// A window opening or closing changes who is shown the host's data, not the data: it never pushes the host's windows.
 	if(var_name == nameof(/datum::open_tguis))
 		. &= ~(DEP_UI | DEP_UI_STATIC)
 
 /// derived_mask() before the rule that a change of the window list pushes no window.
-/proc/derived_mask_of(datum/E, var_name)
+/proc/derived_mask_of(datum/E, var_name as text) as num
 	if(!islist(GLOB?.derived_tables))
 		return DEP_ALL // the globals are still being built: nothing declares anything yet
 	if(GLOB.derived_remote_vars[var_name])
@@ -579,7 +582,7 @@ GLOBAL_VAR_INIT(draw_key_names_built, FALSE)
 
 /// Recomputes the derive() values of `mask`, in dependency order; a value that changed is stored (the
 /// framework is its only writer), and what reads it, here and through hops, is added to the result.
-/proc/derived_recompute(datum/D, datum/derived_table/T, mask)
+/proc/derived_recompute(datum/D, datum/derived_table/T, mask as num) as num
 	. = mask
 	for(var/datum/derived_var/V as anything in T.derived_vars)
 		if(!(. & V.bit))
@@ -605,7 +608,7 @@ GLOBAL_VAR_INIT(draw_key_names_built, FALSE)
 			publish_change(D, V.name)
 
 /// Drops what the test builds keep per entity (ignored-change names) when E is destroyed: a list per entity ever made otherwise outlives it.
-/proc/derived_forget(datum/E)
+/proc/derived_forget(datum/E) as null
 #if defined(UNIT_TESTS) && !defined(BENCHMARK)
 	if(length(GLOB.derived_ignored))
 		GLOB.derived_ignored -= REF(E)
@@ -614,7 +617,7 @@ GLOBAL_VAR_INIT(draw_key_names_built, FALSE)
 #endif
 
 /// The likely undeclared reads behind a drift on A, as text for the audit message.
-/proc/derived_drift_hint(atom/A)
+/proc/derived_drift_hint(atom/A) as text
 	var/list/hint
 #if defined(UNIT_TESTS)
 	hint = GLOB.derived_ignored[REF(A)]
@@ -628,18 +631,18 @@ GLOBAL_VAR_INIT(draw_key_names_built, FALSE)
 /// An output (draw, hidden_verbs, a derive_<var>, push_to_rust, a window's data) threw: the evaluation context goes back to the depth it
 /// had before the output ran (the caller then rethrows), so the engine is not left "inside an output" (every later write, message and publication would be reported as a purity
 /// violation), and the runtime is logged with the type and the output before it goes on to whoever catches it.
-/proc/output_failed(datum/D, output_name, exception/fault, depth)
+/proc/output_failed(datum/D, output_name as text, exception/fault, depth as num) as null
 	GLOB.derived_evaluating = depth
 	log_world("OUTPUT RUNTIME: [D?.type].[output_name]: [fault] ([fault.file]:[fault.line])")
 
 /// The var's `derive_<var>()` of D, called by that literal-led name (call_output()'s derived output; kept out of it, which calls only its
 /// proc-ref slot: runtime/crates/type-infer models a plan dispatcher's by-name calls as the slot's).
-/proc/output_derive(datum/D, derived)
+/proc/output_derive(datum/D, derived) /*returns: json|path|/datum|list(/proc|text|/datum)*/
 	return call(D, "derive_[derived]")()
 
 /// Runs the output `proc_name` of D (with `arg` when given; with `derived`, the var's `derive_<var>()`, called by that literal-led name) inside an evaluation context: a tracked write while it runs is reported, and a runtime in it
 /// puts the context back (output_failed()) and goes on to whoever catches it. The one place an output is called, so none of them is missing the guard.
-/proc/call_output(datum/D, output_name, proc_name, arg = null, derived = null)
+/proc/call_output(datum/D, output_name as text, proc_name as text, arg /*: /datum/look */ = null, derived = null) /*returns: json|path|/datum|list(/proc|text|/datum)*/
 	PROC_SLOT(proc_name)
 	var/eval_depth = GLOB.derived_evaluating
 	DERIVED_EVAL_BEGIN

@@ -23,27 +23,27 @@
 /// Code a mob subtype ran before calling ..() in its old Life() override. A variant runs its own
 /// code, then `return ..()`. `return ctx.abort()` without calling ..() ends the frame, as the
 /// old early `return` before ..() did.
-/mob/living/proc/life_type_pre(datum/seq_frame/life/F)
+/mob/living/proc/life_type_pre(datum/seq_frame/life/F) as text
 	return
 
 /// Code a mob subtype ran after ..() in its old Life() override. A variant starts with `..()`,
 /// which runs its parent's post code, then runs its own; code that only runs for a living mob
 /// checks `ctx.fact("alive")`.
-/mob/living/proc/life_type_post_rewake()
+/mob/living/proc/life_type_post_rewake() as num
 	return 0
 
-/mob/living/proc/life_type_post(datum/seq_frame/life/F)
+/mob/living/proc/life_type_post(datum/seq_frame/life/F) as null
 	return
 
 /// The root and the carbon and simple mob variants do nothing.
-/mob/living/proc/life_type_post_due()
+/mob/living/proc/life_type_post_due() as num
 	return FALSE
 
 /mob/living/carbon/life_type_post_due()
 	return FALSE
 
 /// Mobs whose Life() only takes them out of the mob lists (preview dummies, announcers).
-/mob/living/proc/life_delist(datum/seq_frame/life/F)
+/mob/living/proc/life_delist(datum/seq_frame/life/F) as null
 	return
 
 // --- Trait systems ------------------------------------------------------------------------------
@@ -54,18 +54,18 @@
 // --- Upkeep ---------------------------------------------------------------------------------------
 
 /// Every mob's base upkeep (the old /mob/Life() chain): followers.
-/mob/living/proc/life_upkeep(datum/seq_frame/life/F)
+/mob/living/proc/life_upkeep(datum/seq_frame/life/F) as null
 	// to catch teleports etc which directly set loc
 	src.update_following()
 
 /// Followers are dragged along on Moved.
-/mob/living/proc/life_upkeep_due()
+/mob/living/proc/life_upkeep_due() as num
 	return LAZYLEN(src?.follower_list())
 
 // --- Light --------------------------------------------------------------------------------------
 
 /// Mob glow (glow_toggle, technomancer instability). Also run on demand by refresh_glow().
-/mob/living/proc/life_light(datum/seq_frame/life/F)
+/mob/living/proc/life_light(datum/seq_frame/life/F) as num
 	if(src.glow_override)
 		return FALSE
 
@@ -103,11 +103,11 @@
 			set_glow(src, GLOW(0, null, null))
 
 /// Re-evaluates this mob's glow now (light system).
-/mob/living/proc/refresh_glow()
+/mob/living/proc/refresh_glow() as num
 	return run_step_now(src, PROC_REF(life_light), /datum/sequence/life)
 
 /// Idle once the applied light matches what tick() would ask for.
-/mob/living/proc/life_light_due()
+/mob/living/proc/life_light_due() as num
 	if(src.glow_override)
 		return FALSE
 	if(src.instability >= TECHNOMANCER_INSTABILITY_MIN_GLOW)
@@ -120,32 +120,32 @@
 // --- Alive block -----------------------------------------------------------------------------------
 
 /// Breathing. The carbon variant takes a breath on its own cadence (breathe()).
-/mob/living/proc/life_breathing_rewake()
+/mob/living/proc/life_breathing_rewake() as num
 	return 0
 
-/mob/living/proc/life_breathing(datum/seq_frame/life/F)
+/mob/living/proc/life_breathing(datum/seq_frame/life/F) as null
 	return
 
-/mob/living/proc/life_breathing_due()
+/mob/living/proc/life_breathing_due() as num
 	return FALSE
 
 /// Genetic mutation effects.
-/mob/living/proc/life_mutations(datum/seq_frame/life/F)
+/mob/living/proc/life_mutations(datum/seq_frame/life/F) as null
 	SHOULD_CALL_PARENT(TRUE)
 	return
 
 /// The root has nothing to do (humans override it).
-/mob/living/proc/life_mutations_due()
+/mob/living/proc/life_mutations_due() as num
 	return FALSE
 
 /// Radiation dose decay and effects.
-/mob/living/proc/life_radiation_rewake()
+/mob/living/proc/life_radiation_rewake() as num
 	return 0
 
-/mob/living/proc/life_radiation_applies()
+/mob/living/proc/life_radiation_applies() as num
 	return TRUE
 
-/mob/living/proc/life_radiation(datum/seq_frame/life/F)
+/mob/living/proc/life_radiation(datum/seq_frame/life/F) as num
 	SHOULD_CALL_PARENT(TRUE)
 	var/datum/act/live_radiation/tick = ACT_ATTEMPT(src, live_radiation)
 	if(ACT_REFUSED_BY(tick))
@@ -153,18 +153,18 @@
 	act_cancel(tick)
 
 /// The root only feeds its signal's listeners (the radiation effects component).
-/mob/living/proc/life_radiation_due()
+/mob/living/proc/life_radiation_due() as num
 	return act_wanted(src, /datum/act/live_radiation)
 
 /// Random episodes (vomiting, ...).
-/mob/living/proc/life_random_events(datum/seq_frame/life/F)
+/mob/living/proc/life_random_events(datum/seq_frame/life/F) as null
 	return
 
-/mob/living/proc/life_random_events_due()
+/mob/living/proc/life_random_events_due() as num
 	return FALSE
 
 /// Automatic AFK marking for idle clients.
-/mob/living/proc/life_afk(datum/seq_frame/life/F)
+/mob/living/proc/life_afk(datum/seq_frame/life/F) as null
 	var/client/C = src.client
 	if(!C)
 		return
@@ -189,34 +189,34 @@
 
 /// Lazy: a client's idle time is checked on a timer, not every cycle.
 
-/mob/living/proc/life_afk_rewake()
+/mob/living/proc/life_afk_rewake() as num
 	return src.client ? 30 SECONDS : 0
 
 // --- Core -------------------------------------------------------------------------------------
 
 /// Chemicals in the body. Runs dead or alive, so blood can be added after death.
-/mob/living/proc/life_chemicals_rewake()
+/mob/living/proc/life_chemicals_rewake() as num
 	return 0
 
-/mob/living/proc/life_chemicals(datum/seq_frame/life/F)
+/mob/living/proc/life_chemicals(datum/seq_frame/life/F) as num
 	return
 
-/mob/living/proc/life_chemicals_due()
+/mob/living/proc/life_chemicals_due() as num
 	return FALSE
 
 /// Runs the chemicals system now (extra circulation from CPR, horror modifiers, ...).
 /// A run-now frame has no stasis fact of its own, so the paused biology clock is honoured here:
 /// extra circulation can't metabolise faster than stasis allows (P2-S6).
-/mob/living/proc/process_chemicals()
+/mob/living/proc/process_chemicals() as num
 	if(body?.stasis_paused)
 		return null
 	return run_step_now(src, PROC_REF(life_chemicals), /datum/sequence/life)
 
 /// Environment: temperature and pressure differences between body and surroundings.
-/mob/living/proc/life_environment_rewake()
+/mob/living/proc/life_environment_rewake() as num
 	return 0
 
-/mob/living/proc/life_environment(datum/seq_frame/life/F)
+/mob/living/proc/life_environment(datum/seq_frame/life/F) as null
 	if(F.environment())
 		life_environment_exchange(F.environment())
 	// What wakes this step (and breathing) once it sleeps: the air it now stands in, and its body temperature.
@@ -224,14 +224,14 @@
 	src.body_heat_watch_arm()
 
 /// Handle temperature/pressure differences between body and environment.
-/mob/living/proc/life_environment_exchange(datum/gas_mixture/environment)
+/mob/living/proc/life_environment_exchange(datum/gas_mixture/environment) as num
 	return
 
-/mob/living/proc/life_environment_due()
+/mob/living/proc/life_environment_due() as num
 	return FALSE
 
 /// Re-plays area ambience to a client that has stayed in one area.
-/mob/living/proc/life_ambience(datum/seq_frame/life/F)
+/mob/living/proc/life_ambience(datum/seq_frame/life/F) as null
 	if(!src.client)
 		return
 	// If you're in an ambient area and have not moved out of it for x time as configured per-client, and do not have it disabled, we're going to play ambience again to you, to help break up the silence.
@@ -256,7 +256,7 @@
 	return max(1 SECONDS, STATE_GET(src, mob_misc, lastareachange) + pref MINUTES - world.time)
 
 /// Gravity, pulling and grabs.
-/mob/living/proc/life_movement(datum/seq_frame/life/F)
+/mob/living/proc/life_movement(datum/seq_frame/life/F) as null
 	src.update_gravity(src.mob_get_gravity())
 
 	src.update_pulling()
@@ -265,22 +265,22 @@
 		G.grab_tick()
 
 /// Busy while pulling or grabbing. Gravity is re-read on Moved and when the ground changes (MOB_KEY_GROUND).
-/mob/living/proc/life_movement_due()
+/mob/living/proc/life_movement_due() as /atom/movable
 	return src?.pulling_target() || (locate_in_list(src, /obj/item/grab))
 
 /// Status & health update: are we dead or alive, conscious or not. When it returns false the
 /// disabilities and addictions systems skip this cycle.
-/mob/living/proc/life_status_rewake()
+/mob/living/proc/life_status_rewake() as num
 	return 0
 
 /// The body tick decides death: "alive" is read again for the stages after this one, and
 /// "status_ok" (what update_status() returned) gates disabilities and addictions.
-/mob/living/proc/life_status(datum/seq_frame/life/F)
+/mob/living/proc/life_status(datum/seq_frame/life/F) as null
 	F.status_ok = !!life_status_update_status()
 	F.forget("alive")
 
 /// This updates the health and status of the mob (conscious, unconscious, dead).
-/mob/living/proc/life_status_update_status()
+/mob/living/proc/life_status_update_status() as num
 	src.body?.life_tick()
 	if(src.stat != DEAD)
 		src.set_stat(CONSCIOUS)
@@ -288,7 +288,7 @@
 
 /// The root sleeps while the mob is conscious (or dead) and its body has nothing to tick. The dead have nothing to update (a killed simple body still holds the
 /// load afflictions that killed it): set_stat() wakes this again on revival.
-/mob/living/proc/life_status_due()
+/mob/living/proc/life_status_due() as num
 	if(src.stat == DEAD)
 		return FALSE
 	if(src.stat == UNCONSCIOUS)
@@ -297,7 +297,7 @@
 
 /// TRUE when life_tick() has nothing to do: no afflictions, no factor effects, nothing
 /// stale. Plans that evaluate every tick (humanoids) never settle.
-/datum/body/proc/life_settled()
+/datum/body/proc/life_settled() as num
 	return !always_evaluate && !LAZYLEN(afflictions) && !factor_effects_due() && !(dirty & BODY_DIRTY_VITALS)
 
 /// The simple plan's life_tick() ignores factors: it works only on afflictions and vitals.
@@ -309,7 +309,7 @@
 /// Eye and ear damage recovery.
 /// Temporary blindness, blur and deafness end on their own (timed statuses); this keeps the
 /// ones that don't (a disability, unconsciousness) topped up and heals ear damage.
-/mob/living/proc/life_disabilities(datum/seq_frame/life/F)
+/mob/living/proc/life_disabilities(datum/seq_frame/life/F) as null
 	//Eyes: blindness from disability or unconsciousness doesn't get better on its own. It is an
 	// untimed hold while the cause lasts, not a one-cycle top-up: re-topping a timed status every
 	// frame raised a status change on the mob's own frame and kept it from ever parking.
@@ -327,7 +327,7 @@
 
 /// Busy while a disability or unconsciousness keeps blindness or deafness up, ears are healing,
 /// or the blind alert doesn't match the status yet. (Trait disabilities tick on their own every(): disability.dm.)
-/mob/living/proc/life_disabilities_due()
+/mob/living/proc/life_disabilities_due() as num
 	if(!life_disability_hold_matches(src, STAT_BLINDED, SRC_DISABILITY_BLIND, (src.sdisabilities & BLIND) || src.stat))
 		return TRUE
 	if(!life_disability_hold_matches(src, STAT_DEAFENED, SRC_DISABILITY_DEAF, src.sdisabilities & DEAF))
@@ -338,7 +338,7 @@
 
 /// Holds status `status_id` on `self` under `source` (a disability) while `wanted`, releases it otherwise.
 /// Holding what is already held and releasing what isn't are no-ops, so no change is raised.
-/proc/life_disability_hold(mob/living/self, status_id, source, wanted)
+/proc/life_disability_hold(mob/living/self, status_id as num, source /*: num|text|/datum */, wanted as num) as null
 	if(life_disability_hold_matches(self, status_id, source, wanted))
 		return
 	if(wanted)
@@ -346,7 +346,7 @@
 	else
 		release(self, status_id, source)
 
-/proc/life_disability_hold_matches(mob/living/self, status_id, source, wanted)
+/proc/life_disability_hold_matches(mob/living/self, status_id as num, source /*: num|text|/datum */, wanted as num) as num
 	return held_by_source(self, status_id, source) == !!wanted
 
 // --- Output -----------------------------------------------------------------------------------
@@ -372,44 +372,44 @@
 #define LIFE_VISION_REWAKE "life_vision"
 
 /// Not transforming and somewhere (the Life frame's "placed").
-/mob/living/proc/life_placed()
+/mob/living/proc/life_placed() as num
 	return loc && !transforming
 
-/mob/living/proc/life_canmove_wanted(datum/act/A)
+/mob/living/proc/life_canmove_wanted(datum/act/A) as num
 	return living_rules_of(src).life_set & LIFE_CANMOVE_SETS
 
 /// The HUD reaction's gate: only a mob with a client draws one.
-/mob/living/proc/life_hud_wanted(datum/act/A)
+/mob/living/proc/life_hud_wanted(datum/act/A) as num
 	return client && (living_rules_of(src).life_set & LIFE_PRESENT_SETS)
 
 /// Sight flags matter for every living mob, client or not.
-/mob/living/proc/life_vision_wanted(datum/act/A)
+/mob/living/proc/life_vision_wanted(datum/act/A) as num
 	return living_rules_of(src).life_set & LIFE_PRESENT_SETS
 
-/mob/living/proc/life_canmove_changed(datum/act/A)
+/mob/living/proc/life_canmove_changed(datum/act/A) as null
 	if(QDELETED(src) || !life_canmove_wanted())
 		return
 	life_canmove()
 
 /// Whether the mob can move (lying, stunned, buckled, ...). Resting and buckling update canmove
 /// themselves, and the statuses when they start or end.
-/mob/living/proc/life_canmove()
+/mob/living/proc/life_canmove() as null
 	if(life_placed())
 		update_canmove()
 
-/mob/living/proc/life_hud_changed(datum/act/A)
+/mob/living/proc/life_hud_changed(datum/act/A) as null
 	if(QDELETED(src) || !life_hud_wanted())
 		return
 	life_hud_pass()
 
 /// A move changed the place the mob stands in: only what the HUD reads from the place is redrawn (life_hud_place()), never the whole pass.
-/mob/living/proc/life_hud_place_changed(datum/act/A)
+/mob/living/proc/life_hud_place_changed(datum/act/A) as null
 	if(QDELETED(src) || !life_hud_wanted() || !life_placed())
 		return
 	life_hud_place()
 
 /// The part of the HUD that depends on where the mob is. A type whose life_hud() reads its place (a robot's air, a pAI's card) overrides this and calls ..().
-/mob/living/proc/life_hud_place()
+/mob/living/proc/life_hud_place() as num
 	SHOULD_CALL_PARENT(TRUE)
 	if(!hud_available())
 		return FALSE
@@ -420,7 +420,7 @@
 
 /// One reactive HUD pass: draw it, then arm its rewake (darksight, fading overlays) or, while it
 /// still has work (life_hud_idle() FALSE), run again a Life cycle later.
-/mob/living/proc/life_hud_pass()
+/mob/living/proc/life_hud_pass() as null
 	if(!life_placed())
 		return
 	var/pass_started = TICK_USAGE
@@ -430,31 +430,31 @@
 	if(delay > 0 && client)
 		after(src, delay, PROC_REF(life_hud_rewake), key = LIFE_HUD_REWAKE, clock = CLOCK_WORLD)
 
-/mob/living/proc/life_hud_rewake()
+/mob/living/proc/life_hud_rewake() as null
 	if(QDELETED(src) || !life_hud_wanted())
 		return
 	life_hud_pass()
 
-/mob/living/proc/life_vision_changed(datum/act/A)
+/mob/living/proc/life_vision_changed(datum/act/A) as null
 	if(QDELETED(src) || !life_vision_wanted())
 		return
 	life_vision_pass()
 
 /// One reactive sight pass, then its rewake (a player's view) or, while a listener (remote view)
 /// wants the signal, again a Life cycle later.
-/mob/living/proc/life_vision_pass()
+/mob/living/proc/life_vision_pass() as null
 	life_vision()
 	var/delay = life_vision_idle() ? life_vision_rewake_delay() : LIFE_CYCLE
 	if(delay > 0)
 		after(src, delay, PROC_REF(life_vision_rewake), key = LIFE_VISION_REWAKE, clock = CLOCK_WORLD)
 
-/mob/living/proc/life_vision_rewake()
+/mob/living/proc/life_vision_rewake() as null
 	if(QDELETED(src) || !life_vision_wanted())
 		return
 	life_vision_pass()
 
 /// The player HUD. Returns FALSE when there is no HUD to update. Only the HUD reaction runs it (life_hud_pass()).
-/mob/living/proc/life_hud()
+/mob/living/proc/life_hud() as num
 	SHOULD_CALL_PARENT(TRUE)
 	if(!hud_available())
 		return FALSE
@@ -467,7 +467,7 @@
 	return TRUE
 
 
-/mob/proc/claim_global_hud(overlay)
+/mob/proc/claim_global_hud(overlay) as null
 	if(!overlay)
 		return
 	var/list/claims = STATE_GET(src, mob_misc, global_hud_claims)
@@ -479,15 +479,15 @@
 GLOBAL_TABLE(global_hud_overlays, GLOBAL_PROC_REF(build_global_hud_overlays))
 
 /// The overlays the global HUD owns, in the order reconcile_global_huds() walks them.
-/proc/build_global_hud_overlays()
+/proc/build_global_hud_overlays() as /list /*returns: list(/atom/movable/screen|list(/atom/movable/screen))*/
 	return list(GLOB.global_hud.blurry, GLOB.global_hud.druggy, GLOB.global_hud.vimpaired, GLOB.global_hud.darkMask, GLOB.global_hud.nvg, GLOB.global_hud.thermal, GLOB.global_hud.meson, GLOB.global_hud.science, GLOB.global_hud.material, GLOB.global_hud.whitense, GLOB.global_hud.heavy_whitense)
 
-/mob/proc/reconcile_global_huds()
+/mob/proc/reconcile_global_huds() as null
 	var/list/claims = STATE_GET(src, mob_misc, global_hud_claims)
 	STATE_SET(src, mob_misc, global_hud_claims, null)
 	if(!client)
 		return
-	var/list/owned = GLOBAL_TABLE_GET(global_hud_overlays)
+	var/list/owned /*: list(/atom/movable/screen|list(/atom/movable/screen)) */ = GLOBAL_TABLE_GET(global_hud_overlays)
 	for(var/overlay in owned)
 		var/shown = islist(overlay) ? (overlay[1] in client.screen) : (overlay in client.screen)
 		if(claims?[overlay])
@@ -501,14 +501,14 @@ GLOBAL_TABLE(global_hud_overlays, GLOBAL_PROC_REF(build_global_hud_overlays))
 
 /// The root's health icon is event-driven; darksight re-adapts on a timer for players.
 /// Mob types with their own HUD (life_hud() overrides) keep it awake unless they say otherwise.
-/mob/living/proc/life_hud_idle()
+/mob/living/proc/life_hud_idle() as num
 	return !act_wanted(src, /datum/act/draw_hud)
 
-/mob/living/proc/life_hud_rewake_delay()
+/mob/living/proc/life_hud_rewake_delay() as num
 	return src.client ? 5 SECONDS : 0
 
 /// Health doll / health icon. Returns FALSE when a component draws it instead.
-/mob/living/proc/life_hud_health_icons()
+/mob/living/proc/life_hud_health_icons() as num
 	SHOULD_CALL_PARENT(TRUE)
 	var/datum/act/draw_health_icon/draw = ACT_ATTEMPT(src, draw_health_icon)
 	if(ACT_REFUSED_BY(draw))
@@ -517,34 +517,34 @@ GLOBAL_TABLE(global_hud_overlays, GLOBAL_PROC_REF(build_global_hud_overlays))
 	return TRUE
 
 /// How strong night vision is for `sight` tiles of darksight, 0..1: none with no darksight, DARKSIGHT_BASE_STRENGTH up to DARKSIGHT_MIN_SIGHT, full at DARKSIGHT_FULL_SIGHT.
-/proc/darksight_strength(sight)
+/proc/darksight_strength(sight as num) as num
 	if(sight <= 0)
 		return 0
 	return clamp((sight - DARKSIGHT_MIN_SIGHT) / (DARKSIGHT_FULL_SIGHT - DARKSIGHT_MIN_SIGHT), DARKSIGHT_BASE_STRENGTH, 1)
 
 /// The half width, in tiles, of the smaller side of the view `view` (a number or "WxH").
-/proc/darksight_view_radius(view)
-	var/list/size = getviewsize(view)
+/proc/darksight_view_radius(view as num|text) as num
+	var/list/size /*: list(num) */ = getviewsize(view)
 	return min(size[1], size[2]) / 2
 
 /// How wide the night-vision disc reaches, in tiles: to the outer edge of the last tile the sight shows (DARKSIGHT_SIGHT_EDGE past the darksight distance), never past
 /// the view. The icon fades to nothing at its rim, so the glow is gone exactly where sight ends: under the DM lighting engine BYOND hides the dark turfs past see_in_dark,
 /// and a disc that was still bright there (it used to reach a tile further) ended in a hard edge; under client lighting the fade is the edge of night vision itself.
-/proc/darksight_radius(sight, view_radius)
+/proc/darksight_radius(sight as num, view_radius as num) as num
 	if(sight <= 0)
 		return 0
 	return clamp(sight + DARKSIGHT_SIGHT_EDGE, 0, view_radius)
 
 /// The scale to draw the 480 px overlay icon at so its disc reaches darksight_radius().
-/proc/darksight_scale(sight, view_radius)
+/proc/darksight_scale(sight as num, view_radius as num) as num
 	return max(darksight_radius(sight, view_radius), 0.1) / DARKSIGHT_ICON_RADIUS
 
 /// The overlay's alpha, 0..1, for `sight` tiles of darksight over a floor that looks `darkness` dark (0..1): it eases in with the dark, none in light.
-/proc/darksight_alpha(sight, darkness)
+/proc/darksight_alpha(sight as num, darkness as num) as num
 	return DARKSIGHT_MAX_ALPHA * darksight_strength(sight) * clamp(darkness, 0, 1)
 
 /// Adapts the night-vision overlay to the light level and the mob's darksight.
-/mob/living/proc/life_hud_darksight()
+/mob/living/proc/life_hud_darksight() as null
 	PUBLISH(src, mob_handle_hud_darksight)
 	var/image/dsoverlay = hud_of(src)?.dsoverlay
 	if(!dsoverlay) // no client, nothing to adapt
@@ -582,7 +582,7 @@ GLOBAL_TABLE(global_hud_overlays, GLOBAL_PROC_REF(build_global_hud_overlays))
 /// Sight flags: SEE_TURFS, see_in_dark, see_invisible, vision planes. Only the sight reaction runs it (life_vision_pass()).
 
 /// Variants set their sight, then call ..() last to send the vision signal.
-/mob/living/proc/life_vision()
+/mob/living/proc/life_vision() as null
 	SHOULD_CALL_PARENT(TRUE)
 	sight |= SEE_BLACKNESS // the unseen area is drawn black over the planes, so a large sprite's overhang onto a dark tile is darkened (as in /tg)
 	PUBLISH(src, mob_handle_vision)
@@ -590,10 +590,10 @@ GLOBAL_TABLE(global_hud_overlays, GLOBAL_PROC_REF(build_global_hud_overlays))
 /// The root only notifies listeners (remote view); sight inputs wake it.
 /// Every override's inputs are channel-reported (LIFE_VISION_CHANNELS), so all of them idle once they have
 /// run, unless a listener (remote view) wants the signal every cycle.
-/mob/living/proc/life_vision_idle()
+/mob/living/proc/life_vision_idle() as num
 	return !notice_wanted(src, /datum/notice/mob_handle_vision)
 
-/mob/living/proc/life_vision_rewake_delay()
+/mob/living/proc/life_vision_rewake_delay() as num
 	return src.client ? 5 SECONDS : 0
 
 // ---------------------------------------------------------------- Life state
@@ -609,7 +609,7 @@ GLOBAL_TABLE(global_hud_overlays, GLOBAL_PROC_REF(build_global_hud_overlays))
 /// Ignore the manual toggle.
 /mob/living/var/glow_override = FALSE as num
 /mob/living/var/glow_range = 2 as num
-/mob/living/var/glow_intensity = null
+/mob/living/var/glow_intensity = null //: num|null
 /// The color they're glowing!
 /mob/living/var/glow_color = "#FFFFFF" as text
 /// The mob this one was transformed from (vore/mob_tf.dm).
@@ -624,7 +624,7 @@ GLOBAL_TABLE(global_hud_overlays, GLOBAL_PROC_REF(build_global_hud_overlays))
 
 /// Something this movable shows of its carrier's identity changed (the name on an ID or a PDA): the living mob carrying
 /// it, however deep, hears MOB_KEY_IDENTITY (its visible name step reads it). Called by those setters only.
-/atom/movable/proc/identity_changed_on_holder()
+/atom/movable/proc/identity_changed_on_holder() as null
 	var/atom/A = loc
 	while(A && !isturf(A))
 		if(isliving(A))

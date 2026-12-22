@@ -10,9 +10,9 @@
 	issuer_faction = REPUTATION_FACTION_SOLGOV
 	reward = 2100
 
-/datum/contract_definition/outcome/security_case_resolution/configure_contract(datum/contract/outcome/contract, list/context)
-	contract.primary_target = context?["case_target"] || pick(2, 3, 4)
-	contract.outcome_duration = context?["custody_duration"] || pick(2 MINUTES, 3 MINUTES, 4 MINUTES)
+/datum/contract_definition/outcome/security_case_resolution/configure_contract(datum/contract/outcome/contract, list/context /*: list(text = json|path|/datum) */)
+	contract.primary_target = num_or_null(context?["case_target"]) || pick(2, 3, 4)
+	contract.outcome_duration = num_or_null(context?["custody_duration"]) || pick(2 MINUTES, 3 MINUTES, 4 MINUTES)
 	contract.description = "Resolve [contract.primary_target] distinct Security cases through release or parole after at least [DisplayTimeText(contract.outcome_duration)] in recorded custody. Repeated edits to one record count only once."
 	contract.station_reputation_reward = 10
 	contract.department_reputation_reward = 25

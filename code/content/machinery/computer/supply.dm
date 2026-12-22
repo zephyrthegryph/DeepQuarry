@@ -8,11 +8,11 @@
 	desc = "Request crates from here! Delivery not guaranteed."
 	icon_screen = "request"
 	var/authorization = 0 as num
-	var/temp = null
+	var/temp = null //: num|text|null
 	/// Cooldown between printed requisition forms.
 	COOLDOWN_DECLARE(reqtime)
 	var/can_order_contraband = 0 as num
-	var/active_category = null
+	var/active_category = null //: text|null
 
 // Supply control console
 /obj/machinery/computer/supplycomp/control
@@ -56,12 +56,12 @@ CAPABILITIES(/obj/machinery/computer/supplycomp)
 	emag(then(PROC_REF(on_emag)), repeatable = TRUE, powered = FALSE)
 	configure(machine_rules(circuit_type = /obj/item/circuitboard/supplycomp))
 
-/obj/machinery/computer/supplycomp/proc/lets_in(datum/act/op/A)
+/obj/machinery/computer/supplycomp/proc/lets_in(datum/act/op/A) as text
 	if(allowed(A.actor))
 		return null
 	return "you don't have the required access to use this console"
 
-/obj/machinery/computer/supplycomp/proc/on_emag(datum/act/op/A)
+/obj/machinery/computer/supplycomp/proc/on_emag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!can_order_contraband)
 		to_chat(user, span_notice("Special supplies unlocked."))
@@ -72,7 +72,7 @@ CAPABILITIES(/obj/machinery/computer/supplycomp)
 	return OP_DECLINE
 
 /// A silicon is a silicon whatever its link state: the station trusts its AI and a cyborg's card.
-/obj/machinery/computer/supplycomp/proc/can_manage_budget(mob/user, department)
+/obj/machinery/computer/supplycomp/proc/can_manage_budget(mob/user, department as text) as num
 	if(user.is_silicon_unit())
 		return department == DEPARTMENT_CARGO && (authorization & SUP_ACCEPT_ORDERS)
 	if(!ishuman(user))
@@ -81,14 +81,14 @@ CAPABILITIES(/obj/machinery/computer/supplycomp)
 	var/datum/job/job = SSjob.get_job(human_user.job)
 	return istype(job) && (department in job.department_accounts)
 
-/obj/machinery/computer/supplycomp/proc/can_trade_market(mob/user)
+/obj/machinery/computer/supplycomp/proc/can_trade_market(mob/user) as num
 	if(!(authorization & SUP_ACCEPT_ORDERS))
 		return FALSE
 	if(user.is_silicon_unit())
 		return TRUE
-	var/mob/living/carbon/human/human_user = user
-	if(!istype(human_user))
+	if(!istype(user, /mob/living/carbon/human))
 		return FALSE
+	var/mob/living/carbon/human/human_user = user
 	var/obj/item/card/id/id_card = human_user.GetIdCard()
 	return id_card && ((ACCESS_CARGO in id_card.access) || (ACCESS_HEADS in id_card.access) || can_manage_budget(user, DEPARTMENT_CARGO))
 
@@ -96,7 +96,7 @@ CAPABILITIES(/obj/machinery/computer/supplycomp)
 /obj/machinery/computer/supplycomp/ui_data(datum/act/eval/A)
 	var/mob/user = A.actor
 	var/list/data = list()
-	var/list/shuttle_status = list()
+	var/list/shuttle_status /*: list(text = null|num|text) */ = list()
 
 	var/datum/shuttle/autodock/ferry/supply/shuttle = SSsupply.cargo_shuttle()
 	if(shuttle)
@@ -155,7 +155,7 @@ CAPABILITIES(/obj/machinery/computer/supplycomp)
 	// Status determines which menus the entry will display in
 	// Organized in field-entry list for iterative display
 	// List is nested so both the list of orders, and the list of elements in each order, can be iterated over
-	var/list/orders = list()
+	var/list/orders /*: list(list(text = list(list(text = num|text)|list(text = text))|null|num|text)) */ = list()
 	for(var/datum/supply_order/S in SSsupply.order_history_snapshot())
 		var/can_fund = S.personal_order ? (authorization & SUP_ACCEPT_ORDERS) : can_manage_budget(user, S.funding_department)
 		var/funding_label = S.market_contract_funded ? "Principal contract allowance" : (S.personal_order ? "Personal: [S.ordered_by]" : S.funding_department)
@@ -253,28 +253,28 @@ MSG_DEF_SELF(supply/no_shuttle_control, "This console can't control the shuttle.
 MSG_DEF_SELF(supply/forbidden_cargo, "For safety reasons the automated supply shuttle cannot transport live organisms, classified nuclear weaponry or homing beacons.")
 
 /// req (every window button): the supply system and its shuttle exist. Silent otherwise, as the window's gate always was.
-/obj/machinery/computer/supplycomp/proc/supply_ready(datum/act/op/A)
+/obj/machinery/computer/supplycomp/proc/supply_ready(datum/act/op/A) /*returns: path*/
 	if(!SSsupply || !SSsupply.cargo_shuttle())
 		return MSG(supply/offline)
 	return null
 
 /// The order fields an admin-style edit may name.
-GLOBAL_LIST_INIT(supply_order_fields, list("Supply Pack", "Cost", "Index", "Reason", "Ordered by", "Ordered at", "Approved by", "Approved at"))
+GLOBAL_LIST_INIT(supply_order_fields, list("Supply Pack", "Cost", "Index", "Reason", "Ordered by", "Ordered at", "Approved by", "Approved at")) //: list(text)
 /// The export fields a title edit may name.
-GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
+GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value")) //: list(text)
 
 /// Whether this console may order contraband (an emag, or a contraband-authorised board).
-/obj/machinery/computer/supplycomp/proc/contraband_ok()
+/obj/machinery/computer/supplycomp/proc/contraband_ok() as num
 	return can_order_contraband || (authorization & SUP_CONTRABAND)
 
 /// The requisition cooldown refusal, or null when a form can be printed.
-/obj/machinery/computer/supplycomp/proc/requisition_wait()
+/obj/machinery/computer/supplycomp/proc/requisition_wait() as text
 	if(COOLDOWN_FINISHED(src, reqtime))
 		return null
 	return "[src]'s monitor flashes, \"[DisplayTimeText(COOLDOWN_TIMELEFT(src, reqtime))] remaining until another requisition form may be printed.\""
 
 /// A window button was pressed: the console remembers who (what the window dispatcher's fingerprint did for every action).
-/obj/machinery/computer/supplycomp/proc/supply_touched(datum/act/op/A)
+/obj/machinery/computer/supplycomp/proc/supply_touched(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(isliving(user))
 		add_fingerprint(user)
@@ -282,14 +282,14 @@ GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
 // ---- the market ----
 
 /// req: the market listing exists and this console may buy it the way the button asked.
-/obj/machinery/computer/supplycomp/proc/market_request_ok(datum/act/op/A)
+/obj/machinery/computer/supplycomp/proc/market_request_ok(datum/act/op/A) /*returns: path*/
 	if(!SSsupply.market_listing(ui_text(A.arg("id"), 128)))
 		return MSG(supply/no_market_listing)
 	if(!A.arg("personal") && !A.arg("contract") && !can_trade_market(A.actor))
 		return MSG(supply/no_market_trade)
 	return null
 
-/obj/machinery/computer/supplycomp/proc/ui_act_market_request(datum/act/op/A, id, contract, personal)
+/obj/machinery/computer/supplycomp/proc/ui_act_market_request(datum/act/op/A, id as text, contract as num, personal as num) as num
 	var/mob/user = A.actor
 	supply_touched(A)
 	var/datum/cargo_market_listing/listing = SSsupply.market_listing(ui_text(id, 128))
@@ -305,7 +305,7 @@ GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
 	return TRUE
 
 /// The docked ship and the special-order pack a button names, if the ship still takes that order.
-/obj/machinery/computer/supplycomp/proc/special_order_target(datum/act/op/A)
+/obj/machinery/computer/supplycomp/proc/special_order_target(datum/act/op/A) as /list /*returns: list(/datum/supply_pack|/datum/trade_ship_visit)*/
 	var/datum/trade_ship_visit/visit = SSsupply.trade_ship(ui_text(A.arg("ship"), 128))
 	if(!visit)
 		return null
@@ -315,7 +315,7 @@ GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
 	return list(visit, pack)
 
 /// req: the ship is docked and this console may spend the way the button asked (the pack is checked when the order is placed).
-/obj/machinery/computer/supplycomp/proc/special_order_ok(datum/act/op/A)
+/obj/machinery/computer/supplycomp/proc/special_order_ok(datum/act/op/A) /*returns: path*/
 	. = trade_ship_docked(A)
 	if(.)
 		return
@@ -323,10 +323,10 @@ GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
 		return MSG(supply/no_market_trade)
 	return null
 
-/obj/machinery/computer/supplycomp/proc/ui_act_special_order(datum/act/op/A, ship, pack, personal)
+/obj/machinery/computer/supplycomp/proc/ui_act_special_order(datum/act/op/A, ship as text, pack as text, personal as num) as num
 	var/mob/user = A.actor
 	supply_touched(A)
-	var/list/target = special_order_target(A)
+	var/list/target /*: list(/datum/supply_pack|/datum/trade_ship_visit) */ = special_order_target(A)
 	var/reason = A.step_value("reason")
 	if(!target)
 		to_chat(user, span_warning("That ship will not ship that in."))
@@ -344,7 +344,7 @@ GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
 // ---- haggling with trade ships ----
 
 /// req: this console may sell the station's freight for the person, and the crate named is still there.
-/obj/machinery/computer/supplycomp/proc/trade_haggle_ok(datum/act/op/A)
+/obj/machinery/computer/supplycomp/proc/trade_haggle_ok(datum/act/op/A) /*returns: path*/
 	if(!can_trade_market(A.actor))
 		return MSG(supply/no_market_trade)
 	if(!isnull(A.arg("crate")) && !ui_token(A.arg("crate"), null, /obj/structure/closet/crate))
@@ -352,13 +352,13 @@ GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
 	return null
 
 /// req: the ship named is docked and this console may deal with it (a black-market ship needs an unlocked console or the faction's access).
-/obj/machinery/computer/supplycomp/proc/trade_ship_docked(datum/act/op/A)
+/obj/machinery/computer/supplycomp/proc/trade_ship_docked(datum/act/op/A) /*returns: path*/
 	var/datum/trade_ship_visit/visit = SSsupply.trade_ship(ui_text(A.arg("ship"), 128))
 	if(!visit || !SSsupply.trade_ship_access(visit, A.actor, contraband_ok()))
 		return MSG(supply/no_trade_ship)
 	return null
 
-/obj/machinery/computer/supplycomp/proc/ui_act_trade_appraise(datum/act/op/A, crate)
+/obj/machinery/computer/supplycomp/proc/ui_act_trade_appraise(datum/act/op/A, crate as text) as num
 	var/mob/user = A.actor
 	supply_touched(A)
 	var/obj/structure/closet/crate/appraised = ui_token(crate, null, /obj/structure/closet/crate)
@@ -369,7 +369,7 @@ GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
 	to_chat(user, span_notice("You reckon the lot in [appraised] ([length(appraised.contents)] things together) is worth about [estimate] Thalers, give or take [round(appraised.trade_appraisal_spread * 100)]%."))
 	return TRUE
 
-/obj/machinery/computer/supplycomp/proc/ui_act_trade_offer(datum/act/op/A, ship, crate)
+/obj/machinery/computer/supplycomp/proc/ui_act_trade_offer(datum/act/op/A, ship as text, crate as text) as num
 	var/mob/user = A.actor
 	supply_touched(A)
 	var/datum/trade_ship_visit/visit = SSsupply.trade_ship(ui_text(ship, 128))
@@ -384,7 +384,7 @@ GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
 	to_chat(user, span_notice("[visit.name]: [offer.last_reply]"))
 	return TRUE
 
-/obj/machinery/computer/supplycomp/proc/ui_act_trade_accept(datum/act/op/A, ship, offer)
+/obj/machinery/computer/supplycomp/proc/ui_act_trade_accept(datum/act/op/A, ship as text, offer as text) as num
 	var/mob/user = A.actor
 	supply_touched(A)
 	var/datum/trade_ship_visit/visit = SSsupply.trade_ship(ui_text(ship, 128))
@@ -396,7 +396,7 @@ GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
 	return TRUE
 
 /// req: the bid's buyer may be routed to by this console or this person, and the crate named is still there.
-/obj/machinery/computer/supplycomp/proc/market_route_ok(datum/act/op/A)
+/obj/machinery/computer/supplycomp/proc/market_route_ok(datum/act/op/A) /*returns: path*/
 	var/datum/cargo_market_bid/market_bid = SSsupply.market_bid(ui_text(A.arg("bid"), 128))
 	var/datum/cargo_market_counterparty/counterparty = SSsupply.market_counterparty(market_bid?.counterparty_id)
 	if(!can_trade_market(A.actor) && !has_faction_market_access(A.actor, counterparty?.faction_id))
@@ -405,7 +405,7 @@ GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
 		return MSG(supply/no_crate)
 	return null
 
-/obj/machinery/computer/supplycomp/proc/ui_act_market_route(datum/act/op/A, bid, crate)
+/obj/machinery/computer/supplycomp/proc/ui_act_market_route(datum/act/op/A, bid as text, crate as text) as num
 	var/mob/user = A.actor
 	supply_touched(A)
 	bid = ui_text(bid, 128)
@@ -418,19 +418,19 @@ GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
 // ---- ordering ----
 
 /// The pack a handle names, if it is one of the catalog's.
-/obj/machinery/computer/supplycomp/proc/catalog_pack_of(handle)
+/obj/machinery/computer/supplycomp/proc/catalog_pack_of(handle as text) as /datum
 	return ui_member(handle, SSsupply.catalog_packs(), /datum/supply_pack)
 
 /// The pack the button named (its `ref`).
-/obj/machinery/computer/supplycomp/proc/named_pack(datum/act/op/A)
+/obj/machinery/computer/supplycomp/proc/named_pack(datum/act/op/A) as /datum
 	return catalog_pack_of(A.arg("ref"))
 
 /// req: the button named (crate =) a pack of the catalog.
-/obj/machinery/computer/supplycomp/proc/crate_listed(datum/act/op/A)
+/obj/machinery/computer/supplycomp/proc/crate_listed(datum/act/op/A) /*returns: path*/
 	return catalog_pack_of(A.arg("crate")) ? null : /datum/msg/req_silent
 
 /// req: the pack may be ordered from this console now.
-/obj/machinery/computer/supplycomp/proc/pack_orderable(datum/act/op/A)
+/obj/machinery/computer/supplycomp/proc/pack_orderable(datum/act/op/A) /*returns: text|path*/
 	var/datum/supply_pack/S = named_pack(A)
 	if(!S)
 		return /datum/msg/req_silent
@@ -438,7 +438,7 @@ GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
 		return MSG(supply/pack_unavailable)
 	return requisition_wait()
 
-/obj/machinery/computer/supplycomp/proc/ui_act_view_crate(datum/act/op/A, crate)
+/obj/machinery/computer/supplycomp/proc/ui_act_view_crate(datum/act/op/A, crate as text) as num
 	supply_touched(A)
 	var/datum/supply_pack/P = catalog_pack_of(crate)
 	if(!P)
@@ -454,7 +454,7 @@ GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
 	tgui_modal_message(src, "view_crate", "", payload)
 	return TRUE
 
-/obj/machinery/computer/supplycomp/proc/ui_act_request_crate_multi(datum/act/op/A, ref, personal)
+/obj/machinery/computer/supplycomp/proc/ui_act_request_crate_multi(datum/act/op/A, ref as text, personal as num) as num
 	supply_touched(A)
 	var/amount = A.step_value("amount")
 	var/reason = A.step_value("reason")
@@ -463,7 +463,7 @@ GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
 		return
 	return request_crates(A.actor, S, reason, amount, !!personal)
 
-/obj/machinery/computer/supplycomp/proc/ui_act_request_crate(datum/act/op/A, ref, personal)
+/obj/machinery/computer/supplycomp/proc/ui_act_request_crate(datum/act/op/A, ref as text, personal as num) as num
 	supply_touched(A)
 	var/reason = A.step_value("reason")
 	var/datum/supply_pack/S = catalog_pack_of(ref)
@@ -472,7 +472,7 @@ GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
 	return request_crates(A.actor, S, reason, 1, !!personal)
 
 /// Files `amount` orders for S and prints one requisition form.
-/obj/machinery/computer/supplycomp/proc/request_crates(mob/user, datum/supply_pack/S, reason, amount, personal)
+/obj/machinery/computer/supplycomp/proc/request_crates(mob/user, datum/supply_pack/S, reason as text, amount as num, personal as num) as num
 	var/orders_created = 0
 	for(var/i in 1 to amount)
 		if(!SSsupply.create_order(S, user, reason, personal))
@@ -485,7 +485,7 @@ GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
 	COOLDOWN_START(src, reqtime, 0.5 SECONDS)
 	return TRUE
 
-/obj/machinery/computer/supplycomp/proc/print_requisition(mob/user, datum/supply_pack/S, reason, amount)
+/obj/machinery/computer/supplycomp/proc/print_requisition(mob/user, datum/supply_pack/S, reason as text, amount as num) as null
 	var/idname = "*None Provided*"
 	var/idrank = "*None Provided*"
 	if(ishuman(user))
@@ -514,23 +514,23 @@ GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
 // ---- the order list ----
 
 /// req: this console accepts orders.
-/obj/machinery/computer/supplycomp/proc/accepts_orders(datum/act/op/A)
+/obj/machinery/computer/supplycomp/proc/accepts_orders(datum/act/op/A) /*returns: path*/
 	return (authorization & SUP_ACCEPT_ORDERS) ? null : MSG(supply/no_orders)
 
 /// The order a handle names, if it is in the history.
-/obj/machinery/computer/supplycomp/proc/order_of(handle)
+/obj/machinery/computer/supplycomp/proc/order_of(handle as text) as /datum
 	return ui_member(handle, SSsupply.order_history_snapshot(), /datum/supply_order)
 
 /// The order the button named (its `ref`).
-/obj/machinery/computer/supplycomp/proc/named_order(datum/act/op/A)
+/obj/machinery/computer/supplycomp/proc/named_order(datum/act/op/A) as /datum
 	return order_of(A.arg("ref"))
 
 /// req: the button named an order of the history.
-/obj/machinery/computer/supplycomp/proc/order_listed(datum/act/op/A)
+/obj/machinery/computer/supplycomp/proc/order_listed(datum/act/op/A) /*returns: path*/
 	return named_order(A) ? null : /datum/msg/req_silent
 
 /// req: this person may approve the order from its budget.
-/obj/machinery/computer/supplycomp/proc/order_approvable(datum/act/op/A)
+/obj/machinery/computer/supplycomp/proc/order_approvable(datum/act/op/A) /*returns: path*/
 	var/datum/supply_order/O = named_order(A)
 	if(!O)
 		return /datum/msg/req_silent
@@ -539,31 +539,31 @@ GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
 	return null
 
 /// req: the button named a field of an order to edit.
-/obj/machinery/computer/supplycomp/proc/order_field_listed(datum/act/op/A)
+/obj/machinery/computer/supplycomp/proc/order_field_listed(datum/act/op/A) /*returns: path*/
 	return ui_choice(A.arg("edit"), GLOB.supply_order_fields) ? null : /datum/msg/req_silent
 
 /// The question of the new value (the field is the title).
-/obj/machinery/computer/supplycomp/proc/field_question(datum/act/op/A)
+/obj/machinery/computer/supplycomp/proc/field_question(datum/act/op/A) as text
 	return "[A.arg("edit")]"
 
 /// The default of the new value: what the window showed.
-/obj/machinery/computer/supplycomp/proc/field_default(datum/act/op/A)
+/obj/machinery/computer/supplycomp/proc/field_default(datum/act/op/A) as text
 	return ui_text(A.arg("default"))
 
-/obj/machinery/computer/supplycomp/proc/ui_act_edit_order_value(datum/act/op/A, ref, edit, default)
+/obj/machinery/computer/supplycomp/proc/ui_act_edit_order_value(datum/act/op/A, ref as text, edit as text, default) as num
 	supply_touched(A)
 	var/datum/supply_order/O = order_of(ref)
 	var/field = ui_choice(edit, GLOB.supply_order_fields)
-	var/new_val = A.step_value("value")
+	var/new_val = text_or_null(A.step_value("value"))
 	if(!O || !field || !new_val || !(authorization & SUP_ACCEPT_ORDERS))
 		return
 	switch(field)
 		if("Supply Pack")
-			O.name = text_or_null(new_val)
+			O.set_name(text_or_null(new_val))
 		if("Cost")
 			O.cost = ui_number(new_val, 0) || O.cost
 		if("Index")
-			O.index = ui_number(new_val, 0, round_to = 1) || O.index
+			O.set_index(ui_number(new_val, 0, round_to = 1) || O.index)
 		if("Reason")
 			O.set_comment(new_val)
 		if("Ordered by")
@@ -576,7 +576,7 @@ GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
 			O.set_approved_at(new_val)
 	return TRUE
 
-/obj/machinery/computer/supplycomp/proc/ui_act_approve_order(datum/act/op/A, ref)
+/obj/machinery/computer/supplycomp/proc/ui_act_approve_order(datum/act/op/A, ref as text) as num
 	supply_touched(A)
 	var/datum/supply_order/O = order_of(ref)
 	if(!O)
@@ -584,7 +584,7 @@ GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
 	SSsupply.approve_order(O, A.actor)
 	return TRUE
 
-/obj/machinery/computer/supplycomp/proc/ui_act_deny_order(datum/act/op/A, ref)
+/obj/machinery/computer/supplycomp/proc/ui_act_deny_order(datum/act/op/A, ref as text) as num
 	supply_touched(A)
 	var/datum/supply_order/O = order_of(ref)
 	if(!O)
@@ -592,7 +592,7 @@ GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
 	SSsupply.deny_order(O, A.actor)
 	return TRUE
 
-/obj/machinery/computer/supplycomp/proc/ui_act_delete_order(datum/act/op/A, ref)
+/obj/machinery/computer/supplycomp/proc/ui_act_delete_order(datum/act/op/A, ref as text) as num
 	supply_touched(A)
 	var/datum/supply_order/O = order_of(ref)
 	if(!O)
@@ -600,7 +600,7 @@ GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
 	SSsupply.delete_order(O, A.actor)
 	return TRUE
 
-/obj/machinery/computer/supplycomp/proc/ui_act_clear_all_requests(datum/act/op/A)
+/obj/machinery/computer/supplycomp/proc/ui_act_clear_all_requests(datum/act/op/A) as num
 	supply_touched(A)
 	SSsupply.deny_all_pending(A.actor)
 	return TRUE
@@ -608,28 +608,28 @@ GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
 // ---- the receipts ----
 
 /// The exported crate a handle names, if it is in the history.
-/obj/machinery/computer/supplycomp/proc/export_of(handle)
+/obj/machinery/computer/supplycomp/proc/export_of(handle as text) as /datum
 	return ui_member(handle, SSsupply.export_history_snapshot(), /datum/exported_crate)
 
 /// The exported crate the button named (its `ref`).
-/obj/machinery/computer/supplycomp/proc/named_export(datum/act/op/A)
+/obj/machinery/computer/supplycomp/proc/named_export(datum/act/op/A) as /datum
 	return export_of(A.arg("ref"))
 
 /// req: the button named a receipt of the history.
-/obj/machinery/computer/supplycomp/proc/export_listed(datum/act/op/A)
+/obj/machinery/computer/supplycomp/proc/export_listed(datum/act/op/A) /*returns: path*/
 	return named_export(A) ? null : /datum/msg/req_silent
 
 /// req: the button named a line of the receipt.
-/obj/machinery/computer/supplycomp/proc/export_row_listed(datum/act/op/A)
+/obj/machinery/computer/supplycomp/proc/export_row_listed(datum/act/op/A) /*returns: path*/
 	var/datum/exported_crate/E = named_export(A)
 	return (E && ui_number(A.arg("index"), 1, length(E.rows), round_to = 1)) ? null : /datum/msg/req_silent
 
 /// req: the button named a title field of a receipt to edit.
-/obj/machinery/computer/supplycomp/proc/export_field_listed(datum/act/op/A)
+/obj/machinery/computer/supplycomp/proc/export_field_listed(datum/act/op/A) /*returns: path*/
 	return ui_choice(A.arg("edit"), GLOB.supply_export_title_fields) ? null : /datum/msg/req_silent
 
 /// The default of a receipt line's new value: what the line holds for the chosen field.
-/obj/machinery/computer/supplycomp/proc/export_row_default(datum/act/op/A)
+/obj/machinery/computer/supplycomp/proc/export_row_default(datum/act/op/A) as text
 	var/datum/exported_crate/E = named_export(A)
 	var/index = E && ui_number(A.arg("index"), 1, length(E.rows), round_to = 1)
 	var/field = A.step_value("field")
@@ -639,10 +639,10 @@ GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
 	return islist(row) ? "[row[lowertext(field)]]" : null
 
 /// The question of a receipt line's new value: the chosen field.
-/obj/machinery/computer/supplycomp/proc/export_row_question(datum/act/op/A)
+/obj/machinery/computer/supplycomp/proc/export_row_question(datum/act/op/A) as text
 	return "[A.step_value("field")]"
 
-/obj/machinery/computer/supplycomp/proc/ui_act_export_edit_field(datum/act/op/A, ref, index)
+/obj/machinery/computer/supplycomp/proc/ui_act_export_edit_field(datum/act/op/A, ref as text, index as num) as num
 	supply_touched(A)
 	var/datum/exported_crate/E = export_of(ref)
 	index = E && ui_number(index, 1, length(E.rows), round_to = 1)
@@ -662,7 +662,7 @@ GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
 			row["value"] = ui_number(new_val, 0) || row["value"]
 	return TRUE
 
-/obj/machinery/computer/supplycomp/proc/ui_act_export_delete_field(datum/act/op/A, ref, index)
+/obj/machinery/computer/supplycomp/proc/ui_act_export_delete_field(datum/act/op/A, ref as text, index as num) as num
 	supply_touched(A)
 	var/datum/exported_crate/E = export_of(ref)
 	index = E && ui_number(index, 1, length(E.rows), round_to = 1)
@@ -671,7 +671,7 @@ GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
 	E.cut_rows(index, index + 1)
 	return TRUE
 
-/obj/machinery/computer/supplycomp/proc/ui_act_export_add_field(datum/act/op/A, ref)
+/obj/machinery/computer/supplycomp/proc/ui_act_export_add_field(datum/act/op/A, ref as text) as num
 	supply_touched(A)
 	var/datum/exported_crate/E = export_of(ref)
 	if(!E)
@@ -679,7 +679,7 @@ GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
 	SSsupply.add_export_item(E, A.actor)
 	return TRUE
 
-/obj/machinery/computer/supplycomp/proc/ui_act_export_edit(datum/act/op/A, ref, edit, default)
+/obj/machinery/computer/supplycomp/proc/ui_act_export_edit(datum/act/op/A, ref as text, edit as text, default) as num
 	supply_touched(A)
 	var/datum/exported_crate/E = export_of(ref)
 	var/field = ui_choice(edit, GLOB.supply_export_title_fields)
@@ -688,12 +688,12 @@ GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
 		return
 	switch(field)
 		if("Name")
-			E.name = text_or_null(new_val)
+			E.set_name(text_or_null(new_val))
 		if("Value")
 			E.set_value(ui_number(new_val, 0) || E.value)
 	return TRUE
 
-/obj/machinery/computer/supplycomp/proc/ui_act_export_delete(datum/act/op/A, ref)
+/obj/machinery/computer/supplycomp/proc/ui_act_export_delete(datum/act/op/A, ref as text) as num
 	supply_touched(A)
 	var/datum/exported_crate/E = export_of(ref)
 	if(!E)
@@ -704,11 +704,11 @@ GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
 // ---- the shuttle ----
 
 /// req: this console controls the shuttle.
-/obj/machinery/computer/supplycomp/proc/controls_shuttle(datum/act/op/A)
+/obj/machinery/computer/supplycomp/proc/controls_shuttle(datum/act/op/A) /*returns: path*/
 	return (authorization & SUP_SEND_SHUTTLE) ? null : MSG(supply/no_shuttle_control)
 
 /// req: the mode is one the window offers, and the shuttle may carry what it holds if it is sent away.
-/obj/machinery/computer/supplycomp/proc/shuttle_mode_ok(datum/act/op/A)
+/obj/machinery/computer/supplycomp/proc/shuttle_mode_ok(datum/act/op/A) /*returns: path*/
 	var/mode = ui_choice(A.arg("mode"), list("send_away", "send_to_station", "cancel_shuttle", "force_shuttle"))
 	if(!mode)
 		return /datum/msg/req_silent
@@ -717,7 +717,7 @@ GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
 		return MSG(supply/forbidden_cargo)
 	return null
 
-/obj/machinery/computer/supplycomp/proc/ui_act_send_shuttle(datum/act/op/A, mode)
+/obj/machinery/computer/supplycomp/proc/ui_act_send_shuttle(datum/act/op/A, mode as text) as num
 	var/mob/user = A.actor
 	supply_touched(A)
 	var/datum/shuttle/autodock/ferry/supply/shuttle = SSsupply.cargo_shuttle()
@@ -736,7 +736,7 @@ GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
 			return FALSE
 	return TRUE
 
-/obj/machinery/computer/supplycomp/proc/post_signal(command)
+/obj/machinery/computer/supplycomp/proc/post_signal(command as text) as null
 	var/datum/radio_frequency/frequency = SSradio.return_frequency(1435)
 
 	if(!frequency) return

@@ -26,14 +26,8 @@
 // 1. XGM string id → /datum/gas type lookup
 // =====================================================================
 
-/datum/gas_mixture/proc/get_xgm_id_for_gas(gas_id_string)
-	var/static/list/xgm_id_to_type
-	if (isnull(xgm_id_to_type))
-		xgm_id_to_type = list()
-		for (var/gas_path in subtypesof(/datum/gas))
-			var/datum/gas/gas_type = gas_path // typed only to read initial(); the list holds the path
-			xgm_id_to_type[initial(gas_type.id)] = gas_path
-	return xgm_id_to_type[gas_id_string]
+/datum/gas_mixture/proc/get_xgm_id_for_gas(gas_id_string /*: path|text */) /*returns: text|path*/
+	return gas_key_for_index(GAS_IDX(gas_id_string))
 
 
 // =====================================================================
@@ -42,7 +36,7 @@
 
 // XGM: adjust_gas_temp(gas_id, moles, temp) — add moles + their heat.
 // Weighted thermal energy: T_new = (n_old*T_old + n_new*T_new) / (n_old+n_new).
-/datum/gas_mixture/proc/adjust_gas_temp(gas_id, moles, temp, update = 1 as num)
+/datum/gas_mixture/proc/adjust_gas_temp(gas_id as text, moles as num, temp as num, update = 1 as num) as null
 	if (moles <= 0)
 		return
 	var/datum/gas/gas_type = istext(gas_id) ? get_xgm_id_for_gas(gas_id) : gas_id
@@ -56,7 +50,7 @@
 		heat_set(src, temp)
 
 // XGM: adjust_multi(g1, n1, g2, n2, ...) — variadic adjustment helper.
-/datum/gas_mixture/proc/adjust_multi(...)
+/datum/gas_mixture/proc/adjust_multi(...) as null
 	var/list/L = args
 	var/i = 1
 	while(i < length(L))
@@ -68,7 +62,7 @@
 
 // XGM: remove_volume(removed_volume) — remove a fraction by volume.
 // LINDA's remove(amount) takes moles. Equivalent: removed_volume / volume.
-/datum/gas_mixture/proc/remove_volume(removed_volume)
+/datum/gas_mixture/proc/remove_volume(removed_volume as num) as /datum/gas_mixture
 	var/volume = return_volume()
 	if (volume <= 0)
 		return null
@@ -81,7 +75,7 @@
 // /datum/gas_mixture/share_ratio impl in verdigris/atmos/src/gas/mixture.rs:279
 // exactly so the DM fallback and the auxmos byondapi-bound version produce
 // identical results.
-/datum/gas_mixture/proc/share_ratio(datum/gas_mixture/giver, ratio)
+/datum/gas_mixture/proc/share_ratio(datum/gas_mixture/giver, ratio as num) as null
 	if(!giver || ratio <= 0)
 		return
 	ratio = min(1, ratio)
@@ -110,19 +104,14 @@
 // gases.dm). GLOB.gas_data.flags[gas_id_string] gives the bitmask, populated
 // by /datum/xgm_gas_data/New() below.
 
-/datum/gas_mixture/proc/get_by_flag(flag) as num
-	if(!flag)
+/datum/gas_mixture/proc/get_by_flag(flag as num, custom_only = FALSE as num) as num
+	if(!flag || (custom_only && !length(GLOB.gas_data.custom_keys)))
 		return 0
-	. = 0
-	var/list/cached = get_gases()
-	for(var/datum/gas/g as anything in cached)
-		var/gas_id = initial(g.id)
-		if(GLOB.gas_data.flags[gas_id] & flag)
-			. += cached[g]
+	return vg_get_by_flag_hook(src, flag, custom_only)
 
 // XGM: remove moles of flag-matching gases up to `amount` total, proportionally.
 // Returns a /datum/gas_mixture containing only the removed moles.
-/datum/gas_mixture/proc/remove_by_flag(flag, amount) as /datum/gas_mixture
+/datum/gas_mixture/proc/remove_by_flag(flag as num, amount as num) as /datum/gas_mixture
 	if(!flag || amount <= 0)
 		return null
 	var/total_matching = get_by_flag(flag)
@@ -132,23 +121,15 @@
 	var/datum/gas_mixture/removed = new
 	heat_set(removed, return_temperature())
 	removed.set_volume(return_volume())
-	var/share_fraction = to_remove / total_matching
-	var/list/cached = get_gases()
-	for(var/datum/gas/g as anything in cached)
-		var/gas_id = initial(g.id)
-		if(!(GLOB.gas_data.flags[gas_id] & flag))
-			continue
-		var/share = cached[g] * share_fraction
-		adjust_moles(g, -share)
-		removed.set_moles(g, share)
+	vg_remove_by_flag_hook(src, removed, flag, to_remove)
 	return removed
 
 // XGM: iteration over present gases. Used by air alarms / scrubbers / analyzers
 // that expected the XGM string-keyed .gas[] dict.
-/datum/gas_mixture/proc/gas_ids()
+/datum/gas_mixture/proc/gas_ids() as /list /*returns: list(text)*/
 	. = list()
 	for(var/datum/gas/g as anything in get_gases())
-		. += initial(g.id)
+		. += gas_uid(g)
 
 // XGM: get_mass() — sum of moles × molar mass across all gases. Used by
 // gas thruster (code/modules/overmap/ships/engines/gas_thruster.dm) for
@@ -157,15 +138,15 @@
 	. = 0
 	var/list/cached = get_gases()
 	for(var/datum/gas/g as anything in cached)
-		var/gas_id = initial(g.id)
+		var/gas_id = gas_uid(g)
 		var/molar_mass = GLOB.gas_data.molar_mass[gas_id]
 		if(!molar_mass)
-			molar_mass = initial(g.specific_heat) * 0.05
+			molar_mass = GLOB.gas_data.specific_heat[gas_id] * 0.05
 		. += cached[g] * molar_mass
 
 // XGM: check_combustability() — true iff this mixture can burn (oxidizer + fuel
 // both present at meaningful levels). Used by gas thruster to gate exhaust ignition.
-/datum/gas_mixture/proc/check_combustability()
+/datum/gas_mixture/proc/check_combustability() as num
 	var/oxidizer = get_by_flag(XGM_GAS_OXIDIZER)
 	if(oxidizer < 0.5)
 		return FALSE
@@ -179,7 +160,7 @@
 
 // FLUFF code calls assume_gas(gas_id, moles, temp) directly on a TURF
 // expecting it to absorb the gas into the turf's air. Forward through.
-/turf/proc/assume_gas(gas_id, amount, temp) as num
+/turf/proc/assume_gas(gas_id as text, amount as num, temp as num) as num
 	var/datum/gas_mixture/air = return_air()
 	if(!air || amount <= 0)
 		return FALSE
@@ -200,7 +181,7 @@
 // case returns BLOCKED (= AIR_BLOCKED | ZONE_BLOCKED) for compatibility with
 // callers like aliens.dm that check `== BLOCKED`. Callers that mask with
 // `& AIR_BLOCKED` (gas_thruster) still get the right answer.
-/turf/proc/c_airblock(turf/T)
+/turf/proc/c_airblock(turf/T) as num
 	if(!T || T == src)
 		return 0
 	return SSair.air_blocked(src, T) ? BLOCKED : 0
@@ -209,7 +190,7 @@
 // Rust owns turf adjacency (built from DM air-block masks), so ask it: two turfs
 // share air only if both are registered face neighbours and neither blocks the
 // shared face.
-/datum/system/air/proc/air_blocked(turf/A, turf/B)
+/datum/system/air/proc/air_blocked(turf/A, turf/B) as num
 	if(!A || !B)
 		return TRUE
 	if(A == B)
@@ -222,7 +203,7 @@
 
 // ZAS: SSair.mark_for_update(T) — schedule a turf for zone-graph rebuild.
 // Republish the turf's air-block mask and re-register it.
-/datum/system/air/proc/mark_for_update(turf/T)
+/datum/system/air/proc/mark_for_update(turf/T) as null
 	if(!T)
 		return
 	T.air_update_turf(TRUE, FALSE)
@@ -230,7 +211,7 @@
 // ZAS: /atom/movable.update_nearby_tiles() — was called whenever an object
 // moved or changed state that could affect zone connectivity. Now: republish
 // the turf's air-block mask, since this atom may block or unblock a face.
-/atom/movable/proc/update_nearby_tiles(need_rebuild = 0 as num)
+/atom/movable/proc/update_nearby_tiles(need_rebuild = 0 as num) as num
 	var/turf/T = get_turf(src)
 	if(T && SSair?.initialized)
 		T.air_update_turf(TRUE, FALSE)
@@ -240,7 +221,7 @@
 // overlays through SSair's excited_group + per-turf update_visuals. FLUFF
 // callers that hand-poked the overlay list are no-ops; the LINDA cycle picks
 // up the change on the next process_cell.
-/turf/proc/update_graphic(list/graphic_add = null, list/graphic_remove = null)
+/turf/proc/update_graphic(list/graphic_add /*: list(/image) */ = null, list/graphic_remove /*: list(/image) */ = null) as num
 	return
 
 // /atom.CanZASPass(T, is_zone) — FLUFF atoms (doors, windows, mobs, transit
@@ -249,7 +230,7 @@
 // can_atmos_pass hook call this for objects with can_atmos_pass=ATMOS_PASS_PROC,
 // so the existing FLUFF CanZASPass overrides take effect under LINDA without
 // each needing a separate can_atmos_pass proc override.
-/atom/proc/CanZASPass(turf/T, is_zone)
+/atom/proc/CanZASPass(turf/T, is_zone as num) as num
 	return TRUE
 
 
@@ -259,17 +240,20 @@
 
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/xgm_gas_data)
 /datum/xgm_gas_data
-	var/list/name = list()
-	var/list/specific_heat = list()
-	var/list/molar_mass = list()
-	var/list/gases = list()
-	var/list/tile_overlay = list()
-	var/list/molar_specific_volume = list()
-	var/list/flags = list()
-	var/list/overlay_limit = list()
+	var/list/name = list() //: list(text = text)
+	var/list/specific_heat = list() //: list(text = num)
+	var/list/molar_mass = list() //: list(text = num)
+	var/list/gases = list() //: list(text = path|text)
+	var/list/custom_keys //: list(text)
+	var/list/custom_definitions //: list(text = text)
+	var/list/custom_luminosity //: list(text = num)
+	var/list/tile_overlay = list() //: list(text = text)
+	var/list/molar_specific_volume = list() //: list(text = num)
+	var/list/flags = list() //: list(text = num)
+	var/list/overlay_limit = list() //: list(text = num)
 	/// Rust turf visuals (update_visuals) reads GLOB.gas_data.overlays[GAS_ID + 1][vis_factor].
 	/// Positional by numeric gas ID; a null entry means the gas has no overlay.
-	var/list/overlays = new /list(GAS_ID_COUNT)
+	var/list/overlays = new /list(GAS_ID_COUNT) //: list(list(/obj/effect/overlay/gas)|null)
 
 // Real molar masses (kg/mol) for the LINDA-only /datum/gas subtypes that
 // don't have a matching /datum/decl/xgm_gas in code/defines/gases.dm. Real
@@ -278,7 +262,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/xgm_gas_data)
 // noble-class heavier, hydrogen-class lighter). Used by specific_entropy_gas
 // and gas_thruster.get_mass — wrong values silently distort pump power-draw
 // and exhaust thrust.
-GLOBAL_LIST_INIT(linda_only_molar_masses, list(
+GLOBAL_LIST_INIT(linda_only_molar_masses, list( //: list(text = num)
 	"water_vapor" = 0.018,        // H2O
 	"tritium" = 0.006,            // T2 (heavy hydrogen)
 	"hydrogen" = 0.002,           // H2
@@ -303,7 +287,7 @@ GLOBAL_LIST_INIT(linda_only_molar_masses, list(
 // metadata; we cross-index by id so XGM-shaped string-keyed lookups work.
 /datum/xgm_gas_data/New()
 	. = ..()
-	for(var/datum/decl/xgm_gas/d as anything in subtypesof(/datum/decl/xgm_gas))
+	for(var/datum/decl/xgm_gas/d /*: path /datum/decl/xgm_gas */ as anything in subtypesof(/datum/decl/xgm_gas))
 		var/id = initial(d.id)
 		if(!id)
 			continue
@@ -319,7 +303,7 @@ GLOBAL_LIST_INIT(linda_only_molar_masses, list(
 	// Use real molar masses from linda_only_molar_masses for accurate entropy
 	// and exhaust-mass calculations. Tag /tg/ tritium/plasma/etc. as flammable
 	// so get_by_flag(XGM_GAS_FUEL) sees them.
-	for(var/datum/gas/g as anything in subtypesof(/datum/gas))
+	for(var/datum/gas/g /*: path /datum/gas */ as anything in subtypesof(/datum/gas))
 		var/id = initial(g.id)
 		if(!id || name[id])
 			continue
@@ -346,7 +330,7 @@ GLOBAL_DATUM_INIT(gas_data, /datum/xgm_gas_data, new())
 // only reads 1..20, well within the fill list's range). Must run AFTER
 // meta_gas_list() has generated overlays (SSmapping ready) — SSair.Initialize
 // calls this.
-/proc/build_gas_data_overlays()
+/proc/build_gas_data_overlays() as null
 	if(!GLOB.gas_data || !GLOB.meta_gas_info)
 		return
 	for(var/gas_path in GLOB.meta_gas_info)
@@ -392,7 +376,7 @@ GLOBAL_DATUM_INIT(gas_data, /datum/xgm_gas_data, new())
 		. += n * gas_entropy(g, n, temperature, volume)
 	. /= n_total
 
-/datum/gas_mixture/proc/specific_entropy_gas(gas_id_or_type)
+/datum/gas_mixture/proc/specific_entropy_gas(gas_id_or_type /*: path */) as num
 	var/temperature = return_temperature()
 	var/volume = return_volume()
 	if(temperature <= 0 || volume <= 0)
@@ -406,8 +390,8 @@ GLOBAL_DATUM_INIT(gas_data, /datum/xgm_gas_data, new())
 	return gas_entropy(gas_type, n, temperature, volume)
 
 /// Molar entropy of `n` moles of one gas at `temperature` in `volume`, from values the caller already read.
-/datum/gas_mixture/proc/gas_entropy(datum/gas/gas_type, n, temperature, volume)
-	var/gas_id = initial(gas_type.id)
+/datum/gas_mixture/proc/gas_entropy(datum/gas/gas_type, n as num, temperature as num, volume as num) as num
+	var/gas_id = gas_uid(gas_type)
 	var/molar_mass = GLOB.gas_data.molar_mass[gas_id]
 	var/specific_heat = GLOB.gas_data.specific_heat[gas_id]
 	if(molar_mass <= 0 || specific_heat <= 0)
@@ -432,7 +416,7 @@ GLOBAL_DATUM_INIT(gas_data, /datum/xgm_gas_data, new())
 
 // pipeline_expansion: FLUFF pipe subtypes (pipe_base.dm:60+) override this to
 // enumerate network neighbors. Base no-op is the canonical declaration.
-/obj/machinery/atmospherics/proc/pipeline_expansion(datum/pipeline/net)
+/obj/machinery/atmospherics/proc/pipeline_expansion(datum/pipeline/net) as /list /*returns: list(/obj/machinery/atmospherics)*/
 	return list()
 
 // /datum/pipeline.building was a ZAS-era rebuild sentinel; zero
@@ -440,14 +424,14 @@ GLOBAL_DATUM_INIT(gas_data, /datum/xgm_gas_data, new())
 
 // FLUFF datum_pipeline.dm calls multiply() during gas rebalancing. LINDA's
 // gas_mixture has multiply as a byondapi binding; this forwards to it.
-/datum/gas_mixture/proc/multiply(num_val)
+/datum/gas_mixture/proc/multiply(num_val as num) as null
 	if(num_val == 1)
 		return
 	vg_multiply_hook(src, num_val)
 
 // /obj/item/tank exposed return_pressure as a forwarding method to air_contents.
 // Its temperature is its gas's: read air_contents.return_temperature().
-/obj/item/tank/proc/return_pressure()
+/obj/item/tank/proc/return_pressure() as num
 	if(air_contents)
 		return air_contents.return_pressure()
 	return 0
@@ -482,15 +466,19 @@ GLOBAL_DATUM_INIT(gas_data, /datum/xgm_gas_data, new())
 // is considered sealed.
 
 /mob/living/carbon/human/proc/pl_suit_protected() as num
-	var/obj/item/clothing/C = get_equipped_item(SLOT_ID_SUIT)
-	if(istype(C) && protection_of(C).permeability <= 0.1)
-		return TRUE
+	var/obj/item/equipped_item = get_equipped_item(SLOT_ID_SUIT)
+	if(istype(equipped_item, /obj/item/clothing))
+		var/obj/item/clothing/C = equipped_item
+		if(protection_of(C).permeability <= 0.1)
+			return TRUE
 	return FALSE
 
 /mob/living/carbon/human/proc/pl_head_protected() as num
-	var/obj/item/clothing/C = get_equipped_item(SLOT_ID_HEAD)
-	if(istype(C) && protection_of(C).permeability <= 0.1)
-		return TRUE
+	var/obj/item/equipped_item = get_equipped_item(SLOT_ID_HEAD)
+	if(istype(equipped_item, /obj/item/clothing))
+		var/obj/item/clothing/C = equipped_item
+		if(protection_of(C).permeability <= 0.1)
+			return TRUE
 	return FALSE
 
 
@@ -500,11 +488,11 @@ GLOBAL_DATUM_INIT(gas_data, /datum/xgm_gas_data, new())
 //
 // /turf/open implementations live in linda_turf_air.dm. These base no-ops
 // catch calls on /turf (walls, untyped) so untyped turf var references compile.
-/turf/proc/lingering_fire()
+/turf/proc/lingering_fire() as /obj/effect/hotspot
 	return null
-/turf/proc/feed_lingering_fire(intensity = 1 as num)
+/turf/proc/feed_lingering_fire(intensity = 1 as num) as null
 	return
-/turf/proc/create_fire(temp = T0C + 300)
+/turf/proc/create_fire(temp = T0C + 300 as num) as null
 	return
 
 // gas id -> gas type path, on the round-long gas data singleton.

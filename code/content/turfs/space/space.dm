@@ -23,7 +23,7 @@
 	var/forced_dirs = 0 as num //Force this one to pretend it's an overedge turf
 
 /// Starlight and the edge/dust sprite, picked from the turf's position.
-/turf/space/proc/space_appearance()
+/turf/space/proc/space_appearance() as null
 	PRIVATE_PROC(TRUE)
 	if(SSskybox.starlight_value()) // the config value, read once per load by the skybox system, not once per turf
 		update_starlight()
@@ -55,13 +55,13 @@
 		appearance = sky.mapedge_appearance("[my_edge]")
 	else //Dust
 		var/dust = ((x + y) ^ ~(x * y) + z) % 25
-		var/list/dust_by_index = sky.dust_appearance_index()
+		var/list/dust_by_index /*: list(/mutable_appearance) */ = sky.dust_appearance_index()
 		if(dust >= 0 && dust < length(dust_by_index))
 			appearance = dust_by_index[dust + 1]
 		else
 			appearance = sky.dust_appearance("[dust]")
 
-/turf/space/proc/toggle_transit(direction)
+/turf/space/proc/toggle_transit(direction as num) as null
 	if(edge) //Not a great way to do this yet. Maybe we'll come up with one. We could pre-make sprites... or tile the overlay over it?
 		return
 
@@ -102,8 +102,9 @@
 /turf/space/is_solid_structure()
 	return locate(/obj/structure/lattice, src) //counts as solid structure if it has a lattice
 
-/turf/space/proc/update_starlight()
-	if(locate_in_list(orange(src,1), /turf/simulated))
+/turf/space/proc/update_starlight() as null
+	// The neighbours through the continuous exterior's seams (exterior_turfs_around(): the plain one-tile ring with no live route).
+	if(locate_in_list(exterior_turfs_around(src), /turf/simulated))
 		set_glow(src, GLOW(CONFIG_GET(number/starlight), null, null))
 	else if(glow_of(src).range) // Only a former edge needs its source cleared.
 		set_glow(src, GLOW(0, null, null))
@@ -130,25 +131,25 @@ MSG_DEF_SELF(space/no_ceiling_hole, span_warning("There aren't any holes in the 
 MSG_DEF_SELF(space/no_ceiling_anchor, span_warning("There's nothing to attach the ceiling to!"))
 
 /// Condition: a lattice is on this turf.
-/turf/space/proc/has_lattice(datum/act/op/A)
+/turf/space/proc/has_lattice(datum/act/op/A) as num
 	return !isnull(locate(/obj/structure/lattice, src))
 
 /// Requirement: plating needs a lattice to rest on.
-/turf/space/proc/lattice_support(datum/act/op/A)
+/turf/space/proc/lattice_support(datum/act/op/A) /*returns: path*/
 	return has_lattice(A) ? null : MSG(space/needs_support)
 
-/turf/space/proc/build_lattice(datum/act/op/A)
+/turf/space/proc/build_lattice(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("Constructing support lattice ..."))
 	play_sfx(src, SFX_WEAPONS_GENHIT)
 	ReplaceWithLattice()
 	return OP_OK
 
-/turf/space/proc/upgrade_lattice(datum/act/op/A)
+/turf/space/proc/upgrade_lattice(datum/act/op/A) as num
 	var/obj/structure/lattice/L = locate(/obj/structure/lattice, src)
 	L?.upgrade(A.held, A.actor)
 	return OP_OK
 
-/turf/space/proc/plate(datum/act/op/A)
+/turf/space/proc/plate(datum/act/op/A) as num
 	var/obj/structure/lattice/L = locate(/obj/structure/lattice, src)
 	spent(L, A.actor)
 	play_sfx(src, SFX_WEAPONS_GENHIT)
@@ -156,15 +157,15 @@ MSG_DEF_SELF(space/no_ceiling_anchor, span_warning("There's nothing to attach th
 	return OP_OK
 
 /// Requirement: the level map joins this level to one above.
-/turf/space/proc/ceiling_level_above(datum/act/op/A)
+/turf/space/proc/ceiling_level_above(datum/act/op/A) /*returns: path*/
 	return HasAbove(z) ? null : MSG(space/no_level_above)
 
 /// Requirement: the turf above is open (a hole to patch).
-/turf/space/proc/ceiling_hole_above(datum/act/op/A)
+/turf/space/proc/ceiling_hole_above(datum/act/op/A) /*returns: path*/
 	return isopenturf(GetAbove(src)) ? null : MSG(space/no_ceiling_hole)
 
 /// Requirement: the patch attaches to a floor or wall beside the hole; no floating floors.
-/turf/space/proc/ceiling_anchor_above(datum/act/op/A)
+/turf/space/proc/ceiling_anchor_above(datum/act/op/A) /*returns: path*/
 	var/turf/T = GetAbove(src)
 	if(T && (locate_in_list(T.CardinalTurfs(), /turf/simulated/floor) || locate_in_list(T.CardinalTurfs(), /turf/simulated/wall)))
 		return null
@@ -172,7 +173,7 @@ MSG_DEF_SELF(space/no_ceiling_anchor, span_warning("There's nothing to attach th
 
 /// Roofing costs 1:1 with a lattice and its plating. Space has no weather of the sort planets with atmospheres do; if that changes, take the rest of the
 /// roofing code from code/content/turfs/simulated/floor_attackby.dm.
-/turf/space/proc/patch_ceiling(datum/act/op/A)
+/turf/space/proc/patch_ceiling(datum/act/op/A) as num
 	var/turf/T = GetAbove(src)
 	T.ReplaceWithLattice()
 	T.ChangeTurf(/turf/simulated/floor)
@@ -182,6 +183,11 @@ MSG_DEF_SELF(space/no_ceiling_anchor, span_warning("There's nothing to attach th
 
 /turf/space/Entered(atom/movable/A)
 	. = ..()
+
+	// Continuous exterior space (opt-in, code/world/systems/mapping_exterior.dm): a thing put on a seam without a step goes to the cell it
+	// stands for, before the old edge; with no live route the list is empty and the old edge below runs as it always has.
+	if(length(GLOB.exterior_route_levels) && A && exterior_seam_catch(src, A))
+		return
 
 	if(edge && ticker_mode() && !density) // !density so 'fake' space turfs don't fling ghosts everywhere
 		if(isliving(A))
@@ -197,7 +203,7 @@ MSG_DEF_SELF(space/no_ceiling_anchor, span_warning("There's nothing to attach th
 		else
 			A?.touch_map_edge()
 
-/turf/space/proc/Sandbox_Spacemove(atom/movable/A as mob|obj)
+/turf/space/proc/Sandbox_Spacemove(atom/movable/A as mob|obj) as null
 	var/cur_x
 	var/cur_y
 	var/next_x
@@ -274,5 +280,5 @@ MSG_DEF_SELF(space/no_ceiling_anchor, span_warning("There's nothing to attach th
 				A.loc.Entered(A)
 	return
 
-/turf/space/ChangeTurf(turf/N, tell_universe, force_lighting_update, preserve_outdoors)
+/turf/space/ChangeTurf(turf/N /*: path /turf */, tell_universe as num, force_lighting_update as num, preserve_outdoors as num)
 	return ..(N, tell_universe, 1, preserve_outdoors)

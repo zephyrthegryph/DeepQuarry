@@ -8,6 +8,6 @@
 	color = "#302000"
 	nutrition = 5
 
-/datum/reagent/drink/hell_ramen/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/drink/hell_ramen/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	handle_spicy(M, alien, removed)

@@ -389,9 +389,10 @@ mod tests {
         owner.remember(
             configuration.clone(),
             crate::runner_host::resources::Hint {
-                pair: 7,
+                native: None,
+                pair: Some(7),
                 manifest: std::sync::Arc::new(manifest.clone()),
-                outputs: Arc::new(InputSnapshot::new(0)),
+                outputs: Some(Arc::new(InputSnapshot::new(0))),
             },
         );
         let retained = owner.hint(&configuration).unwrap();
@@ -564,13 +565,14 @@ mod tests {
         owner.remember(
             next.clone(),
             crate::runner_host::resources::Hint {
-                pair: 8,
+                native: None,
+                pair: Some(8),
                 manifest: std::sync::Arc::new(manifest),
-                outputs: Arc::new(InputSnapshot::new(0)),
+                outputs: Some(Arc::new(InputSnapshot::new(0))),
             },
         );
         assert!(owner.hint(&configuration).is_none());
-        assert_eq!(owner.hint(&next).unwrap().pair, 8);
+        assert_eq!(owner.hint(&next).unwrap().pair, Some(8));
         drop(retained);
         assert!(old.upgrade().is_none());
     }

@@ -5,12 +5,12 @@
 	icon_state = "signmaker"
 	item_state = "electronic"
 	w_class = ITEMSIZE_SMALL
-	var/list/signs
+	var/list/signs //: list(/obj/structure/holosign)
 	var/max_signs = 10 as num
 	var/creation_time = 0 as num //time to create a holosign in deciseconds.
 	var/holosign_type = /obj/structure/holosign/wetsign //: path
 
-/obj/item/holosign_creator/proc/create_sign(mob/user, turf/T, waited = TRUE)
+/obj/item/holosign_creator/proc/create_sign(mob/user, turf/T, waited = TRUE as num) as null
 	if(waited)
 		if(length(signs) >= max_signs)
 			return
@@ -19,7 +19,7 @@
 	var/obj/structure/holosign/H = new holosign_type(T, src)
 	to_chat(user, span_notice("You create \a [H] with [src]."))
 
-/obj/item/holosign_creator/afterattack(atom/target, mob/user, clickchain_flags, list/params)
+/obj/item/holosign_creator/afterattack(atom/target, mob/user, clickchain_flags as num, list/params /*: list(text = json) */)
 	. = ..()
 	if(!check_allowed_items(target, 1))
 		return
@@ -50,15 +50,15 @@ CAPABILITIES(/obj/item/holosign_creator)
 	op("clear_holograms", in_hand(), then(PROC_REF(clear_holograms)))
 
 /// How long projecting a sign takes.
-/obj/item/holosign_creator/proc/project_wait(datum/act/op/A)
+/obj/item/holosign_creator/proc/project_wait(datum/act/op/A) as num
 	return creation_time
 
-/obj/item/holosign_creator/proc/project_done(datum/act/op/A)
+/obj/item/holosign_creator/proc/project_done(datum/act/op/A) as num
 	create_sign(A.actor, A.arg("spot"))
 	return OP_OK
 
 /// Clear only this projector's current signs through their existing checked consumption path.
-/obj/item/holosign_creator/proc/clear_holograms(datum/act/op/A)
+/obj/item/holosign_creator/proc/clear_holograms(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(length(signs))
 		for(var/obj/structure/holosign/H as anything in signs.Copy())

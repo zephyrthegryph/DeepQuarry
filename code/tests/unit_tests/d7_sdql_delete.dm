@@ -3,7 +3,7 @@ GLOBAL_LIST_EMPTY(d7_endings)
 /obj/item/pen/fixture_d7_delete_probe
 CAPABILITIES(/obj/item/pen/fixture_d7_delete_probe)
 	on_ending(PROC_REF(record_admin_ending))
-/obj/item/pen/fixture_d7_delete_probe/proc/record_admin_ending(cause, datum/by)
+/obj/item/pen/fixture_d7_delete_probe/proc/record_admin_ending(cause, datum/by) as null
 	GLOB.d7_endings += list(list(cause, by))
 
 /datum/unit_test/d7_sdql_delete/Run()
@@ -28,7 +28,7 @@ CAPABILITIES(/obj/item/pen/fixture_d7_delete_probe)
 	TEST_ASSERT_EQUAL(ending[1], END_ENGINE, "Administrative deletion preserves qdel's original engine cause")
 	TEST_ASSERT_NULL(ending[2], "Administrative deletion preserves the original unassigned ending source")
 
-/datum/unit_test/d7_sdql_delete/proc/query_finished(datum/SDQL2_query/query)
+/datum/unit_test/d7_sdql_delete/proc/query_finished(datum/SDQL2_query/query) as num
 	return !QDELETED(query) && query.finished
 
 /// Real input/menu projection of the static table's formerly interleaved bindings.

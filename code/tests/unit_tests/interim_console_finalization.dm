@@ -1,5 +1,5 @@
 /// Complete current non-machine frame edges without inventing new construction forms.
-/datum/unit_test/proc/interim_finish_console_frame(board_type, alarm)
+/datum/unit_test/proc/interim_finish_console_frame(board_type /*: path|text */, alarm as num) as null
 	var/turf/T = test_floor()
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, T)
 	actor.enable_godmode()

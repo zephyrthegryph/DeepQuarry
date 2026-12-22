@@ -1,4 +1,4 @@
-/mob/living/simple_mob/slime/xenobio/amber/get_mechanics_info(list/additional_information)
+/mob/living/simple_mob/slime/xenobio/amber/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This slime feeds nearby entities passively while it is alive. This can cause uncontrollable \
 	slime growth and reproduction if not kept in check. The amber slime cannot feed itself, but can be fed by other amber slimes.") + additional_information)
 
@@ -24,8 +24,8 @@
 		src.feed_aura()
 	..()
 
-/mob/living/simple_mob/slime/xenobio/amber/proc/feed_aura()
-	for(var/mob/living/L in view(1, src))
+/mob/living/simple_mob/slime/xenobio/amber/proc/feed_aura() as null
+	for(var/mob/living/L in exterior_seen(1, src))
 		if(L.stat == DEAD || !IIsAlly(L))
 			continue
 		if(L == src || istype(L, /mob/living/simple_mob/slime/xenobio/amber)) // Don't feed themselves, or it is impossible to stop infinite slimes without killing all of the ambers.

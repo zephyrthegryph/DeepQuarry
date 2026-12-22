@@ -15,7 +15,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_HIGHREFINED
 	industrial_use = REFINERYEXPORT_REASON_MEDSCI
 
-/datum/reagent/souldew/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/souldew/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	var/chem_effective = 1 * M.species.chem_strength_heal
 	if(M.stat == DEAD)
 		// Only works on the dead, which a continuous tag can't express: mends directly.

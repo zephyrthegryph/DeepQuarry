@@ -2,7 +2,7 @@
 // ear_secondary_colors, tail_style, wing_style migrated to /datum/preference subtypes.
 // bgstate_options moved onto /datum/preference/text/human/bgstate as bgstate_choices.
 // Sanitize ear/wing/tail styles
-/datum/preferences/proc/get_available_styles(style_list)
+/datum/preferences/proc/get_available_styles(style_list) as /list /*returns: list(text = /datum/sprite_accessory|null)*/
 	. = list("Normal" = null)
 	var/pref_species = read_preference(/datum/preference/choiced/species)
 	for(var/path in style_list)
@@ -20,7 +20,7 @@
 			continue
 		.[instance.name] = instance
 
-/datum/preferences/proc/mass_edit_marking_list(marking, change_on = TRUE, change_color = TRUE, marking_value = null, on = TRUE, color = "#000000")
+/datum/preferences/proc/mass_edit_marking_list(marking, change_on /*: num */ = TRUE, change_color /*: num */ = TRUE, marking_value = null, on = TRUE, color = "#000000") as /list /*returns: list(text = json)*/
 	var/datum/sprite_accessory/marking/mark_datum = GLOB.body_marking_styles_list[marking]
 	// A new marking gets its own zone table: editing the accessory's shared body_parts list in place turned it into this
 	// character's zone -> state table for every player (and the window's catalog then listed states, not parts).

@@ -20,7 +20,7 @@
 	deployed = TRUE
 
 
-/obj/item/beartrap/proc/can_use(mob/user)
+/obj/item/beartrap/proc/can_use(mob/user) as num
 	return (user.IsAdvancedToolUser() && !issilicon(user) && !user.stat && !user.restrained())
 
 MSG_DEF(beartrap/deploying, "You begin deploying %T%!", "%U% starts to deploy %T%.")
@@ -42,16 +42,16 @@ CAPABILITIES(/obj/item/beartrap)
 		begins(MSG(beartrap/disarming), blind = "You hear a latch click followed by the slow creaking of a spring."), plays(SFX_MACHINES_CLICK, at_start = TRUE), wait(6 SECONDS),
 		then(PROC_REF(disarm_trap)), says(MSG(beartrap/disarmed)))
 
-/obj/item/beartrap/proc/can_deploy(datum/act/op/A)
+/obj/item/beartrap/proc/can_deploy(datum/act/op/A) /*returns: path*/
 	return (!deployed && can_use(A.actor)) ? null : /datum/msg/req_silent
 
-/obj/item/beartrap/proc/can_free(datum/act/op/A)
+/obj/item/beartrap/proc/can_free(datum/act/op/A) as num
 	return has_buckled_mobs() && can_use(A.actor)
 
-/obj/item/beartrap/proc/can_disarm(datum/act/op/A)
+/obj/item/beartrap/proc/can_disarm(datum/act/op/A) as num
 	return !has_buckled_mobs() && deployed && can_use(A.actor)
 
-/obj/item/beartrap/proc/deploy_trap(datum/act/op/A)
+/obj/item/beartrap/proc/deploy_trap(datum/act/op/A) as null
 	var/mob/user = A.actor
 	play_sfx(src, SFX_MACHINES_CLICK, 1.4)
 
@@ -61,23 +61,23 @@ CAPABILITIES(/obj/item/beartrap)
 	log_and_message_admins("has set up a [name] at \the [get_area(loc)]", user)
 
 /// The lines of the freeing name the one who is caught.
-/obj/item/beartrap/proc/freeing_text(datum/act/op/A)
+/obj/item/beartrap/proc/freeing_text(datum/act/op/A) as /list /*returns: list(text)*/
 	var/victims = english_list(buckled_mob_list())
 	return msg_text(span_notice("You carefully begin to free [victims] from %T%."), span_notice("%U% begins freeing [victims] from %T%."))
 
-/obj/item/beartrap/proc/freed_text(datum/act/op/A)
+/obj/item/beartrap/proc/freed_text(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text(null, span_notice("The one caught has been freed from %T% by %U%."))
 
-/obj/item/beartrap/proc/free_victim(datum/act/op/A)
+/obj/item/beartrap/proc/free_victim(datum/act/op/A) as null
 	for(var/mob/victim in src?.buckled_mob_list())
 		unbuckle_mob(victim)
 	set_anchored(FALSE)
 
-/obj/item/beartrap/proc/disarm_trap(datum/act/op/A)
+/obj/item/beartrap/proc/disarm_trap(datum/act/op/A) as null
 	set_deployed(FALSE)
 	set_anchored(FALSE)
 
-/obj/item/beartrap/proc/attack_mob(mob/living/L)
+/obj/item/beartrap/proc/attack_mob(mob/living/L) as num
 
 	var/target_zone
 	if(L.lying)
@@ -171,7 +171,7 @@ CAPABILITIES(/obj/item/beartrap)
 	thrown_force_divisor = 0.25
 
 
-/obj/item/material/barbedwire/set_material(new_material)
+/obj/item/material/barbedwire/set_material(new_material as text)
 	..()
 
 	if(!QDELETED(src))
@@ -179,7 +179,7 @@ CAPABILITIES(/obj/item/beartrap)
 		update_integrity(max_integrity)
 		name = (material.edge_damage() * force_divisor > 15) ?  "[material.display_name] razor wire" : "[material.display_name] [initial(name)]"
 
-/obj/item/material/barbedwire/proc/can_use(mob/user)
+/obj/item/material/barbedwire/proc/can_use(mob/user) as num
 	return (user.IsAdvancedToolUser() && !issilicon(user) && !user.stat && !user.restrained())
 
 MSG_DEF(barbedwire/deploying, "You begin deploying %T%!", "%U% starts to deploy %T%.")
@@ -201,20 +201,20 @@ CAPABILITIES(/obj/item/material/barbedwire)
 	// a hit wears the coil, then the material's own repair still has its turn
 	op("barbedwire_hit", item(/obj/item), priority(OP_PRIORITY_PART + 1), then(PROC_REF(barbedwire_interaction_item)))
 
-/obj/item/material/barbedwire/proc/can_deploy(datum/act/op/A)
+/obj/item/material/barbedwire/proc/can_deploy(datum/act/op/A) /*returns: path*/
 	return (!anchored && can_use(A.actor)) ? null : /datum/msg/req_silent
 
-/obj/item/material/barbedwire/proc/can_collect(datum/act/op/A)
+/obj/item/material/barbedwire/proc/can_collect(datum/act/op/A) as num
 	return anchored && can_use(A.actor)
 
 /// Collecting takes as long as the coil's wear says.
-/obj/item/material/barbedwire/proc/collect_time(datum/act/A)
+/obj/item/material/barbedwire/proc/collect_time(datum/act/A) as num
 	return get_integrity() / MATERIAL_WEAR_UNIT
 
-/obj/item/material/barbedwire/proc/collect_wire(datum/act/op/A)
+/obj/item/material/barbedwire/proc/collect_wire(datum/act/op/A) as null
 	set_anchored(FALSE)
 
-/obj/item/material/barbedwire/proc/deploy_wire(datum/act/op/A)
+/obj/item/material/barbedwire/proc/deploy_wire(datum/act/op/A) as null
 	var/mob/user = A.actor
 	play_sfx(src, SFX_ITEMS_WIRECUTTER, 0.7)
 	after(src, 0.2 SECONDS, GLOBAL_PROC_REF(playsound), key = "deploy_sound", with = list(src, 'sound/items/Wirecutter.ogg', 40, 1))
@@ -223,7 +223,7 @@ CAPABILITIES(/obj/item/material/barbedwire)
 	set_anchored(TRUE)
 
 /// Old attackby: wear from being hit, then falls through as its ..() did.
-/obj/item/material/barbedwire/proc/barbedwire_interaction_item(datum/act/op/A)
+/obj/item/material/barbedwire/proc/barbedwire_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(!istype(W))
@@ -243,7 +243,7 @@ CAPABILITIES(/obj/item/material/barbedwire)
 
 	return OP_DECLINE
 
-/obj/item/material/barbedwire/proc/wirecutter_used(datum/act/op/A)
+/obj/item/material/barbedwire/proc/wirecutter_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(!istype(tool))
@@ -284,7 +284,7 @@ CAPABILITIES(/obj/item/material/barbedwire)
 			attack_mob(L)
 	..()
 
-/obj/item/material/barbedwire/proc/shock(mob/user as mob, prb, target_zone = BP_TORSO)
+/obj/item/material/barbedwire/proc/shock(mob/user as mob, prb as num, target_zone = BP_TORSO as text) as num
 	if(!anchored || get_integrity() <= 0)		// anchored/destroyed grilles are never connected
 		return 0
 	if(material.conductivity <= 0)
@@ -325,7 +325,7 @@ CAPABILITIES(/obj/item/material/barbedwire)
 			return 0
 	return 0
 
-/obj/item/material/barbedwire/proc/attack_mob(mob/living/L)
+/obj/item/material/barbedwire/proc/attack_mob(mob/living/L) as null
 	var/target_zone
 	if(L.lying)
 		target_zone = ran_zone()
@@ -363,7 +363,7 @@ CAPABILITIES(/obj/item/material/barbedwire)
 
 		to_chat(H, span_danger("You step directly on \the [src]!"), type = MESSAGE_TYPE_WARNING)
 
-		var/list/check = list(BP_L_FOOT, BP_R_FOOT)
+		var/list/check /*: list(text) */ = list(BP_L_FOOT, BP_R_FOOT)
 		while(check.len)
 			var/picked = pick(check)
 			var/obj/item/organ/external/affecting = H.get_organ(picked)
@@ -403,7 +403,7 @@ CAPABILITIES(/obj/item/material/barbedwire)
 			revoke(H, granted_verb(/mob/living/proc/shred_limb_temp), src)
 	..()
 
-/obj/item/beartrap/dropped(mob/user, equipping, slot)
+/obj/item/beartrap/dropped(mob/user, equipping as num, slot as text)
 	if(user)
 		revoke(user, granted_verb(/mob/living/proc/shred_limb_temp), src)
 	..()

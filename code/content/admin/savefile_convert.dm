@@ -13,7 +13,7 @@
  */
 
 /// Returns the base save directory for a given ckey.
-/proc/get_player_save_dir(ckey)
+/proc/get_player_save_dir(ckey as text) as text
 	return "data/player_saves/[copytext(ckey, 1, 2)]/[ckey]"
 
 ADMIN_VERB(admin_convert_savefile, R_ADMIN, "Convert Player Savefile", "Convert a player's preferences.sav to preferences.json or vice versa. Player must be logged off.", ADMIN_CATEGORY_SERVER_ADMIN)
@@ -26,41 +26,41 @@ ADMIN_VERB(admin_convert_savefile, R_ADMIN, "Convert Player Savefile", "Convert 
 
 /datum/admin_save_conversion_review
 	var/tmp/mob/actor
-	var/client_ckey
+	var/client_ckey as text|null
 	var/stage = 0 as num
-	var/target_text
-	var/direction
-	var/confirmation
+	var/target_text //: text|null
+	var/direction //: text|null
+	var/confirmation //: text|null
 
 CAPABILITIES(/datum/admin_save_conversion_review)
 	ref_one(nameof(actor), /mob)
 
-/datum/admin_save_conversion_review/proc/refusal()
+/datum/admin_save_conversion_review/proc/refusal() as text
 	if(QDELETED(actor) || !GLOB.directory[client_ckey])
 		return "The requesting administrator is no longer available."
 
-/datum/admin_save_conversion_review/proc/run_step()
+/datum/admin_save_conversion_review/proc/run_step() as null
 	var/datum/result/result = safe_call(PROC_REF(replay))
 	if(!result.ok)
 		stack_trace("om flow admin_convert_savefile continuation: [result.error]")
 	if(!result.ok || result.value != TRUE)
 		retire()
 
-/datum/admin_save_conversion_review/proc/answered(datum/act/request/context)
+/datum/admin_save_conversion_review/proc/answered(datum/act/request/context) as null
 	if(!context.answer)
 		retire()
 		return
 	switch(stage)
 		if(0)
-			target_text = context.request.value
+			target_text = text_or_null(context.request.value)
 		if(1)
-			direction = context.request.value
+			direction = text_or_null(context.request.value)
 		if(2)
-			confirmation = context.request.value
+			confirmation = text_or_null(context.request.value)
 	stage++
 	run_step()
 
-/datum/admin_save_conversion_review/proc/replay()
+/datum/admin_save_conversion_review/proc/replay() as num
 	var/client/user = GLOB.directory[client_ckey]
 	if(!user || QDELETED(user.mob))
 		return
@@ -103,7 +103,7 @@ CAPABILITIES(/datum/admin_save_conversion_review)
 		return
 
 	// Let the admin pick the conversion direction.
-	var/list/options = list()
+	var/list/options /*: list(text) */ = list()
 	if(has_sav)
 		options += "preferences.sav -> preferences.json"
 	if(has_json)
@@ -177,7 +177,7 @@ CAPABILITIES(/datum/admin_save_conversion_review)
 		log_and_message_admins("converted [target_ckey]'s preferences.json to preferences.sav", user)
 		to_chat(user, span_filter_adminlog("Done. [target_ckey]'s preferences.json has been converted to preferences.sav."))
 
-/datum/admin_save_conversion_review/proc/retire()
+/datum/admin_save_conversion_review/proc/retire() as null
 	spent(src)
 
 /datum/prompt/text/admin_convert_ckey

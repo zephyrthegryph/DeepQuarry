@@ -32,28 +32,27 @@ CAPABILITIES(/datum/game_panel)
 		"master_mode" = GLOB.master_mode,
 	)
 
-/datum/game_panel/proc/ui_gate(datum/act/op/A)
+/datum/game_panel/proc/ui_gate(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!owner_admin || !user?.client || !check_rights_for(user.client, R_ADMIN))
 		return FALSE
 	return TRUE
 
-/datum/game_panel/proc/ui_act_change_mode(datum/act/op/A)
+/datum/game_panel/proc/ui_act_change_mode(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
 	owner_admin.topic_internal(user, list("c_mode" = "1"))
-	SStgui.update_uis(src)
 	return TRUE
 
-/datum/game_panel/proc/ui_act_spawn_panel(datum/act/op/A)
+/datum/game_panel/proc/ui_act_spawn_panel(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
 	owner_admin.topic_internal(user, list("spawn_panel" = "1"))
 	return TRUE
 
-/datum/game_panel/proc/ui_act_vsc(datum/act/op/A, setting_arg)
+/datum/game_panel/proc/ui_act_vsc(datum/act/op/A, setting_arg as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -64,7 +63,7 @@ CAPABILITIES(/datum/game_panel)
 /datum/admins
 	var/datum/game_panel/tgui_game_panel
 
-/datum/admins/proc/open_game_panel(mob/user)
+/datum/admins/proc/open_game_panel(mob/user) as null
 	if(!tgui_game_panel)
 		rel_set(src, nameof(tgui_game_panel), new /datum/game_panel(src))
 	tgui_game_panel.tgui_interact(user)

@@ -20,7 +20,7 @@ CAPABILITIES(/obj/item/fixture_pred_test/knife)
 /obj/item/fixture_pred_test/welder/advanced
 	tool_qualities = list(TOOL_WELDER = 2)
 
-/obj/item/fixture_pred_test/proc/fixture_pred_is_ready(datum/act/op/A)
+/obj/item/fixture_pred_test/proc/fixture_pred_is_ready(datum/act/op/A) as text
 	return ready ? null : "it isn't ready"
 
 /obj/item/fixture_pred_test/override_ready
@@ -41,16 +41,16 @@ CAPABILITIES(/obj/item/fixture_pred_test/knife)
 		return reason_text(result)
 	return result
 
-/proc/native_test_weld_tier(datum/act/op/A)
+/proc/native_test_weld_tier(datum/act/op/A) as text
 	return A.held && tool_tier(A.held, TOOL_WELDER) >= 2 ? null : "needs a welder (tier 2)"
 
-/proc/native_test_light_mass(datum/act/op/A)
+/proc/native_test_light_mass(datum/act/op/A) as text
 	return property_of(A.target, PROP_MASS) < 5 ? null : "too heavy: 12 kg > 5 kg"
 
-/proc/native_test_held_sharp(datum/act/op/A)
+/proc/native_test_held_sharp(datum/act/op/A) as text
 	return A.held && datum_has_tag(A.held, TAG_SHARP) ? null : "needs something sharp in hand"
 
-/proc/native_test_adjacent(datum/act/op/A)
+/proc/native_test_adjacent(datum/act/op/A) as text
 	return A.actor?.Adjacent(A.target) ? null : "too far away"
 
 /datum/unit_test/predicate_clauses
@@ -122,16 +122,16 @@ CAPABILITIES(/obj/item/fixture_pred_test/knife)
 	for(var/list/row as anything in rows)
 		TEST_ASSERT_EQUAL(native_requirement_reason(R, row[1], actor, row[1], row[2]), row[3], "Actual held-tool/target matrix preserves ordered refusal")
 
-/proc/native_test_free_hand(datum/act/op/A)
+/proc/native_test_free_hand(datum/act/op/A) as text
 	return A.actor && (!A.actor.get_equipped_item(SLOT_ID_HAND_L) || !A.actor.get_equipped_item(SLOT_ID_HAND_R)) ? null : "needs a free hand"
 
-/proc/native_test_target_held(datum/act/op/A)
+/proc/native_test_target_held(datum/act/op/A) as text
 	return A.actor && (A.actor.get_active_hand() == A.target || A.actor.get_inactive_hand() == A.target) ? null : "must be held in hand"
 
-/proc/native_test_holding(datum/act/op/A)
+/proc/native_test_holding(datum/act/op/A) as text
 	return A.held ? null : "needs something in hand"
 
-/proc/native_test_empty_handed(datum/act/op/A)
+/proc/native_test_empty_handed(datum/act/op/A) as text
 	return !A.held ? null : "needs an empty hand"
 
 /datum/unit_test/native_requirement_hands
@@ -186,7 +186,7 @@ CAPABILITIES(/obj/item/fixture_pred_test/knife)
 
 // A real mutable contributor must not be hidden by its static base provider.
 /obj/item/fixture_property_dependency_fixture
-	var/extra_paperwork = FALSE
+	var/extra_paperwork = FALSE as num
 
 /datum/property_provider/behaviour/paperwork_contributor
 	property = TAG_PAPERWORK
@@ -205,7 +205,7 @@ CAPABILITIES(/obj/item/fixture_pred_test/knife)
 	property = TAG_PAPERWORK
 	applies_to = /obj/item
 	test_only = TRUE
-/datum/property_provider/type_var/unknown_dependencies/read_initial(path)
+/datum/property_provider/type_var/unknown_dependencies/read_initial(path /*: path */)
 	return FALSE
 
 /datum/property_provider/behaviour/unknown_contributor

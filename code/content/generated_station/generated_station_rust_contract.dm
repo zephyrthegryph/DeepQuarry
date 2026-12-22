@@ -2,7 +2,7 @@
 #define GENERATED_STATION_RUST_MAJOR 1
 #define GENERATED_STATION_RUST_MINOR 0
 
-GLOBAL_LIST_INIT(generated_station_rust_room_role_table, list(
+GLOBAL_LIST_INIT(generated_station_rust_room_role_table, list( //: list(text = list(text))
 	"command" = list("reception", "operations", "communications", "meeting", "briefing", "records", "liaison", "archive"),
 	"ai" = list("foyer", "core", "satellite", "support", "robotics", "monitoring", "secure-storage", "server-closet"),
 	"security" = list("reception", "operations", "brig", "armory", "interrogation", "evidence", "locker-room", "checkpoint"),
@@ -11,17 +11,17 @@ GLOBAL_LIST_INIT(generated_station_rust_room_role_table, list(
 	"logistics" = list("reception", "cargo", "processing", "warehouse", "dispatch", "sorting", "storage", "inventory"),
 	"docking" = list("reception", "control", "berth", "security", "customs", "lounge", "equipment", "supply"),
 ))
-GLOBAL_LIST_INIT(generated_station_rust_room_role_table_default, list("reception", "control", "support"))
+GLOBAL_LIST_INIT(generated_station_rust_room_role_table_default, list("reception", "control", "support")) //: list(text)
 
 /// Shared list; never write into it.
-/proc/generated_station_rust_room_roles(department_id)
+/proc/generated_station_rust_room_roles(department_id as text) as /list /*returns: list(text)*/
 	return GLOB.generated_station_rust_room_role_table[department_id] || GLOB.generated_station_rust_room_role_table_default
 
-/proc/generated_station_rust_metadata(seed, width, height)
+/proc/generated_station_rust_metadata(seed as num, width as num, height as num) as /list /*returns: list(text = null|num|text)*/
 	var/datum/generated_station_prng/prng = new(seed)
-	var/static/list/styles = list("industrial", "sterile", "fortified")
-	var/static/list/factions = list("corporate", "military", "research", "salvage")
-	var/list/metadata = list(
+	var/static/list/styles /*: list(text) */ = list("industrial", "sterile", "fortified")
+	var/static/list/factions /*: list(text) */ = list("corporate", "military", "research", "salvage")
+	var/list/metadata /*: list(text = null|num|text) */ = list(
 		"station_id" = "station-[num2text(round(seed), 20)]",
 		"name" = generated_station_designation(seed),
 		"architecture_style" = styles[prng.next_range(1, length(styles))],
@@ -35,8 +35,8 @@ GLOBAL_LIST_INIT(generated_station_rust_room_role_table_default, list("reception
 /// Builds the authoritative fixture registry without stringifying type paths.
 /// Rust sees stable semantic IDs; DM retains the corresponding compile-time
 /// type paths for safe materialization.
-/proc/generated_station_rust_fixture_registry()
-	var/list/registry = list()
+/proc/generated_station_rust_fixture_registry() as /list /*returns: list(text = path)*/
+	var/list/registry /*: list(text = path) */ = list()
 	var/list/catalog = generated_station_department_catalog()
 	for(var/datum/generated_station_department_definition/department in catalog)
 		for(var/role in generated_station_rust_room_roles(department.id))
@@ -59,7 +59,8 @@ GLOBAL_LIST_INIT(generated_station_rust_room_role_table_default, list("reception
 /// sprite-accurate previews. Keep this vocabulary in lockstep with
 /// generated_station_rust_fixture_type(); an omitted ID becomes an obvious
 /// preview failure instead of a misleading generic marker.
-GLOBAL_LIST_INIT(generated_station_rust_fixture_ids, list(
+GLOBAL_LIST_INIT(generated_station_rust_fixture_ids, list( //: list(text)
+		"guest_bed", "guest_locker", "sales_case", "stockroom", "internals_crate", "tool_vendor", "coffee_vendor", "snack_vendor", "microwave", "chem_dispenser",
 		"operating_table", "anesthetic", "medical_bed", "privacy_screen", "medical_console",
 		"instrument_table", "experiment_table", "workbench", "conference_table", "food_prep",
 		"serving_counter", "loading_table", "reception_desk", "worktable", "table", "side_table",
@@ -81,10 +82,10 @@ GLOBAL_LIST_INIT(generated_station_rust_fixture_ids, list(
 		"atmos_control", "equipment_recharger", "charger_table", "engineering_vendor", "air_canister", "oxygen_canister",
 ))
 
-/proc/generated_station_rust_sprite_previews()
-	var/list/previews = list()
+/proc/generated_station_rust_sprite_previews() as /list /*returns: list(text = list(text = text))*/
+	var/list/previews /*: list(text = list(text = text)) */ = list()
 	for(var/fixture_id in GLOB.generated_station_rust_fixture_ids)
-		var/atom/movable/preview_atom_type = generated_station_rust_fixture_type(fixture_id)
+		var/atom/movable/preview_atom_type /*: path /atom/movable */ = generated_station_rust_fixture_type(fixture_id)
 		if(!preview_atom_type)
 			continue
 		previews[fixture_id] = list(
@@ -95,7 +96,7 @@ GLOBAL_LIST_INIT(generated_station_rust_fixture_ids, list(
 
 /// Stable catalog/settings request for the Rust geometry planner. DM type paths
 /// are deliberately resolved here and never cross the wire.
-/proc/generated_station_rust_catalog_request(seed, width, height, list/catalog_override, list/settings_override)
+/proc/generated_station_rust_catalog_request(seed as num, width as num, height as num, list/catalog_override /*: list(text = json) */, list/settings_override /*: list(text = json) */) as text
 	var/static/list/template_cache = list() // ALLOW(cache): template memo only filled on the no-override path, copied and mutated per call
 	var/cache_key = "[width]x[height]"
 	if(!islist(catalog_override) && !islist(settings_override) && template_cache[cache_key])
@@ -111,8 +112,8 @@ GLOBAL_LIST_INIT(generated_station_rust_fixture_ids, list(
 	var/owns_catalog = !islist(catalog_override)
 	var/list/catalog = owns_catalog ? generated_station_department_catalog() : catalog_override
 	for(var/datum/generated_station_department_definition/department in catalog)
-		var/list/requires = list()
-		var/list/provides = list()
+		var/list/requires /*: list(list(text = num|text)) */ = list()
+		var/list/provides /*: list(list(text = num|text)) */ = list()
 		for(var/datum/generated_station_capability_requirement/requirement in department.requirements)
 			requires += list(list("id" = requirement.capability_id, "amount" = requirement.amount, "optional" = requirement.optional))
 		for(var/datum/generated_station_capability_provision/provision in department.provisions)
@@ -144,7 +145,7 @@ GLOBAL_LIST_INIT(generated_station_rust_fixture_ids, list(
 				for(var/feature_index in 1 to min(length(fragment.feature_types), length(fragment.occupied_offsets)))
 					var/feature_type = fragment.feature_types[feature_index]
 					var/datum/generated_room_feature/feature = new feature_type
-					var/atom/movable/preview_atom_type = feature.atom_type
+					var/atom/movable/preview_atom_type /*: path /atom/movable */ = feature.atom_type
 					var/list/offset = fragment.occupied_offsets[feature_index]
 					features += list(list(
 						"id" = feature.id,
@@ -268,7 +269,7 @@ GLOBAL_LIST_INIT(generated_station_rust_fixture_ids, list(
 		QDEL_LIST(catalog)
 	return json_encode(request)
 
-/proc/generated_station_rust_direction_name(direction)
+/proc/generated_station_rust_direction_name(direction as num) as text
 	switch(direction)
 		if(NORTH) return "N"
 		if(EAST) return "E"
@@ -276,7 +277,7 @@ GLOBAL_LIST_INIT(generated_station_rust_fixture_ids, list(
 		if(WEST) return "W"
 	return null
 
-/proc/generated_station_rust_direction(value)
+/proc/generated_station_rust_direction(value /*: json */) as num
 	switch(value)
 		if("N") return NORTH
 		if("E") return EAST
@@ -284,10 +285,10 @@ GLOBAL_LIST_INIT(generated_station_rust_fixture_ids, list(
 		if("W") return WEST
 	return 0
 
-/proc/generated_station_rust_integer(value, minimum, maximum)
+/proc/generated_station_rust_integer(value /*: json */, minimum as num, maximum as num) as num
 	return isnum(value) && value == round(value) && value >= minimum && value <= maximum
 
-/proc/generated_station_rust_edge_kind(value)
+/proc/generated_station_rust_edge_kind(value /*: json */) as num
 	switch(value)
 		if("transit") return GENERATED_STATION_EDGE_TRANSIT
 		if("adjacent") return GENERATED_STATION_EDGE_ADJACENT
@@ -296,10 +297,10 @@ GLOBAL_LIST_INIT(generated_station_rust_fixture_ids, list(
 
 /// Strict response decoder. On failure it returns null and appends a diagnostic
 /// to errors. The reconstructed spec still passes the normal DM validator.
-/proc/generated_station_spec_from_rust_json(payload, expected_catalog_hash, list/errors)
+/proc/generated_station_spec_from_rust_json(payload /*: json */, expected_catalog_hash as text, list/errors /*: list(text) */, list/progress = null) as /datum/generated_station_spec
 	if(!islist(errors))
 		return null
-	var/list/root
+	var/list/root /*: json */
 	if(islist(payload))
 		root = payload
 	else
@@ -308,14 +309,14 @@ GLOBAL_LIST_INIT(generated_station_rust_fixture_ids, list(
 		catch(var/exception/error) // ALLOW(silent_catch): the failure is returned in errors
 			errors += "Rust station response is not valid JSON: [error]"
 			return null
-	if(!islist(root) || root["schema"] != GENERATED_STATION_RUST_SCHEMA || root["major"] != GENERATED_STATION_RUST_MAJOR)
+	if(!islist(root) || root["schema"] != GENERATED_STATION_RUST_SCHEMA || !(root["major"] in list(GENERATED_STATION_RUST_MAJOR, 2)))
 		errors += "Rust station response has an unsupported schema version."
 		return null
 	if(expected_catalog_hash && root["catalog_hash"] != expected_catalog_hash)
 		errors += "Rust station response catalog hash does not match the request."
 		return null
-	var/width = root["width"]
-	var/height = root["height"]
+	var/width = num_or_null(root["width"])
+	var/height = num_or_null(root["height"])
 	var/seed_text = root["seed"]
 	var/seed = istext(seed_text) ? text2num(seed_text) : null
 	if(!istext(seed_text) || !length(seed_text) || !generated_station_rust_integer(seed, 1, 2147483647) || num2text(seed, 20) != seed_text)
@@ -324,40 +325,43 @@ GLOBAL_LIST_INIT(generated_station_rust_fixture_ids, list(
 	if(!generated_station_rust_integer(width, 16, 256) || !generated_station_rust_integer(height, 16, 256))
 		errors += "Rust station response dimensions are invalid."
 		return null
-	var/list/metadata = root["metadata"]
-	var/list/department_rows = root["departments"]
-	var/list/node_rows = root["nodes"]
-	var/list/room_rows = root["rooms"]
-	var/list/door_rows = root["doors"]
-	var/list/edge_rows = root["edges"]
-	var/list/tile_rows = root["tile_rows"]
-	var/list/content_room_rows = root["content_rooms"]
-	var/list/fixture_rows = root["fixtures"]
-	var/list/network_rows = root["networks"]
+	if(root["major"] == 2)
+		return generated_workplace_decode(root, errors, progress)
+	var/list/metadata /*: json */ = root["metadata"]
+	var/list/department_rows /*: json */ = root["departments"]
+	var/list/node_rows /*: json */ = root["nodes"]
+	var/list/room_rows /*: json */ = root["rooms"]
+	var/list/door_rows /*: json */ = root["doors"]
+	var/list/edge_rows /*: json */ = root["edges"]
+	var/list/tile_rows /*: json */ = root["tile_rows"]
+	var/list/content_room_rows /*: json */ = root["content_rooms"]
+	var/list/fixture_rows /*: json */ = root["fixtures"]
+	var/list/network_rows /*: json */ = root["networks"]
 	if(!islist(metadata) || !islist(department_rows) || !islist(node_rows) || !islist(room_rows) || !islist(door_rows) || !islist(edge_rows) || !islist(tile_rows) || !islist(content_room_rows) || !islist(fixture_rows) || !islist(network_rows))
 		errors += "Rust station response is missing a required record section."
 		return null
 	var/datum/generated_station_spec/spec = new
-	if(!istext(metadata["station_id"]) || !length(metadata["station_id"]) || !istext(metadata["name"]) || !length(metadata["name"]) || !istext(metadata["architecture_style"]) || !length(metadata["architecture_style"]) || !istext(metadata["faction_id"]) || !length(metadata["faction_id"]) || !generated_station_rust_integer(metadata["security_tier"], 0, 100) || !istext(metadata["size_class"]) || !length(metadata["size_class"]) || !istext(metadata["layout_archetype"]) || !length(metadata["layout_archetype"]) || !isnum(metadata["aesthetic_score"]))
+	var/station_id = metadata["station_id"]
+	if(!istext(station_id) || !length(station_id) || !istext(metadata["name"]) || !length(metadata["name"]) || !istext(metadata["architecture_style"]) || !length(metadata["architecture_style"]) || !istext(metadata["faction_id"]) || !length(metadata["faction_id"]) || !generated_station_rust_integer(metadata["security_tier"], 0, 100) || !istext(metadata["size_class"]) || !length(metadata["size_class"]) || !istext(metadata["layout_archetype"]) || !length(metadata["layout_archetype"]) || !isnum(metadata["aesthetic_score"]))
 		return generated_station_rust_decode_failure(spec, errors, "Rust station metadata contains invalid fields.")
-	spec.id = metadata["station_id"]
-	spec.name = metadata["name"]
+	spec.id = station_id
+	spec.name = text_or_null(metadata["name"])
 	spec.seed = seed
 	spec.grid_width = width
 	spec.grid_height = height
 	spec.maximum_area = width * height
-	spec.architecture_style = metadata["architecture_style"]
-	spec.faction_id = metadata["faction_id"]
-	spec.security_tier = metadata["security_tier"]
-	spec.size_class = metadata["size_class"]
-	spec.layout_archetype = metadata["layout_archetype"]
-	spec.layout_aesthetic_score = metadata["aesthetic_score"]
+	spec.architecture_style = text_or_null(metadata["architecture_style"])
+	spec.faction_id = text_or_null(metadata["faction_id"])
+	spec.security_tier = num_or_null(metadata["security_tier"])
+	spec.size_class = text_or_null(metadata["size_class"])
+	spec.layout_archetype = text_or_null(metadata["layout_archetype"])
+	spec.layout_aesthetic_score = num_or_null(metadata["aesthetic_score"])
 	for(var/datum/generated_station_department_definition/catalog_definition in generated_station_department_catalog())
 		rel_add(spec, nameof(spec.department_definitions), catalog_definition)
-	var/list/definitions = list()
+	var/list/definitions /*: list(text = /datum/generated_station_department_definition) */ = list()
 	for(var/datum/generated_station_department_definition/definition in spec.department_definitions)
 		definitions[definition.id] = definition
-	var/list/departments = list()
+	var/list/departments /*: list(text = /datum/generated_station_department_instance) */ = list()
 	for(var/list/row in department_rows)
 		if(!islist(row))
 			return generated_station_rust_decode_failure(spec, errors, "Department section contains a non-record value.")
@@ -368,11 +372,11 @@ GLOBAL_LIST_INIT(generated_station_rust_fixture_ids, list(
 		var/datum/generated_station_department_instance/department = new
 		department.id = id
 		rel_set(department, nameof(department.definition_static), definitions[definition_id])
-		department.desired_area = row["desired_area"]
+		department.desired_area = num_or_null(row["desired_area"])
 		department.layout_node_id = row["node_id"]
 		departments[id] = department
 		rel_add(spec, nameof(spec.departments), department)
-	var/list/nodes = list()
+	var/list/nodes /*: list(text = /datum/generated_station_layout_node) */ = list()
 	for(var/list/row in node_rows)
 		if(!islist(row))
 			return generated_station_rust_decode_failure(spec, errors, "Node section contains a non-record value.")
@@ -382,14 +386,14 @@ GLOBAL_LIST_INIT(generated_station_rust_fixture_ids, list(
 		var/datum/generated_station_layout_node/node = new
 		node.id = id
 		node.department_instance_id = row["department_id"]
-		node.desired_area = row["desired_area"]
-		node.x = row["x"]; node.y = row["y"]; node.width = row["width"]; node.height = row["height"]
-		node.frontage_x = row["frontage_x"]; node.frontage_y = row["frontage_y"]
+		node.desired_area = num_or_null(row["desired_area"])
+		node.x = num_or_null(row["x"]); node.y = num_or_null(row["y"]); node.width = num_or_null(row["width"]); node.height = num_or_null(row["height"])
+		node.frontage_x = num_or_null(row["frontage_x"]); node.frontage_y = num_or_null(row["frontage_y"])
 		node.frontage_spine_vertical = !!row["frontage_spine_vertical"]
-		node.frontage_spine_coordinate = row["frontage_spine_coordinate"]
+		node.frontage_spine_coordinate = num_or_null(row["frontage_spine_coordinate"])
 		nodes[id] = node
 		rel_add(spec, nameof(spec.layout_nodes), node)
-	var/list/rooms = list()
+	var/list/rooms /*: list(text = /datum/generated_station_room_allocation) */ = list()
 	for(var/list/row in room_rows)
 		if(!islist(row))
 			return generated_station_rust_decode_failure(spec, errors, "Room section contains a non-record value.")
@@ -437,7 +441,7 @@ GLOBAL_LIST_INIT(generated_station_rust_fixture_ids, list(
 		spent(spec)
 		return null
 	var/list/door_ids = list()
-	var/list/door_coordinates = list()
+	var/list/door_coordinates /*: list(text = num) */ = list()
 	for(var/list/row in door_rows)
 		if(!islist(row) || !istext(row["id"]) || !length(row["id"]) || door_ids[row["id"]])
 			return generated_station_rust_decode_failure(spec, errors, "Invalid or duplicate door record.")
@@ -492,12 +496,12 @@ GLOBAL_LIST_INIT(generated_station_rust_fixture_ids, list(
 		edge_ids[row["id"]] = TRUE
 		var/datum/generated_station_layout_edge/edge = new
 		edge.id = row["id"]; edge.from_node_id = row["from_node"]; edge.to_node_id = row["to_node"]
-		edge.kind = edge_kind; edge.service_id = row["service_id"]; edge.minimum_width = row["minimum_width"]
-		edge.required = !!row["required"]; edge.corridor_class = row["corridor_class"]
+		edge.kind = edge_kind; edge.service_id = row["service_id"]; edge.minimum_width = num_or_null(row["minimum_width"])
+		edge.required = !!row["required"]; edge.corridor_class = text_or_null(row["corridor_class"])
 		for(var/list/point in row["path"])
 			if(!islist(point) || length(point) != 2 || !generated_station_rust_integer(point[1], 1, width) || !generated_station_rust_integer(point[2], 1, height))
 				return generated_station_rust_decode_failure(spec, errors, "Edge contains an invalid path coordinate.")
-			edge.path += list(list(point[1], point[2]))
+			LAZYADD(edge.path, list(list(point[1], point[2])))
 		rel_add(spec, nameof(spec.layout_edges), edge)
 	if(!generated_station_rust_decode_content(spec, rooms, content_room_rows, fixture_rows, network_rows, root["content_quality"], errors))
 		spent(spec)
@@ -513,7 +517,7 @@ GLOBAL_LIST_INIT(generated_station_rust_fixture_ids, list(
 	spent(validation)
 	return spec
 
-/proc/generated_station_rust_content_direction(value)
+/proc/generated_station_rust_content_direction(value /*: json */) as num
 	switch(value)
 		if("North") return NORTH
 		if("East") return EAST
@@ -523,67 +527,74 @@ GLOBAL_LIST_INIT(generated_station_rust_fixture_ids, list(
 
 /// Decodes the Rust-authored furnishing plane. Coordinates in the native
 /// blueprint are zero-based; all DM station-local coordinates are one-based.
-/proc/generated_station_rust_decode_content(datum/generated_station_spec/spec, list/rooms, list/content_room_rows, list/fixture_rows, list/network_rows, list/quality, list/errors)
-	var/list/rooms_by_native_id = list()
+/proc/generated_station_rust_decode_content(datum/generated_station_spec/spec, list/rooms /*: list(text = /datum/generated_station_room_allocation) */, list/content_room_rows /*: json */, list/fixture_rows /*: json */, list/network_rows /*: json */, list/quality /*: list(text = json) */, list/errors /*: list(text) */) as num
+	var/list/rooms_by_native_id /*: list(text = /datum/generated_station_room_allocation) */ = list()
 	for(var/room_id in rooms)
 		var/datum/generated_station_room_allocation/room = rooms[room_id]
 		if(!generated_station_rust_integer(room.rust_room_id, 1, 65535) || rooms_by_native_id["[room.rust_room_id]"])
 			errors += "Structural room [room.id] has an invalid native Rust room ID."
 			return FALSE
 		rooms_by_native_id["[room.rust_room_id]"] = room
-	for(var/list/row in content_room_rows)
+	for(var/row /*: json */ as anything in content_room_rows)
 		if(!islist(row) || !generated_station_rust_integer(row["room_id"], 1, 65535))
 			errors += "Rust content blueprint contains an invalid room record."
 			return FALSE
 		var/datum/generated_station_room_allocation/room = rooms_by_native_id["[row["room_id"]]"]
-		var/list/center = row["activity_center"]
-		var/list/circulation = row["circulation"]
-		var/list/fixture_ids = row["fixture_ids"]
-		if(!room || !istext(row["semantic_role"]) || row["semantic_role"] != room.role || !istext(row["selected_variant"]) || !length(row["selected_variant"]) || !istext(row["area_name"]) || !length(row["area_name"]) || !istext(row["aesthetic_id"]) || !istext(row["floor_style"]) || !istext(row["accent_style"]) || !islist(center) || !islist(circulation) || !islist(fixture_ids) || !generated_station_rust_integer(row["occupancy_micros"], 0, 1000000))
+		var/list/center /*: json */ = row["activity_center"]
+		var/list/circulation /*: json */ = row["circulation"]
+		var/list/fixture_ids /*: json */ = row["fixture_ids"]
+		if(!room || !istext(row["semantic_role"]) || row["semantic_role"] != room.role || !istext(row["selected_variant"]) || !length(row["selected_variant"]) || !istext(row["area_name"]) || !length(row["area_name"]) || !istext(row["aesthetic_id"]) || !istext(row["floor_style"]) || !istext(row["accent_style"]) || !generated_station_rust_content_point_valid(center, spec.grid_width, spec.grid_height) || !islist(circulation) || !islist(fixture_ids) || !generated_station_rust_integer(row["occupancy_micros"], 0, 1000000))
 			errors += "Rust content room [row["room_id"]] does not match its structural allocation."
 			return FALSE
-		room.selected_variant = row["selected_variant"]
-		room.area_name = row["area_name"]
-		room.aesthetic_id = row["aesthetic_id"]
-		room.floor_style = row["floor_style"]
-		room.accent_style = row["accent_style"]
-		room.activity_center_x = center["x"] + 1
-		room.activity_center_y = center["y"] + 1
-		room.occupancy_micros = row["occupancy_micros"]
-		for(var/list/point in circulation)
+		room.selected_variant = text_or_null(row["selected_variant"])
+		room.area_name = text_or_null(row["area_name"])
+		room.aesthetic_id = text_or_null(row["aesthetic_id"])
+		room.floor_style = text_or_null(row["floor_style"])
+		room.accent_style = text_or_null(row["accent_style"])
+		room.activity_center_x = num_or_null(center["x"]) + 1
+		room.activity_center_y = num_or_null(center["y"]) + 1
+		room.occupancy_micros = num_or_null(row["occupancy_micros"])
+		for(var/point /*: json */ as anything in circulation)
 			if(!generated_station_rust_content_point_valid(point, spec.grid_width, spec.grid_height))
 				errors += "Rust content room [room.id] has invalid circulation coordinates."
 				return FALSE
 			room.content_circulation["[point["x"] + 1],[point["y"] + 1]"] = TRUE
-		for(var/fixture_id in fixture_ids)
+		for(var/fixture_id /*: json */ in fixture_ids)
 			if(!generated_station_rust_integer(fixture_id, 1, 2147483647))
 				errors += "Rust content room [room.id] references an invalid fixture ID."
 				return FALSE
-			room.fixture_ids += fixture_id
+			LAZYADD(room.fixture_ids, fixture_id)
 	if(length(content_room_rows) != length(rooms))
 		errors += "Rust content blueprint does not describe every structural room."
 		return FALSE
-	var/list/fixture_ids_seen = list()
-	for(var/list/row in fixture_rows)
-		var/list/point = row["at"]
+	var/list/fixture_ids_seen /*: list(text = num) */ = list()
+	for(var/row /*: json */ as anything in fixture_rows)
+		if(!islist(row))
+			errors += "Rust content blueprint contains a non-object fixture."
+			return FALSE
+		var/list/fixture_point /*: json */ = row["at"]
 		var/direction = generated_station_rust_content_direction(row["facing"])
 		var/room_numeric_id = row["room_id"]
-		if(!islist(row) || !generated_station_rust_integer(row["id"], 1, 2147483647) || fixture_ids_seen["[row["id"]]"] || !istext(row["fixture_id"]) || !length(row["fixture_id"]) || !generated_station_rust_content_point_valid(point, spec.grid_width, spec.grid_height) || !direction || !(row["layer"] in list("Floor", "Furniture", "Machine", "Wall", "Ceiling")) || (room_numeric_id && !rooms_by_native_id["[room_numeric_id]"]) || !generated_station_rust_integer(row["variant"], 0, 65535) || !islist(row["required_access"]))
+		// FixturePlacement uses u16 department/optional room IDs and an optional network string.
+		if(!generated_station_rust_integer(row["department_id"], 0, 65535) || (!isnull(room_numeric_id) && !generated_station_rust_integer(room_numeric_id, 1, 65535)) || (!isnull(row["network_id"]) && !istext(row["network_id"])) || !generated_station_rust_integer(row["blocks_movement"], 0, 1))
+			errors += "Rust content blueprint contains invalid fixture ownership, network or movement fields."
+			return FALSE
+		if(!generated_station_rust_integer(row["id"], 1, 2147483647) || fixture_ids_seen["[row["id"]]"] || !istext(row["fixture_id"]) || !length(row["fixture_id"]) || !generated_station_rust_content_point_valid(fixture_point, spec.grid_width, spec.grid_height) || !direction || !(row["layer"] in list("Floor", "Furniture", "Machine", "Wall", "Ceiling")) || (room_numeric_id && !rooms_by_native_id["[room_numeric_id]"]) || !generated_station_rust_integer(row["variant"], 0, 65535) || !islist(row["required_access"]))
 			errors += "Rust content blueprint contains an invalid fixture record."
 			return FALSE
 		var/datum/generated_station_fixture_placement/fixture = new
-		fixture.id = row["id"]
-		fixture.fixture_id = row["fixture_id"]
-		fixture.x = point["x"] + 1
-		fixture.y = point["y"] + 1
+		fixture.id = num_or_null(row["id"])
+		fixture.fixture_id = text_or_null(row["fixture_id"])
+		fixture.x = num_or_null(fixture_point["x"]) + 1
+		fixture.y = num_or_null(fixture_point["y"]) + 1
 		fixture.direction = direction
-		fixture.layer = row["layer"]
-		fixture.department_numeric_id = row["department_id"]
-		fixture.room_numeric_id = room_numeric_id
-		fixture.network_id = row["network_id"]
-		fixture.variant = row["variant"]
+		fixture.layer = text_or_null(row["layer"])
+		fixture.department_numeric_id = num_or_null(row["department_id"])
+		fixture.room_numeric_id = num_or_null(room_numeric_id)
+		fixture.network_id = text_or_null(row["network_id"])
+		fixture.variant = num_or_null(row["variant"])
 		fixture.blocks_movement = !!row["blocks_movement"]
-		for(var/list/access_point in row["required_access"])
+		for(var/access_point as anything in row["required_access"])
 			if(!generated_station_rust_content_point_valid(access_point, spec.grid_width, spec.grid_height))
 				spent(fixture)
 				errors += "Rust fixture [row["id"]] has invalid access coordinates."
@@ -591,34 +602,35 @@ GLOBAL_LIST_INIT(generated_station_rust_fixture_ids, list(
 			fixture.required_access["[access_point["x"] + 1],[access_point["y"] + 1]"] = TRUE
 		fixture_ids_seen["[fixture.id]"] = TRUE
 		rel_add(spec, nameof(spec.fixture_blueprint), fixture)
-	for(var/list/row in network_rows)
+	for(var/row /*: json */ as anything in network_rows)
 		if(!islist(row) || !istext(row["id"]) || !length(row["id"]) || !istext(row["kind"]) || !length(row["kind"]) || !islist(row["backbone"]) || !islist(row["endpoint_fixture_ids"]))
 			errors += "Rust content blueprint contains an invalid network record."
 			return FALSE
 		var/datum/generated_station_network_blueprint/network = new
-		network.id = row["id"]
-		network.kind = row["kind"]
-		for(var/list/point in row["backbone"])
+		network.id = text_or_null(row["id"])
+		network.kind = text_or_null(row["kind"])
+		for(var/point /*: json */ as anything in row["backbone"])
 			if(!generated_station_rust_content_point_valid(point, spec.grid_width, spec.grid_height))
 				spent(network)
 				errors += "Rust network [row["id"]] has invalid backbone coordinates."
 				return FALSE
-			network.backbone += list(list(point["x"] + 1, point["y"] + 1))
-		for(var/fixture_id in row["endpoint_fixture_ids"])
-			if(!fixture_ids_seen["[fixture_id]"])
+			var/list/backbone_point = list(point["x"] + 1, point["y"] + 1)
+			LAZYADD(network.backbone, list(backbone_point))
+		for(var/fixture_id /*: json */ in row["endpoint_fixture_ids"])
+			if(!generated_station_rust_integer(fixture_id, 1, 2147483647) || !fixture_ids_seen["[fixture_id]"])
 				spent(network)
 				errors += "Rust network [row["id"]] references an unknown endpoint fixture."
 				return FALSE
-			network.endpoint_fixture_ids += fixture_id
+			LAZYADD(network.endpoint_fixture_ids, fixture_id)
 		rel_add(spec, nameof(spec.network_blueprint), network)
 	spec.content_quality = islist(quality) ? quality.Copy() : list()
 	return TRUE
 
-/proc/generated_station_rust_content_point_valid(list/point, width, height)
+/proc/generated_station_rust_content_point_valid(point /*: json */, width as num, height as num) as num
 	return islist(point) && generated_station_rust_integer(point["x"], 0, width - 1) && generated_station_rust_integer(point["y"], 0, height - 1)
 
-/proc/generated_station_rust_decode_tiles(datum/generated_station_spec/spec, list/rows, list/nodes, list/rooms, list/errors, list/tile_classes, list/tile_owners, list/tile_zones, list/tile_flags)
-	var/list/seen_rows = list()
+/proc/generated_station_rust_decode_tiles(datum/generated_station_spec/spec, list/rows /*: list(list(text = json)) */, list/nodes /*: list(text = /datum/generated_station_layout_node) */, list/rooms /*: list(text = /datum/generated_station_room_allocation) */, list/errors /*: list(text) */, list/tile_classes /*: list(text = text) */, list/tile_owners /*: list(text = text) */, list/tile_zones /*: list(text = text) */, list/tile_flags /*: list(text = num) */) as num
+	var/list/seen_rows /*: list(text = num) */ = list()
 	for(var/list/row in rows)
 		if(!islist(row))
 			errors += "Tile plane contains a non-record row."
@@ -650,7 +662,7 @@ GLOBAL_LIST_INIT(generated_station_rust_fixture_ids, list(
 		return FALSE
 	return TRUE
 
-/proc/generated_station_rust_apply_tile(datum/generated_station_spec/spec, list/nodes, list/rooms, x, y, list/run, list/errors, list/tile_classes, list/tile_owners, list/tile_zones, list/tile_flags)
+/proc/generated_station_rust_apply_tile(datum/generated_station_spec/spec, list/nodes /*: list(text = /datum/generated_station_layout_node) */, list/rooms /*: list(text = /datum/generated_station_room_allocation) */, x /*: num */, y /*: num */, list/run /*: record(x = num, len = num, class = text, flags = num, zone = text|null, owner = text|null, room = text|null, * = json) */, list/errors /*: list(text) */, list/tile_classes /*: list(text = text) */, list/tile_owners /*: list(text = text) */, list/tile_zones /*: list(text = text) */, list/tile_flags /*: list(text = num) */) as num
 	var/class = run["class"]
 	var/key = "[x],[y]"
 	var/datum/generated_station_layout_node/node = nodes[run["owner"]]
@@ -704,7 +716,7 @@ GLOBAL_LIST_INIT(generated_station_rust_fixture_ids, list(
 			return FALSE
 	return TRUE
 
-/proc/generated_station_rust_decode_failure(datum/generated_station_spec/spec, list/errors, message)
+/proc/generated_station_rust_decode_failure(datum/generated_station_spec/spec, list/errors /*: list(text) */, message as text) as null
 	errors += message
 	spent(spec)
 	return null
@@ -712,3 +724,193 @@ GLOBAL_LIST_INIT(generated_station_rust_fixture_ids, list(
 #undef GENERATED_STATION_RUST_SCHEMA
 #undef GENERATED_STATION_RUST_MAJOR
 #undef GENERATED_STATION_RUST_MINOR
+
+/// V2 exports occupied cells only. One service area may supply multiple work rooms.
+/proc/generated_workplace_floor(style as text) /*returns: path*/
+	switch(style)
+		if("wood") return /turf/simulated/floor/wood
+		if("carpet") return /turf/simulated/floor/carpet
+		if("carpet/blue") return /turf/simulated/floor/carpet/blue
+		if("bluegrid") return /turf/simulated/floor/bluegrid
+		if("grass") return /turf/simulated/floor/grass
+		if("tiled/yellow") return /turf/simulated/floor/tiled/yellow
+		if("tiled/red") return /turf/simulated/floor/tiled/red
+		if("tiled/neutral") return /turf/simulated/floor/tiled/neutral
+		if("steel") return /turf/simulated/floor/tiled/steel
+		if("steel_grid") return /turf/simulated/floor/tiled/steel_grid
+		if("steel_dirty") return /turf/simulated/floor/tiled/steel_dirty
+		if("steel_ridged") return /turf/simulated/floor/tiled/steel_ridged
+		if("white") return /turf/simulated/floor/tiled/white
+		if("dark") return /turf/simulated/floor/tiled/dark
+		if("hydro") return /turf/simulated/floor/tiled/hydro
+		if("techmaint") return /turf/simulated/floor/tiled/techmaint
+		if("reinforced") return /turf/simulated/floor/reinforced
+	return null
+
+/proc/generated_workplace_decode(list/root /*: json */, list/errors /*: list(text) */, list/progress = null) as /datum/generated_station_spec
+	var/datum/generated_station_spec/spec = progress?["partial"]
+	var/list/anchors /*: list(text = list(num)) */ = root["anchors"]
+	var/list/history /*: json */ = root["metadata"]
+	var/list/rows /*: list(list(json)) */ = root["tile_rows"]
+	var/list/fixtures /*: list(list(json)) */ = root["fixtures"]
+	var/list/zones /*: list(text = /datum/generated_station_layout_node) */ = progress?["zones"]
+	var/list/definitions /*: list(text = /datum/generated_station_department_definition) */ = progress?["definitions"]
+	var/list/used = progress?["used"]
+	if(!spec)
+		spec = new
+		zones = list()
+		definitions = list()
+		if(!islist(anchors) || !islist(history) || !islist(rows) || !islist(fixtures) || !istext(history["site"]))
+			return generated_station_rust_decode_failure(spec, errors, "Missing expedition sections.")
+		spec.seed = text2num(root["seed"])
+		spec.grid_width = num_or_null(root["width"])
+		spec.grid_height = num_or_null(root["height"])
+		spec.maximum_area = spec.grid_width * spec.grid_height
+		spec.layout_archetype = text_or_null(history["site"])
+		spec.name = "[capitalize(spec.layout_archetype)] [generated_station_designation(spec.seed)]"
+		spec.id = "workplace-[root["seed"]]"
+		spec.workplace_anchors = anchors
+		spec.workplace_history = history
+		spec.workplace_fixtures = fixtures
+		spec.workplace_cells = list()
+		for(var/datum/generated_station_department_definition/definition in generated_station_department_catalog())
+			rel_add(spec, nameof(spec.department_definitions), definition)
+			definitions[definition.id] = definition
+		if(progress)
+			progress["partial"] = spec
+			progress["zones"] = zones
+			progress["definitions"] = definitions
+			progress["more"] = TRUE
+			return null
+	// Keep both the row and cell cursor. A wide row must also yield.
+	var/row_index = progress?["row"] || 1
+	var/cell_index = progress?["cell"] || 1
+	var/remaining = 32
+	while(row_index <= length(rows))
+		var/list/row = rows[row_index]
+		if(!islist(row))
+			return generated_station_rust_decode_failure(spec, errors, "Invalid site row.")
+		var/y = num_or_null(row[1])
+		var/list/cells /*: list(list(json)) */ = row[2]
+		if(!generated_station_rust_integer(y, 2, spec.grid_height - 1) || !islist(cells))
+			return generated_station_rust_decode_failure(spec, errors, "Invalid site row.")
+		while(cell_index <= length(cells))
+			if(progress && !remaining--)
+				progress["row"] = row_index
+				progress["cell"] = cell_index
+				return null
+			var/list/cell = cells[cell_index++]
+			if(!islist(cell))
+				return generated_station_rust_decode_failure(spec, errors, "Invalid site cell.")
+			var/x = num_or_null(cell[1])
+			var/style = text_or_null(cell[2])
+			var/owner_id = text_or_null(cell[4])
+			var/key = "[x],[y]"
+			if(!generated_station_rust_integer(x, 2, spec.grid_width - 1) || !definitions[owner_id] || spec.workplace_cells[key] || !(cell[5] in list(0, NORTH, SOUTH, EAST, WEST)))
+				return generated_station_rust_decode_failure(spec, errors, "Invalid site tile [key].")
+			spec.workplace_cells[key] = cell
+			if(style == "wall" || style == "glass" || style == "grate")
+				continue
+			if(!generated_workplace_floor(style))
+				return generated_station_rust_decode_failure(spec, errors, "Unknown site floor [style].")
+			var/datum/generated_station_layout_node/node = zones[owner_id]
+			if(!node)
+				var/datum/generated_station_department_instance/department = new
+				department.id = "[owner_id]-1"
+				department.layout_node_id = owner_id
+				rel_set(department, nameof(department.definition_static), definitions[owner_id])
+				rel_add(spec, nameof(spec.departments), department)
+				node = new
+				node.id = owner_id
+				node.department_instance_id = department.id
+				node.x = x
+				node.y = y
+				zones[owner_id] = node
+				rel_add(spec, nameof(spec.layout_nodes), node)
+				var/datum/generated_station_room_allocation/zone = new
+				zone.id = "[owner_id]-service"
+				zone.role = owner_id == "docking" ? "berth" : owner_id
+				zone.area_name = "[spec.name] [definitions[owner_id].name]"
+				zone.department_node_id = node.id
+				switch(owner_id)
+					if("medical") zone.accent_style = "medical-blue"
+					if("ai") zone.accent_style = "ai-cyan"
+					if("engineering") zone.accent_style = "engineering-yellow"
+					if("logistics") zone.accent_style = "cargo-brown"
+					if("command") zone.accent_style = "command-blue"
+					else zone.accent_style = "docking-gray"
+				rel_add(node, nameof(node.room_program), zone)
+			node.width = max(node.x + node.width, x + 1) - min(node.x, x)
+			node.height = max(node.y + node.height, y + 1) - min(node.y, y)
+			node.x = min(node.x, x)
+			node.y = min(node.y, y)
+			node.territory[key] = TRUE
+			var/datum/generated_station_room_allocation/room = node.room_program?[1]
+			room.tiles[key] = TRUE
+		row_index++
+		cell_index = 1
+	if(!used)
+		used = list()
+		for(var/mark in list("entry", "objective", "shutter", "outer", "via"))
+			var/list/point /*: list(num) */ = anchors[mark]
+			if(!islist(point) || !spec.workplace_cells["[point[1]],[point[2]]"])
+				return generated_station_rust_decode_failure(spec, errors, "Missing [mark] marker.")
+		if(history["decks"] > 1)
+			if(history["decks"] > 3 || history["deck"] < 1 || history["deck"] > history["decks"])
+				return generated_station_rust_decode_failure(spec, errors, "Invalid station deck index.")
+			for(var/shaft in list("freight", "ladder"))
+				var/list/spot /*: list(num) */ = anchors[shaft]
+				if(!islist(spot) || length(spot) != 2)
+					return generated_station_rust_decode_failure(spec, errors, "Missing [shaft] landing.")
+				var/position = "[spot[1]],[spot[2]]"
+				var/list/pad_cell /*: list(json) */ = spec.workplace_cells[position]
+				if(used[position] || !pad_cell || pad_cell[5] || !generated_workplace_floor(pad_cell[2]))
+					return generated_station_rust_decode_failure(spec, errors, "Invalid [shaft] landing.")
+				used[position] = TRUE
+		if(progress)
+			progress["used"] = used
+			progress["row"] = row_index
+			progress["cell"] = 1
+			return null
+	var/item_index = progress?["item"] || 1
+	while(item_index <= length(fixtures))
+		if(progress && !remaining--)
+			progress["item"] = item_index
+			return null
+		var/list/item = fixtures[item_index++]
+		if(!islist(item))
+			return generated_station_rust_decode_failure(spec, errors, "Invalid workplace fixture.")
+		var/key = "[item[1]],[item[2]]"
+		var/list/cell /*: list(json) */ = spec.workplace_cells[key]
+		if(!cell || cell[5] || !generated_workplace_floor(cell[2]) || used[key] || !generated_station_rust_fixture_type(item[3]))
+			return generated_station_rust_decode_failure(spec, errors, "Invalid workplace fixture at [key].")
+		if(length(item) >= 5)
+			var/list/supplies /*: list(text) */ = item[5]
+			if(!islist(supplies) || length(supplies) > 2 || !(item[3] in list("table", "shelf", "reinforced_table")))
+				return generated_station_rust_decode_failure(spec, errors, "Invalid stock surface at [key].")
+			for(var/id in supplies)
+				if(!istext(id) || !workplace_supply_type(id))
+					return generated_station_rust_decode_failure(spec, errors, "Invalid supply at [key].")
+		used[key] = TRUE
+	if(progress)
+		progress["more"] = FALSE
+	for(var/zone in zones)
+		var/list/pad /*: list(num) */ = anchors["control-[zone]"]
+		if(!pad)
+			continue
+		var/pad_key = "[pad[1]],[pad[2]]"
+		var/list/pad_cell /*: list(json) */ = spec.workplace_cells[pad_key]
+		if(!pad_cell || pad_cell[4] != zone || pad_cell[5] || !generated_workplace_floor(pad_cell[2]) || used[pad_key])
+			return generated_station_rust_decode_failure(spec, errors, "Invalid [zone] control placement.")
+	if(!zones["engineering"] || !zones["docking"])
+		return generated_station_rust_decode_failure(spec, errors, "Missing plant or arrival.")
+	// Compact operations handle manifests, security and radio dispatch at arrival
+	// when they did not buy dedicated departments. Never synthesize power or air.
+	var/datum/generated_station_department_definition/arrival = definitions["docking"]
+	for(var/optional_id in list("logistics", "security", "command", "ai"))
+		if(!zones[optional_id])
+			var/datum/generated_station_department_definition/missing = definitions[optional_id]
+			for(var/datum/generated_station_capability_provision/provision in missing.provisions)
+				rel_add(arrival, nameof(arrival.provisions), new /datum/generated_station_capability_provision(provision.capability_id))
+	log_world("Expedition [spec.id] plan [json_encode(history)]")
+	return spec

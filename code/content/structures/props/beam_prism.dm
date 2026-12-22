@@ -19,13 +19,13 @@
 
 	var/redirect_type = /obj/item/projectile/beam //: path
 
-	var/dialID = null
+	var/dialID = null //: num|text|null
 	var/obj/structure/prop/prismcontrol/remote_dial = null
 
 	interaction_message = span_notice("The prismatic turret seems to be able to rotate.")
 
 /// Setup: a prism mapped with a bearing starts turned to it.
-/obj/structure/prop/prism/proc/turn_to_bearing()
+/obj/structure/prop/prism/proc/turn_to_bearing() as null
 	if(degrees_from_north)
 		animate(src, transform = turn(NORTH, degrees_from_north), time = 3)
 
@@ -46,37 +46,37 @@ CAPABILITIES(/obj/structure/prop/prism)
 // Rotating a prism or prism controller (shared by both): standing next to it throughout.
 
 /// The prism's question text: what it asks before it turns.
-/obj/structure/prop/prism/proc/rotate_question(datum/act/A)
+/obj/structure/prop/prism/proc/rotate_question(datum/act/A) as text
 	return "Do you want to try to rotate \the [src]?"
 
-/obj/structure/prop/prism/proc/bearing_question(datum/act/A)
+/obj/structure/prop/prism/proc/bearing_question(datum/act/A) as text
 	return "What bearing do you want to rotate \the [src] to?"
 
-/obj/structure/prop/prism/proc/point_question(datum/act/A)
+/obj/structure/prop/prism/proc/point_question(datum/act/A) as text
 	return "What point do you want to set \the [src] to?"
 
-/obj/structure/prop/prism/proc/compass_choices(datum/act/A)
+/obj/structure/prop/prism/proc/compass_choices(datum/act/A) as /list /*returns: list(text)*/
 	return assoc_to_keys(prism_compass_points())
 
 /// The first answer was yes.
-/obj/structure/prop/prism/proc/said_yes(datum/act/op/A)
+/obj/structure/prop/prism/proc/said_yes(datum/act/op/A) as num
 	var/datum/prompt/R = A.step_answers?["sure"]
 	return !!R?.value
 
-/obj/structure/prop/prism/proc/said_yes_free(datum/act/op/A)
+/obj/structure/prop/prism/proc/said_yes_free(datum/act/op/A) as num
 	return free_rotate && said_yes(A)
 
-/obj/structure/prop/prism/proc/said_yes_points(datum/act/op/A)
+/obj/structure/prop/prism/proc/said_yes_points(datum/act/op/A) as num
 	return !free_rotate && said_yes(A)
 
 /// Old attack_hand: the prism is turned by hand to a bearing (or a compass point) the actor picks.
-/obj/structure/prop/prism/proc/rotate_chosen(datum/act/op/A)
+/obj/structure/prop/prism/proc/rotate_chosen(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	if(!said_yes(A))
 		act_message(user, src, MSG_SELF(span_notice("You decide not to try turning %T%.")), \
 			MSG_OTHERS(span_notice("%U% decides not to try turning %T%.")))
 		return OP_OK
-	var/datum/prompt/R = A.answer
+	var/datum/request/R = A.answer
 	if(isnull(R?.value))
 		return OP_OK
 	rotate_to(user, free_rotate ? R.value : prism_compass_points()[R.value])
@@ -85,7 +85,7 @@ CAPABILITIES(/obj/structure/prop/prism)
 MSG_DEF_SELF(prism/locked, "It is locked at its current bearing.")
 MSG_DEF_SELF(prism/external, "Its motors resist your efforts to rotate it. You may need to find some form of controller.")
 
-/obj/structure/prop/prism/proc/rotate_to(mob/living/user, new_bearing)
+/obj/structure/prop/prism/proc/rotate_to(mob/living/user, new_bearing as num) as num
 	if(rotation_lock || external_control_lock)
 		return
 	new_bearing = round(new_bearing)
@@ -113,7 +113,7 @@ MSG_DEF_SELF(prism/external, "Its motors resist your efforts to rotate it. You m
 		animate(src, transform = turn(src.transform, rotate_degrees), time = 6) //Can't update transform because it will reset the angle.
 	return TRUE
 
-/obj/structure/prop/prism/proc/rotate_auto(new_bearing)
+/obj/structure/prop/prism/proc/rotate_auto(new_bearing as num) as null
 	if(rotation_lock)
 		visible_message(span_infoplain(span_bold("\The [src]") + " shudders."))
 		play_sfx(src, SFX_EFFECTS_CLANG, 2, extrarange = 0)
@@ -171,69 +171,69 @@ MSG_DEF_SELF(prism/external, "Its motors resist your efforts to rotate it. You m
 	anchored = TRUE
 
 	interaction_message = span_notice("The dial pulses as your hand nears it.")
-	var/list/my_turrets
-	var/dialID = null
+	var/list/my_turrets //: list(/obj/structure/prop/prism)
+	var/dialID = null //: num|text|null
 
 /// The eight compass points a prism that turns by points takes, by name, with their bearings.
-GLOBAL_LIST_INIT(prism_compass_points, list("North" = 0, "South" = 180, "East" = 90, "West" = 270, "Northwest" = 315, "Northeast" = 45, "Southeast" = 135, "Southwest" = 225))
+GLOBAL_LIST_INIT(prism_compass_points, list("North" = 0, "South" = 180, "East" = 90, "West" = 270, "Northwest" = 315, "Northeast" = 45, "Southeast" = 135, "Southwest" = 225)) //: list(text = num)
 
-/proc/prism_compass_points()
+/proc/prism_compass_points() as /list /*returns: list(text = num)*/
 	READS_FROM() // a fixed table
 	return GLOB.prism_compass_points
 
 /// The compass points the linked prisms share out when any of them turns only by points; null when all of them take any bearing.
-/obj/structure/prop/prismcontrol/proc/compass_points()
+/obj/structure/prop/prismcontrol/proc/compass_points() as /list /*returns: list(text = num)*/
 	for(var/obj/structure/prop/prism/PR in my_turrets)
 		if(!PR.free_rotate) //Doesn't use bearing, it uses compass points.
 			return prism_compass_points() // every prism shares the one compass
 	return null
 
-/obj/structure/prop/prismcontrol/proc/rotate_question(datum/act/A)
+/obj/structure/prop/prismcontrol/proc/rotate_question(datum/act/A) as text
 	return "Do you want to try to rotate \the [src]?"
 
-/obj/structure/prop/prismcontrol/proc/bearing_question(datum/act/A)
+/obj/structure/prop/prismcontrol/proc/bearing_question(datum/act/A) as text
 	return "What bearing do you want to rotate \the [src] to?"
 
-/obj/structure/prop/prismcontrol/proc/point_question(datum/act/A)
+/obj/structure/prop/prismcontrol/proc/point_question(datum/act/A) as text
 	return "What point do you want to set \the [src] to?"
 
-/obj/structure/prop/prismcontrol/proc/final_question(datum/act/A)
+/obj/structure/prop/prismcontrol/proc/final_question(datum/act/A) as text
 	return "Are you certain you want to rotate \the [src]?"
 
-/obj/structure/prop/prismcontrol/proc/compass_choices(datum/act/A)
+/obj/structure/prop/prismcontrol/proc/compass_choices(datum/act/A) as /list /*returns: list(text)*/
 	return assoc_to_keys(compass_points())
 
 /// Yes, and there are prisms on the dial.
-/obj/structure/prop/prismcontrol/proc/said_yes(datum/act/op/A)
+/obj/structure/prop/prismcontrol/proc/said_yes(datum/act/op/A) as num|text
 	var/datum/prompt/R = A.step_answers?["sure"]
 	return R?.value && length(my_turrets)
 
-/obj/structure/prop/prismcontrol/proc/said_yes_free(datum/act/op/A)
+/obj/structure/prop/prismcontrol/proc/said_yes_free(datum/act/op/A) as num|text
 	return said_yes(A) && !compass_points()
 
-/obj/structure/prop/prismcontrol/proc/said_yes_points(datum/act/op/A)
+/obj/structure/prop/prismcontrol/proc/said_yes_points(datum/act/op/A) /*returns: num|text|list(text = text|num)*/
 	return said_yes(A) && compass_points()
 
 /// The bearing the dial would turn to: the number entered, or the compass point's bearing; null when none.
-/obj/structure/prop/prismcontrol/proc/chosen_bearing(datum/act/op/A)
+/obj/structure/prop/prismcontrol/proc/chosen_bearing(datum/act/op/A) as num
 	var/datum/prompt/number = A.step_answers?["bearing"]
 	if(!isnull(number?.value))
 		return round(number.value)
 	var/datum/prompt/point = A.step_answers?["point"]
 	if(!isnull(point?.value))
-		var/list/compass_directions = compass_points()
+		var/list/compass_directions /*: list(text = num) */ = compass_points()
 		var/bearing = compass_directions?[point.value]
 		return isnull(bearing) ? null : round(bearing)
 	return null
 
 /// A bearing worth turning to was chosen: the last question is asked.
-/obj/structure/prop/prismcontrol/proc/bearing_sane(datum/act/op/A)
+/obj/structure/prop/prismcontrol/proc/bearing_sane(datum/act/op/A) as num
 	var/bearing = chosen_bearing(A)
 	return !isnull(bearing) && bearing > -1 && bearing <= 360
 
 /// Old attack_hand: the dial turns every linked prism to the bearing (or compass point) the actor picks, after a last yes.
-/obj/structure/prop/prismcontrol/proc/rotate_chosen(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/structure/prop/prismcontrol/proc/rotate_chosen(datum/act/op/A) as num
+	var/mob/user = A.actor
 	var/datum/prompt/sure = A.step_answers?["sure"]
 	if(!sure?.value)
 		act_message(user, src, MSG_SELF(span_notice("You decide not to try turning %T%.")), \
@@ -258,7 +258,7 @@ GLOBAL_LIST_INIT(prism_compass_points, list("North" = 0, "South" = 180, "East" =
 		PR.rotate_auto(new_bearing)
 	return OP_OK
 
-/obj/structure/prop/prismcontrol/proc/link_preset_prisms()
+/obj/structure/prop/prismcontrol/proc/link_preset_prisms() as null
 	if(length(my_turrets)) //Preset controls.
 		for(var/obj/structure/prop/prism/P in my_turrets)
 			rel_set(P, nameof(P.remote_dial), src)
@@ -276,13 +276,13 @@ CAPABILITIES(/obj/structure/prop/prismcontrol)
 	without("message")   // the rotation shows the message itself
 
 /// A control without preset turrets takes the nearby prisms on its dial.
-/obj/structure/prop/prismcontrol/proc/find_turrets(datum/act/timer/A)
+/obj/structure/prop/prismcontrol/proc/find_turrets(datum/act/timer/A) as null
 	if(length(my_turrets))
 		return // preset controls set their turrets up in Initialize()
-	for(var/obj/structure/prop/prism/P in orange(src, world.view)) //Don't search a huge area.
+	for(var/obj/structure/prop/prism/P in exterior_orange(src, world.view)) //Don't search a huge area.
 		if(P.dialID == dialID && !P.remote_dial && P.external_control_lock)
 			rel_add(src, nameof(my_turrets), P) // the pair sets P.remote_dial
 
 /// The second half of a two-stage turn.
-/obj/structure/prop/prism/proc/rotate_second_stage(rotate_degrees)
+/obj/structure/prop/prism/proc/rotate_second_stage(rotate_degrees) as null
 	animate(src, transform = turn(src.transform, rotate_degrees), time = 3)

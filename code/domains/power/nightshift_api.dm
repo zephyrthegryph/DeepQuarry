@@ -7,7 +7,7 @@
 // accessor in its wants_night_lights() contribution to its area's lights_nightshift (doc/rewrite/final_api.html, section 16.11), so a change
 // marks those stats and the next drains recompute them.
 
-/datum/system/nightshift/proc/check_nightshift(forced) //This is called from elsewhere, like setting the alert levels, sadly
+/datum/system/nightshift/proc/check_nightshift(forced as num) as num //This is called from elsewhere, like setting the alert levels, sadly
 	var/emergency = GLOB.security_level > SEC_LEVEL_GREEN
 	var/announcing = TRUE
 	var/night_time = using_map.get_nightshift()
@@ -27,7 +27,7 @@
 
 /// The station's night starts or ends. Always completes (the APCs follow through their stats, not a walk); `resumed` and `forced` are kept for
 /// the callers that pass them.
-/datum/system/nightshift/proc/update_nightshift(active, announce = TRUE as num, resumed = FALSE as num, forced = FALSE as num) as num
+/datum/system/nightshift/proc/update_nightshift(active as num, announce = TRUE as num, resumed = FALSE as num, forced = FALSE as num) as num
 	set_nightshift_active(!!active)
 	log_world("NIGHTSHIFT: the station's night is [active ? "on" : "off"][forced ? " (forced)" : ""].")
 	if(announce)

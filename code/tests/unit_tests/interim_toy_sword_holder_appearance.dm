@@ -11,14 +11,14 @@
 /mob/living/carbon/human/interim_toy_sword_holder/proc/redraws()
 	return draw_log[REF(src)] || 0
 
-/mob/living/carbon/human/interim_toy_sword_holder/proc/clear_redraws()
+/mob/living/carbon/human/interim_toy_sword_holder/proc/clear_redraws() as null
 	draw_log -= REF(src)
 
 /// Draws the real look and applies it, observing the overlays it lays.
 /obj/item/toy/sword/interim_holder_appearance
 	var/list/observed_overlays
 
-/obj/item/toy/sword/interim_holder_appearance/proc/observe()
+/obj/item/toy/sword/interim_holder_appearance/proc/observe() as null
 	refresh_flush() // the queued draws run: the holder hears its item's change
 	var/datum/look/look = new
 	draw(look)

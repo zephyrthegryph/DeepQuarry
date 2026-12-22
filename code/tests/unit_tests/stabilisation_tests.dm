@@ -8,14 +8,14 @@
 	progression_rate = 1
 
 /// A fresh bleeding cut on `limb` (deep cut, 20 damage).
-/datum/unit_test/proc/stab_bleeding_cut(obj/item/organ/external/limb)
+/datum/unit_test/proc/stab_bleeding_cut(obj/item/organ/external/limb) as /datum/affliction/wound/cut/deep
 	var/datum/affliction/wound/cut/deep/W = new(limb, 20)
 	limb.add_wound(W)
 	return W
 
 /// Run `cycles` Life() cycles of the body pipeline: the stasis clock, then the
 /// affliction tick. Returns how many cycles stasis paused.
-/datum/unit_test/proc/stab_run_cycles(mob/living/carbon/human/H, cycles)
+/datum/unit_test/proc/stab_run_cycles(mob/living/carbon/human/H, cycles as num) as num
 	. = 0
 	for(var/i in 1 to cycles)
 		if(H.body.advance_stasis())

@@ -6,7 +6,7 @@
 // about what the reagent is: a process that ends in this structure makes this reagent, and a declared reagent whose route generates has no recipe of its own.
 // Adding one adds the routes the processes make of it (the pin test, chem_routes_pinned, says which).
 
-GLOBAL_LIST_INIT(chem_declared_structures, list(
+GLOBAL_LIST_INIT(chem_declared_structures, list( //: list(text = /datum/chem_structure|null)
 	// ---- the inorganic toolkit: acids, bases, salts ----
 	REAGENT_ID_WATER = chem_structure_make(null, null, null, CHEM_ION_HYDROGEN, CHEM_ION_HYDROXIDE),
 	REAGENT_ID_SACID = chem_structure_make(null, null, null, CHEM_ION_HYDROGEN, CHEM_ION_SULFATE),
@@ -224,7 +224,7 @@ GLOBAL_LIST_INIT(chem_declared_structures, list(
 ))
 
 /// The reagents the clashes leave alone (clashes.dm): the stock, the blocks, the intermediates and the metals, which are mixed on purpose to be made into something.
-GLOBAL_LIST_INIT(chem_building_blocks, list(
+GLOBAL_LIST_INIT(chem_building_blocks, list( //: list(text)
 	REAGENT_ID_ETHANOL, REAGENT_ID_SUGAR, REAGENT_ID_GLYCEROL, REAGENT_ID_DIETHYLAMINE, REAGENT_ID_PHORON, REAGENT_ID_COOLANT,
 	REAGENT_ID_ACETICACID, REAGENT_ID_PHENOL, REAGENT_ID_WOODALDEHYDE, REAGENT_ID_SALICYLICACID, REAGENT_ID_FATTYACID, REAGENT_ID_PYRIDINE,
 	REAGENT_ID_ALKALOID, REAGENT_ID_STEROL, REAGENT_ID_AMINOACID,

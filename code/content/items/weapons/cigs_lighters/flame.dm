@@ -21,7 +21,7 @@ CAPABILITIES(/obj/item/flame)
 	every(2 SECONDS, then(PROC_REF(flame_step)), when = nameof(lit))
 
 /// One burn step of a lit flame; each kind of flame overrides it with what it burns.
-/obj/item/flame/proc/flame_step(datum/act/timer/A)
+/obj/item/flame/proc/flame_step(datum/act/timer/A) as null
 	return
 
 /obj/item/flame/is_hot()

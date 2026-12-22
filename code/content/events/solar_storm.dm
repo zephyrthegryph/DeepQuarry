@@ -2,17 +2,17 @@
 	startWhen				= 45
 	announceWhen			= 1
 	var/const/rad_interval 	= 5  	//Same interval period as radiation storms.
-	var/base_solar_gen_rate
+	var/base_solar_gen_rate as num|null
 
 
 /datum/event/solar_storm/setup()
-	endWhen = startWhen + rand(30,90) + rand(30,90) //2-6 minute duration
+	set_endWhen(startWhen + rand(30,90) + rand(30,90)) //2-6 minute duration
 
 /datum/event/solar_storm/announce()
 	GLOB.command_announcement.Announce("A solar storm has been detected approaching \the [station_name()]. Please halt all EVA activites immediately and return to the interior of the [using_map.facility_type].", "Anomaly Alert", new_sound = ANNOUNCER_MSG_RADIATION)
 	adjust_solar_output(1.5)
 
-/datum/event/solar_storm/proc/adjust_solar_output(mult = 1)
+/datum/event/solar_storm/proc/adjust_solar_output(mult = 1 as num) as null
 	if(isnull(base_solar_gen_rate)) base_solar_gen_rate = GLOB.solar_gen_rate
 	GLOB.solar_gen_rate = mult * base_solar_gen_rate
 
@@ -26,7 +26,7 @@
 	if(activeFor % rad_interval == 0)
 		radiate()
 
-/datum/event/solar_storm/proc/radiate()
+/datum/event/solar_storm/proc/radiate() as null
 	// Note: Too complicated to be worth trying to use the radiation system for this.  Its only in space anyway, so we make an exception in this case.
 	for(var/mob/living/L in REGISTRY_MEMBERS(REGISTRY_LIVING_MOBS))
 		var/turf/T = get_turf(L)

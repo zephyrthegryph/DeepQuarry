@@ -20,5 +20,3 @@
 	min_symptoms = 2
 	max_symptoms = 4
 	factors = alist(STAT_SLOWDOWN = 2.5, STAT_ACCURACY = -50, STAT_MOTOR_CONTROL = 0.92, STAT_ACTION_BLOCKS = ACTION_BLOCK_SPEECH, STAT_HEART_RATE = 20, STAT_RESP_RATE = -8, STAT_GAS_EXCHANGE = 0.15)
-	spontaneous_emotes = list("gasp", "collapse", "wheeze")
-	spontaneous_emote_prob = 10

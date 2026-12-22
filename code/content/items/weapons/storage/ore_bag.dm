@@ -18,7 +18,7 @@
 	var/current_capacity = 0 as num
 	var/max_storage_space = 100 as num
 	var/max_pickup = 100 as num //How much ore can be picked up in one go. There to prevent someone from walking on a turf with 10000 ore and making the server cry.
-	var/list/stored_ore
+	var/list/stored_ore //: list(text = num)
 	var/last_update = 0 as num
 
 /obj/item/ore_bag/holding
@@ -47,13 +47,13 @@ CAPABILITIES(/obj/item/ore_bag)
 	op("bag_item", item(/obj/item), needs(req(PROC_REF(can_take_more))), then(PROC_REF(interaction_item)))
 
 /// Requirement: a full bag takes nothing more.
-/obj/item/ore_bag/proc/can_take_more(datum/act/op/A)
+/obj/item/ore_bag/proc/can_take_more(datum/act/op/A) /*returns: path*/
 	return (current_capacity < max_storage_space) ? null : MSG(ore_bag/full)
 
 MSG_DEF_SELF(ore_bag/full, "It's too full to possibly fit anything else inside of it.")
 
 /// Old attackby: an ore goes in (the click goes on).
-/obj/item/ore_bag/proc/interaction_item(datum/act/op/A)
+/obj/item/ore_bag/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if (istype(W, /obj/item/ore) && !istype(W, /obj/item/ore/slag) && !istype(W, /obj/item/ore/archeology_debris))
@@ -64,7 +64,7 @@ MSG_DEF_SELF(ore_bag/full, "It's too full to possibly fit anything else inside o
 		consume(ore, user)
 	return OP_PASS
 
-/obj/item/ore_bag/afterattack(atom/target, mob/user, proximity_flag, click_parameters)
+/obj/item/ore_bag/afterattack(atom/target, mob/user, proximity_flag as num, click_parameters as text)
 	//If we attack a turf, we try to scoop up all the ore from the turf first.
 	if(isturf(target) && user.Adjacent(target))
 		gather_all(target, user)
@@ -77,7 +77,7 @@ MSG_DEF_SELF(ore_bag/full, "It's too full to possibly fit anything else inside o
 			gather_all(target.loc, user)
 			return
 
-/obj/item/ore_bag/proc/remove_from_storage(obj/item/W, atom/new_location, mob/user)
+/obj/item/ore_bag/proc/remove_from_storage(obj/item/W, atom/new_location, mob/user) as num
 	if(!istype(W)) return 0
 
 	if(new_location)
@@ -94,7 +94,7 @@ MSG_DEF_SELF(ore_bag/full, "It's too full to possibly fit anything else inside o
 	W.on_exit_storage(src)
 	return 1
 
-/obj/item/ore_bag/proc/gather_all(turf/T, mob/user, silent = 0)
+/obj/item/ore_bag/proc/gather_all(turf/T, mob/user, silent = 0 as num) as num
 	var/success = 0
 	var/failure = 0
 	var/current_pickup = 0
@@ -139,18 +139,18 @@ MSG_DEF_SELF(ore_bag/full, "It's too full to possibly fit anything else inside o
 	add_recursive_move(user)
 	observe(user, /datum/notice/movable_attempted_move, src, then(PROC_REF(autoload)))
 
-/obj/item/ore_bag/dropped(mob/user, equipping, slot)
+/obj/item/ore_bag/dropped(mob/user, equipping as num, slot as text)
 	..()
 	unobserve(user, /datum/notice/movable_attempted_move, src)
 
-/obj/item/ore_bag/proc/autoload(datum/act/notice/A)
+/obj/item/ore_bag/proc/autoload(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/mob/user = A.target
 	var/obj/item/ore/O = locate_on(get_turf(user), /obj/item/ore)
 	if(O)
 		gather_all(get_turf(user), user)
 
-/obj/item/ore_bag/proc/rangedload(atom/A, mob/user)
+/obj/item/ore_bag/proc/rangedload(atom/A, mob/user) as null
 	var/obj/item/ore/O = locate_on(get_turf(A), /obj/item/ore)
 	if(O)
 		gather_all(get_turf(A), user)
@@ -173,7 +173,7 @@ MSG_DEF_SELF(ore_bag/full, "It's too full to possibly fit anything else inside o
 	if(!has_ore)
 		. += "Nothing."
 
-/obj/item/ore_bag/proc/build_stored_ore()
+/obj/item/ore_bag/proc/build_stored_ore() as /list /*returns: list(text = num)*/
 	return list(
 			ORE_SAND = 0,
 			ORE_HEMATITE = 0,

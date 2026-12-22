@@ -9,14 +9,14 @@
 	var/headquarters = "" as text		// Location of the organization's HQ.  Currently unused.
 	var/motto = "" as text				// A motto/jingle/whatever, if they have one.  Currently unused.
 
-	var/list/ship_prefixes	//Some might have more than one! Like NanoTrasen. Value is the mission they perform, e.g. ("ABC" = "mission desc")
+	var/list/ship_prefixes /* Some might have more than one! Like NanoTrasen. Value is the mission they perform, e.g. ("ABC" = "mission desc") */ //: list(text = text)
 
 	//how does it work? simple: if you have complex tasks enabled, it goes; PREFIX + TASK_TYPE + FLIGHT_TYPE
 	//e.g. NDV = Asset Protection + Patrol + Flight
 	//this overrides the standard PREFIX = TASK logic and allows you to use the ship prefix for subfactions (warbands, religions, whatever) within a faction, and define task_types at the faction level
 	//task_types are picked from completely at random in air_traffic.dm, much like flight_types, so be careful not to potentially create combos that make no sense!
 
-	var/static/list/task_types = list(
+	var/static/list/task_types = list( //: list(text)
 			"logistics",
 			"patrol",
 			"training",
@@ -24,27 +24,29 @@
 			"escort",
 			"search and rescue"
 			)
-	var/list/ship_names
-	var/list/added_ship_names	//List of ship names to add to the above, rather than wholesale replacing
-	var/list/destination_names	//Names of static holdings that the organization's ships visit
+	var/list/ship_names //: list(text)
+	var/list/added_ship_names /* List of ship names to add to the above, rather than wholesale replacing */ //: list(text)
+	var/list/destination_names /* Names of static holdings that the organization's ships visit */ //: list(text)
 	var/append_ship_names = FALSE as num
 
 	var/org_type = "neutral" as text		//Valid options are "neutral", "corporate", "government", "system defense", "military, "smuggler", & "pirate"
 	var/autogenerate_destination_names = TRUE as num //Pad the destination lists with some extra random ones? see the proc below for info on that
 
-	var/slogans = list("This is a placeholder slogan, ding dong!")			//Advertising slogans. Who doesn't want more obnoxiousness on the radio? Picked at random each time the slogan event fires. This has a placeholder so it doesn't runtime on trying to draw from a 0-length list in the event that new corps are added without full support.
+	var/slogans = list("This is a placeholder slogan, ding dong!") /* Advertising slogans. Who doesn't want more obnoxiousness on the radio? Picked at random each time the slogan event fires. This has a placeholder so it doesn't runtime on trying to draw from a 0-length list in the event that new corps are added without full support. */ //: list(text)
 
 /datum/lore/organization/New()
 	..()
 
 	if(append_ship_names)
-		if(length(added_ship_names)) ship_names.Add(added_ship_names)
+		if(length(added_ship_names))
+			// Lore globals can precede per_type attachment. Never append into a shared default.
+			ship_names = (islist(ship_names) ? ship_names : build_ship_names()) + added_ship_names
 
 	if(autogenerate_destination_names) // Lets pad out the destination names.
 		var/i = rand(20, 30) //significantly increased from original values due to the greater length of rounds
 
 		//known planets and exoplanets, plus fictional ones
-		var/list/planets = list(
+		var/list/planets /*: list(text) */ = list(
 			/* real planets in our solar system */
 			"Earth","Luna","Mars","Titan","Europa",
 			/* named exoplanets, god knows if they're habitable */
@@ -82,7 +84,7 @@
 			)
 
 		//existing systems, pruned for duplicates, includes systems that contain suspected or confirmed exoplanets
-		var/list/systems = list(
+		var/list/systems /*: list(text) */ = list(
 			/* real solar systems, specifically ones that have possible planets */
 			"Sol","Alpha Centauri","Sirius","Vega","Tau Ceti",
 			"Altair","Epsilon Eridani","Fomalhaut","Mu Arae","Pollux",
@@ -122,16 +124,16 @@
 			"Hegemonic space",
 			"Hegemonic territory"
 			)
-		var/list/owners = list("a government", "a civilian", "a corporate", "a private", "an independent", "a military")
-		var/list/purpose = list("an exploration", "a trade", "a research", "a survey", "a military", "a mercenary", "a corporate", "a civilian", "an independent")
+		var/list/owners /*: list(text) */ = list("a government", "a civilian", "a corporate", "a private", "an independent", "a military")
+		var/list/purpose /*: list(text) */ = list("an exploration", "a trade", "a research", "a survey", "a military", "a mercenary", "a corporate", "a civilian", "an independent")
 
 		//unique or special locations
-		var/list/unique = list("the Jovian subcluster","Isavau International Spaceport","Terminus Station","Casini's Reach","the Shelf flotilla","the Ue'Orsi flotilla","|Heaven| Orbital Complex, Alpha Centauri","the |Saint Columbia| Complex")
+		var/list/unique /*: list(text) */ = list("the Jovian subcluster","Isavau International Spaceport","Terminus Station","Casini's Reach","the Shelf flotilla","the Ue'Orsi flotilla","|Heaven| Orbital Complex, Alpha Centauri","the |Saint Columbia| Complex")
 
-		var/list/orbitals = list("[pick(owners)] shipyard","[pick(owners)] dockyard","[pick(owners)] station","[pick(owners)] vessel","a habitat","[pick(owners)] refinery","[pick(owners)] research facility","an industrial platform","[pick(owners)] installation")
-		var/list/surface = list("a colony","a settlement","a trade outpost","[pick(owners)] supply depot","a fuel depot","[pick(owners)] installation","[pick(owners)] research facility")
-		var/list/deepspace = list("[pick(owners)] asteroid base","a freeport","[pick(owners)] shipyard","[pick(owners)] dockyard","[pick(owners)] station","[pick(owners)] vessel","[pick(owners)] habitat","a trade outpost","[pick(owners)] supply depot","a fuel depot","[pick(owners)] installation","[pick(owners)] research facility")
-		var/list/frontier = list("[pick(purpose)] [pick("ship","vessel","outpost")]","a waystation","an outpost","a settlement","a colony")
+		var/list/orbitals /*: list(text) */ = list("[pick(owners)] shipyard","[pick(owners)] dockyard","[pick(owners)] station","[pick(owners)] vessel","a habitat","[pick(owners)] refinery","[pick(owners)] research facility","an industrial platform","[pick(owners)] installation")
+		var/list/surface /*: list(text) */ = list("a colony","a settlement","a trade outpost","[pick(owners)] supply depot","a fuel depot","[pick(owners)] installation","[pick(owners)] research facility")
+		var/list/deepspace /*: list(text) */ = list("[pick(owners)] asteroid base","a freeport","[pick(owners)] shipyard","[pick(owners)] dockyard","[pick(owners)] station","[pick(owners)] vessel","[pick(owners)] habitat","a trade outpost","[pick(owners)] supply depot","a fuel depot","[pick(owners)] installation","[pick(owners)] research facility")
+		var/list/frontier /*: list(text) */ = list("[pick(purpose)] [pick("ship","vessel","outpost")]","a waystation","an outpost","a settlement","a colony")
 
 		//patterns; orbital ("an x orbiting y"), surface ("an x on y"), deep space ("an x in y"), the frontier ("an x on the frontier")
 		//biased towards inhabited space sites
@@ -1323,7 +1325,7 @@
 CAPABILITIES(/datum/lore/organization)
 	per_type(nameof(ship_names), PROC_REF(build_ship_names), copy_on_write = TRUE)
 
-/datum/lore/organization/proc/build_ship_names()
+/datum/lore/organization/proc/build_ship_names() as /list /*returns: list(text)*/
 	return list(
 				"Scout",
 				"Beacon",

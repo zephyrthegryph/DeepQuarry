@@ -9,7 +9,7 @@
 /datum/tgui_window/push_stub/reachable()
 	return TRUE
 
-/datum/tgui_window/push_stub/deliver(message)
+/datum/tgui_window/push_stub/deliver(message as text)
 	sent += message
 
 /datum/unit_test/ui_push_cost_same_key
@@ -54,6 +54,8 @@
 	var/menu_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - started) / n
 	TEST_NOTICE(src, "UI_PUSH_COST abilities: one op_menu read [round(menu_ms, 0.001)] ms")
 	TEST_NOTICE(src, "UI_PUSH_COST abilities: [length(abilities)] entries, [bytes] bytes/push, data [round(build_ms, 0.001)] ms/push")
+	var/list/own_menu = op_menu(H, H, null)
+	TEST_ASSERT_EQUAL(json_encode(ability_panel_data(H, own_menu)), json_encode(data), "sharing the admission read with the push preserves the payload")
 	// Two pushes of an unchanged tab: the second is dropped.
 	var/datum/tgui_window/push_stub/W = allocate(/datum/tgui_window/push_stub, null, "push_stub_ab", FALSE)
 	W.status = TGUI_WINDOW_READY
@@ -107,8 +109,14 @@
 	op_menu_cache_clear()
 	measure(H, H, "self, production checks")
 	measure(H, other, "other human, production checks")
+	// Clearing final rows retains the admission caches. Measure new pairs too.
+	op_menu_cache_clear()
+	GLOB.op_menu_pass1_rows.Cut()
+	GLOB.op_menu_pass1_classes.Cut()
+	measure(H, H, "self, cold admission")
+	measure(H, other, "other human, cold admission")
 
-/datum/unit_test/ui_push_cost_op_menu/proc/measure(mob/living/carbon/human/H, atom/target, label)
+/datum/unit_test/ui_push_cost_op_menu/proc/measure(mob/living/carbon/human/H, atom/target, label as text) as null
 	var/builds = GLOB.op_menu_builds
 	var/started = TICK_USAGE_REAL
 	var/list/rows = op_menu(H, target, null)
@@ -138,10 +146,10 @@
 	set_global(nameof(GLOB.op_menu_builds), GLOB.op_menu_builds)
 
 /// Why the cached menu of (H, target) was not used: the read_once() sampler, or the dependency whose generation moved.
-/datum/unit_test/ui_push_cost_op_menu/proc/why_uncached(mob/H, atom/target)
+/datum/unit_test/ui_push_cost_op_menu/proc/why_uncached(mob/H, atom/target) as text
 	var/datum/rx_state/actor_state = rx_of(H)
 	var/datum/rx_state/target_state = rx_of(target)
-	var/key = "[SHARED_CACHE_UID(H)]|[SHARED_CACHE_UID(target)]|-|[actor_state?.act_gen]|[target_state?.act_gen]||[actor_state?.provider_gen]"
+	var/key = "[SHARED_CACHE_UID(H)]|[SHARED_CACHE_UID(target)]|-"
 	var/list/cached = GLOB.op_menu_cache[key]
 	if(!cached)
 		return "not stored: uncacheable (a requirement or condition sampled state with read_once())"
@@ -150,8 +158,12 @@
 	for(var/id in cached[3])
 		var/list/record = cached[3][id]
 		var/datum/D = handle_get(record[1])
-		if(!D || rx_of(D).act_gen != record[2])
+		if(!D || (!isnull(record[2]) && rx_of(D).act_gen != record[2]))
 			return "dependency [D ? D.type : "deleted"] moved from generation [record[2]] to [D ? rx_of(D).act_gen : "-"]"
+		var/list/keys = record[3]
+		for(var/watched in keys)
+			if(rx_of(D).menu_keys?[watched] != keys[watched])
+				return "dependency [D.type].[watched] changed"
 	return "stored and valid: the key moved (actor [actor_state?.act_gen], target [target_state?.act_gen])"
 
 

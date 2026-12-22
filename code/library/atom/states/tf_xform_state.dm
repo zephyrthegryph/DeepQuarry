@@ -4,8 +4,8 @@
 /datum/tf_xform_state
 	parent_type = /datum/lazy_state
 	/// The fields of one holder's row.
-	var/tf_offset_x
-	var/tf_offset_y
-	var/tf_rotation
-	var/tf_scale_x
-	var/tf_scale_y
+	var/tf_offset_x //: num|null
+	var/tf_offset_y //: num|null
+	var/tf_rotation //: num|null
+	var/tf_scale_x //: num|null
+	var/tf_scale_y //: num|null

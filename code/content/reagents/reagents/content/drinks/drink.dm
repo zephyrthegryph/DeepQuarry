@@ -26,21 +26,21 @@
 	industrial_use = REFINERYEXPORT_REASON_FOOD
 	coolant_modifier = 0.8
 
-/datum/reagent/drink/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/drink/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	var/strength_mod = (water_based && species_in(M, water_sensitive_species)) ? 3 : 1
 	M.injure(INJURY_TOXIN, removed * strength_mod, source = src) // Probably not a good idea; not very deadly though
 	return
 
 /// The chill rate this tick for `species_chill` (ice overrides it with a random rate).
-/datum/reagent/drink/proc/species_chill_rate()
+/datum/reagent/drink/proc/species_chill_rate() as num
 	return species_chill
 
 /// Pull a species in `chilled_species` toward freezing, scaled by the amount metabolised.
-/datum/reagent/drink/proc/apply_species_chill(mob/living/carbon/M, removed)
+/datum/reagent/drink/proc/apply_species_chill(mob/living/carbon/M, removed as num) as null
 	if(species_chill && species_in(M, chilled_species))
 		drive_body_temperature(M, T0C, species_chill_rate(), removed)
 
-/datum/reagent/drink/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/drink/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	if(!(M.species.allergens & allergen_type) && !(M.species.medallergens & medallergen_type))
 		var/bonus = M.food_preference(allergen_type)
 		M.adjust_nutrition((nutrition + bonus) * removed)
@@ -53,7 +53,7 @@
 	if(M.species.organic_food_coeff)
 		M.adjust_nutrition(nutriment_factor * removed * M.species.organic_food_coeff)
 
-/datum/reagent/drink/overdose(mob/living/carbon/M, alien) //Add special interactions here in the future if desired.
+/datum/reagent/drink/overdose(mob/living/carbon/M, alien as num) //Add special interactions here in the future if desired.
 	..()
 
 /datum/reagent/drink/tea

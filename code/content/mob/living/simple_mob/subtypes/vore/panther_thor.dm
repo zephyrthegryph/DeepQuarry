@@ -55,7 +55,7 @@
 	assign_cloaked(src, FALSE)
 
 // Check if cloaking if possible.
-/mob/living/simple_mob/vore/aggressive/panther/thor/proc/can_cloak()
+/mob/living/simple_mob/vore/aggressive/panther/thor/proc/can_cloak() as num
 	if(stat)
 		return FALSE
 	if(!COOLDOWN_FINISHED(src, uncloak_cooldown))
@@ -79,7 +79,7 @@
 
 
 // Applies bonus base damage if get_cloaked(src).
-/mob/living/simple_mob/vore/aggressive/panther/thor/apply_bonus_melee_damage(atom/A, damage_amount)
+/mob/living/simple_mob/vore/aggressive/panther/thor/apply_bonus_melee_damage(atom/A, damage_amount as num)
 	if(get_cloaked(src))
 		uncloak()
 		return damage_amount + cloaked_bonus_damage
@@ -93,7 +93,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/panther/thor)
 	configure(buckle_rules(max_mobs = 1, movable = TRUE, lying = FALSE))
 	on_notice(/datum/notice/hit/projectile, then(PROC_REF(hit_breaks_cloak)))
 
-/mob/living/simple_mob/vore/aggressive/panther/thor/hit_with_weapon(obj/item/O, mob/living/user, effective_force, hit_zone)
+/mob/living/simple_mob/vore/aggressive/panther/thor/hit_with_weapon(obj/item/O, mob/living/user, effective_force as num, hit_zone as text)
 	. = ..()
 	break_cloak()
 

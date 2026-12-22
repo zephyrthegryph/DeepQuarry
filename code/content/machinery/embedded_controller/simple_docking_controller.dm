@@ -17,7 +17,7 @@ CAPABILITIES(/obj/machinery/embedded_controller/radio/simple_docking_controller)
 	ref_many(nameof(hatches), /obj/machinery/door/airlock, by = nameof(tag_door), target_key = nameof(/obj/machinery/door/airlock::id_tag))
 
 /// The map's hatch tag, or the default one, before the keyed relation links.
-/obj/machinery/embedded_controller/radio/simple_docking_controller/proc/default_hatch_tag()
+/obj/machinery/embedded_controller/radio/simple_docking_controller/proc/default_hatch_tag() as null
 	if(!tag_door)
 		tag_door = "[id_tag]_hatch"
 

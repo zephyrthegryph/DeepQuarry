@@ -36,7 +36,7 @@
 	rel_add(src, nameof(gear_tweaks), new /datum/gear_tweak/color)
 	rel_add(src, nameof(gear_tweaks), new /datum/gear_tweak/custom_name)
 
-/datum/gear/cosmetic/nailpolish/spawn_item(location, metadata)
+/datum/gear/cosmetic/nailpolish/spawn_item(location /*: /atom */, metadata /*: json|path|/datum|null */)
 	var/obj/item/nailpolish/polish = ..()
 	polish.set_colour(polish.color)
 	polish.set_color(null)

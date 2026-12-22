@@ -8,7 +8,7 @@
 	icon = 'icons/obj/props/decor32x64.dmi'
 	icon_state = "tube_open"
 
-/obj/structure/prop/machine/tube/change_state(state)
+/obj/structure/prop/machine/tube/change_state(state /*: text */)
 	. = ..()
 	switch(state)
 		if("down")

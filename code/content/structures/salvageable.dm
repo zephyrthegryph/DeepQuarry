@@ -4,9 +4,9 @@
 	icon = 'icons/obj/salvageable.dmi'
 	density = TRUE
 	anchored = TRUE
-	var/list/salvageable_parts
+	var/list/salvageable_parts //: list(path = num)
 
-/obj/structure/salvageable/proc/dismantle()
+/obj/structure/salvageable/proc/dismantle() as null
 	new /obj/structure/frame (src.loc)
 	for(var/path in salvageable_parts)
 		if(prob(salvageable_parts[path]))
@@ -20,7 +20,7 @@ CAPABILITIES(/obj/structure/salvageable)
 	op("salvage", tool(TOOL_CROWBAR), label("Salvage"), wait(17 SECONDS), begins(MSG(salvageable/start)), says(MSG(salvageable/done)), then(PROC_REF(salvaged)))
 
 /// The crowbar's wait ran out: the parts fall out and the wreck is gone.
-/obj/structure/salvageable/proc/salvaged(datum/act/op/A)
+/obj/structure/salvageable/proc/salvaged(datum/act/op/A) as num
 	dismantle()
 	consume(src, A.actor)
 	return OP_OK
@@ -46,7 +46,7 @@ CAPABILITIES(/obj/structure/salvageable/machine)
 	rolls(nameof(icon_state), PROC_REF(roll_icon_state))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/structure/salvageable/machine/proc/roll_icon_state(datum/roller/R)
+/obj/structure/salvageable/machine/proc/roll_icon_state(datum/roller/R) as text
 	return "machine[R.number(0, 6)]"
 
 /obj/structure/salvageable/computer
@@ -69,7 +69,7 @@ CAPABILITIES(/obj/structure/salvageable/computer)
 	rolls(nameof(icon_state), PROC_REF(roll_icon_state))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/structure/salvageable/computer/proc/roll_icon_state(datum/roller/R)
+/obj/structure/salvageable/computer/proc/roll_icon_state(datum/roller/R) as text
 	return "computer[R.number(0, 7)]"
 
 /obj/structure/salvageable/autolathe
@@ -118,7 +118,7 @@ CAPABILITIES(/obj/structure/salvageable/implant_container)
 	rolls(nameof(icon_state), PROC_REF(roll_icon_state))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/structure/salvageable/implant_container/proc/roll_icon_state(datum/roller/R)
+/obj/structure/salvageable/implant_container/proc/roll_icon_state(datum/roller/R) as text
 	return "implant_container[R.number(0, 1)]"
 
 /obj/structure/salvageable/data
@@ -141,7 +141,7 @@ CAPABILITIES(/obj/structure/salvageable/data)
 	rolls(nameof(icon_state), PROC_REF(roll_icon_state))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/structure/salvageable/data/proc/roll_icon_state(datum/roller/R)
+/obj/structure/salvageable/data/proc/roll_icon_state(datum/roller/R) as text
 	return "data[R.number(0, 1)]"
 
 /obj/structure/salvageable/server
@@ -167,7 +167,7 @@ CAPABILITIES(/obj/structure/salvageable/server)
 	rolls(nameof(icon_state), PROC_REF(roll_icon_state))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/structure/salvageable/server/proc/roll_icon_state(datum/roller/R)
+/obj/structure/salvageable/server/proc/roll_icon_state(datum/roller/R) as text
 	return "server[R.number(0, 1)]"
 
 /obj/structure/salvageable/personal
@@ -196,10 +196,10 @@ CAPABILITIES(/obj/structure/salvageable/personal)
 	rolls(nameof(icon_state), PROC_REF(roll_look))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/structure/salvageable/personal/proc/roll_look(datum/roller/R)
+/obj/structure/salvageable/personal/proc/roll_look(datum/roller/R) as text
 	return "personal[R.number(0, 12)]"
 
-/obj/structure/salvageable/personal/proc/prepare_terminal_table()
+/obj/structure/salvageable/personal/proc/prepare_terminal_table() as null
 	new /obj/structure/table/reinforced (loc)
 
 /obj/structure/salvageable/bliss
@@ -216,7 +216,7 @@ CAPABILITIES(/obj/structure/salvageable/bliss)
 	rolls(nameof(icon_state), PROC_REF(roll_icon_state))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/structure/salvageable/bliss/proc/roll_icon_state(datum/roller/R)
+/obj/structure/salvageable/bliss/proc/roll_icon_state(datum/roller/R) as text
 	return "bliss[R.number(0, 1)]"
 
 /obj/structure/salvageable/bliss/salvaged(datum/act/op/A)
@@ -243,7 +243,7 @@ CAPABILITIES(/obj/structure/salvageable/console)
 	rolls(nameof(icon_state), PROC_REF(roll_icon_state))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/structure/salvageable/console/proc/roll_icon_state(datum/roller/R)
+/obj/structure/salvageable/console/proc/roll_icon_state(datum/roller/R) as text
 	return "console[R.number(0, 2)]"
 
 /obj/structure/salvageable/shuttle_console

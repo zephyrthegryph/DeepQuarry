@@ -1,9 +1,9 @@
 /datum/stock_log
 	var/user_name = "" as text
 	var/company_name = "" as text
-	var/shareprice
-	var/money
-	var/stocks
+	var/shareprice as num|null
+	var/money as num|null
+	var/stocks as num|null
 	var/time as text|null
 
 

@@ -57,7 +57,7 @@
 /obj/machinery/door/blast/fixture_keyed_button
 	id = "keyed_pod"
 
-/datum/unit_test/proc/keyed_found(list/held, datum/target, what)
+/datum/unit_test/proc/keyed_found(list/held, datum/target, what as text) as null
 	TEST_ASSERT_EQUAL(length(held), 1, "[what]: the holder found one target by id")
 	TEST_ASSERT_EQUAL(held[1], target, "[what]: and it is the one with the same id")
 

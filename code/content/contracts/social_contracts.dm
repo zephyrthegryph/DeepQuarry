@@ -2,7 +2,7 @@
 /// gameplay events and every exceptional target is intentionally broader than
 /// the minimum settlement threshold so heads can choose when to cash out.
 
-/proc/add_social_role(datum/contract/social/contract, id, title, description, list/departments, minimum = 1, maximum = 0)
+/proc/add_social_role(datum/contract/social/contract, id as text, title as text, description as text, list/departments /*: list(text) */, minimum = 1 as num, maximum = 0 as num) as num
 	// Roles advertise useful collaborators. Eligible crew join directly and
 	// qualify through attributable work; hard authorization and consent remain
 	// enforced by their source mechanics.
@@ -10,7 +10,7 @@
 	// A refused role is referenced nowhere else and is simply collected.
 	return !!contract.add_stakeholder_role(role)
 
-/proc/configure_social_identity(datum/contract/social/contract, station_rep, department_rep, staff_rep)
+/proc/configure_social_identity(datum/contract/social/contract, station_rep as num, department_rep as num, staff_rep as num) as null
 	contract.base_station_reputation_reward = station_rep
 	contract.base_department_reputation_reward = department_rep
 	contract.base_personal_reputation_reward = staff_rep
@@ -33,7 +33,7 @@
 	offer_kind = CONTRACT_OFFER_OPPORTUNITY
 	candidate_duration = 10 MINUTES
 
-/datum/contract_definition/social/emergency_reconstruction_bond/configure_contract(datum/contract/social/contract, list/context)
+/datum/contract_definition/social/emergency_reconstruction_bond/configure_contract(datum/contract/social/contract, list/context /*: list(text = json|path|/datum) */)
 	..()
 	var/list/affected_assets = opportunity_bound_values(context, "atom_id")
 	var/list/affected_asset_names = opportunity_bound_values(context, "asset_label")
@@ -86,10 +86,10 @@
 	offer_kind = CONTRACT_OFFER_OPPORTUNITY
 	candidate_duration = 10 MINUTES
 
-/datum/contract_definition/social/supply_shortage_response/is_available(list/context)
+/datum/contract_definition/social/supply_shortage_response/is_available(list/context /*: list(text = json|path|/datum) */)
 	return !!context?["shortage_id"]
 
-/datum/contract_definition/social/supply_shortage_response/configure_contract(datum/contract/social/contract, list/context)
+/datum/contract_definition/social/supply_shortage_response/configure_contract(datum/contract/social/contract, list/context /*: list(text = json|path|/datum) */)
 	..()
 	configure_social_identity(contract, 10, 28, 16)
 	var/quantity_target = max(4, context?["quantity_target"] || 8)
@@ -121,7 +121,7 @@
 	issuer_faction = REPUTATION_FACTION_ECLIPSE
 	reward = 950
 
-/datum/contract_definition/personal_outcome/research_exclusive_export/configure_contract(datum/contract/personal_outcome/contract, list/context)
+/datum/contract_definition/personal_outcome/research_exclusive_export/configure_contract(datum/contract/personal_outcome/contract, list/context /*: list(text = json|path|/datum) */)
 	configure_personal_outcome(contract, context, 25 MINUTES)
 	contract.personal_reputation_reward = 17
 	var/datum/contract_requirement/fact_portfolio/exports = new(CONTRACT_EVENT_ITEM_EXPORTED, 1000, "item_type", "value", 3, CONTRACT_EVIDENCE_SCOPE_OWNER)

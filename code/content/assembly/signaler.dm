@@ -17,7 +17,7 @@ MATERIAL_MIX(/obj/item/assembly/signaler, list(MAT_STEEL = 1000, MAT_GLASS = 200
 /// Someone is threatening to press the button: it may slip while it's not held.
 /obj/item/assembly/signaler/var/deadman = FALSE as num
 
-/obj/item/assembly/signaler/proc/join_frequency(datum/act/timer/A)
+/obj/item/assembly/signaler/proc/join_frequency(datum/act/timer/A) as null
 	retune(frequency)
 
 /obj/item/assembly/signaler/activate()
@@ -45,35 +45,35 @@ CAPABILITIES(/obj/item/assembly/signaler)
 	var/list/data = list()
 	data["frequency"] = frequency
 	data["code"] = code
-	var/list/merged_1 = ui_data_obj_item_assembly_signaler(A.actor, null, null)
+	var/list/merged_1 /*: list(text = num) */ = ui_data_obj_item_assembly_signaler(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /obj/item/assembly/signaler's window data.
-/obj/item/assembly/signaler/proc/ui_data_obj_item_assembly_signaler(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/data = list()
+/obj/item/assembly/signaler/proc/ui_data_obj_item_assembly_signaler(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = num)*/
+	var/list/data /*: list(text = num) */ = list()
 	data["minFrequency"] = RADIO_LOW_FREQ
 	data["maxFrequency"] = RADIO_HIGH_FREQ
 	return data
 
-/obj/item/assembly/signaler/proc/ui_act_signal(datum/act/op/A)
+/obj/item/assembly/signaler/proc/ui_act_signal(datum/act/op/A) as num
 	signal()
 	. = TRUE
 
-/obj/item/assembly/signaler/proc/ui_act_freq(datum/act/op/A, freq)
+/obj/item/assembly/signaler/proc/ui_act_freq(datum/act/op/A, freq as num) as num
 	set_frequency(unformat_frequency(freq))
 	set_frequency(sanitize_frequency(frequency, RADIO_LOW_FREQ, RADIO_HIGH_FREQ))
 	retune(frequency)
 	. = TRUE
 
-/obj/item/assembly/signaler/proc/ui_act_code(datum/act/op/A, code_arg)
+/obj/item/assembly/signaler/proc/ui_act_code(datum/act/op/A, code_arg as num) as num
 	set_code(code_arg)
 	set_code(clamp(round(code), 1, 100))
 	. = TRUE
 
-/obj/item/assembly/signaler/proc/ui_act_reset(datum/act/op/A, reset)
+/obj/item/assembly/signaler/proc/ui_act_reset(datum/act/op/A, reset as text) as num
 	if(reset == "freq")
 		retune(initial(frequency))
 	else
@@ -81,7 +81,7 @@ CAPABILITIES(/obj/item/assembly/signaler)
 	. = TRUE
 
 /// Old attackby: tap two secured signalers together to copy frequency/code.
-/obj/item/assembly/signaler/proc/interaction_transfer(datum/act/op/A)
+/obj/item/assembly/signaler/proc/interaction_transfer(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(issignaler(W))
@@ -93,7 +93,7 @@ CAPABILITIES(/obj/item/assembly/signaler)
 		return TRUE
 	return OP_DECLINE
 
-/obj/item/assembly/signaler/proc/signal()
+/obj/item/assembly/signaler/proc/signal() as num
 	if(!COOLDOWN_FINISHED(src, next_activate))
 		return FALSE
 	if(!radio_connection())
@@ -108,7 +108,7 @@ CAPABILITIES(/obj/item/assembly/signaler)
 	radio_connection().post_signal(src, signal)
 	COOLDOWN_START(src, next_activate, activation_cooldown)
 
-/obj/item/assembly/signaler/pulse(radio = 0)
+/obj/item/assembly/signaler/pulse(radio = 0 as num)
 	if(is_jammed(src))
 		return FALSE
 	if(connected())
@@ -131,10 +131,10 @@ CAPABILITIES(/obj/item/assembly/signaler)
 	pulse(1)
 
 	if(!holder())
-		for(var/mob/O in hearers(1, src.loc))
+		for(var/mob/O in exterior_hearers(1, src.loc))
 			O.show_message("[icon2html(src, O.client)] *beep* *beep*", 3, "*beep* *beep*", 2)
 
-/obj/item/assembly/signaler/proc/retune(new_frequency)
+/obj/item/assembly/signaler/proc/retune(new_frequency as num) as null
 	if(!frequency)
 		return
 	if(!SSradio)
@@ -142,20 +142,20 @@ CAPABILITIES(/obj/item/assembly/signaler)
 		return
 	set_radio(new_frequency)
 
-/obj/item/assembly/signaler/proc/radio_checkup(new_frequency)
+/obj/item/assembly/signaler/proc/radio_checkup(new_frequency as num) as null
 	PROTECTED_PROC(TRUE)
 	if(!SSradio)
 		return
 	set_radio(new_frequency)
 
-/obj/item/assembly/signaler/proc/set_radio(new_frequency)
+/obj/item/assembly/signaler/proc/set_radio(new_frequency as num) as null
 	PROTECTED_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	SSradio.remove_object(src, frequency)
 	set_frequency(new_frequency)
 	rel_set(src, nameof(radio_connection), SSradio.add_object(src, frequency, RADIO_CHAT))
 // BEGIN re-adds stealth removal
-/obj/item/assembly/signaler/proc/signaler_step(datum/act/timer/A)
+/obj/item/assembly/signaler/proc/signaler_step(datum/act/timer/A) as null
 	var/mob/M = src.loc
 	if(!M || !ismob(M))
 		if(prob(5))
@@ -164,7 +164,7 @@ CAPABILITIES(/obj/item/assembly/signaler)
 	else if(prob(5))
 		act_message(M, src, others = "%U%'s finger twitches a bit over %T%'s signal button!")
 
-/obj/item/assembly/signaler/proc/deadman_it_effect(datum/act/op/A)
+/obj/item/assembly/signaler/proc/deadman_it_effect(datum/act/op/A) as null
 	var/mob/user = A.actor
 	set_deadman(TRUE)
 	log_and_message_admins("is threatening to trigger a signaler deadman's switch", user)

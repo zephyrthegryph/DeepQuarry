@@ -8,11 +8,11 @@
 	use_power = USE_POWER_IDLE
 	var/obj/item/reagent_containers/beaker = null
 	var/limit = 10 as num
-	var/list/holdingitems
+	var/list/holdingitems //: list(/obj/item)
 
-	var/static/radial_examine = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_examine")
-	var/static/radial_eject = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_eject")
-	var/static/radial_grind = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_grind")
+	var/static/radial_examine = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_examine") //: /image|null
+	var/static/radial_eject = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_eject") //: /image|null
+	var/static/radial_grind = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_grind") //: /image|null
 
 /// TRUE for the six seconds a grind runs: a timed hold from grind().
 STAT(/obj/machinery/reagentgrinder, grinding, ANY)
@@ -59,7 +59,7 @@ CAPABILITIES(/obj/machinery/reagentgrinder)
 	look.state(beaker ? "juicer1" : "juicer0")
 
 /// The old attackby, kept whole: every branch is handled.
-/obj/machinery/reagentgrinder/proc/item_used(datum/act/op/A)
+/obj/machinery/reagentgrinder/proc/item_used(datum/act/op/A) as num
 	. = OP_OK
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
@@ -128,7 +128,7 @@ CAPABILITIES(/obj/machinery/reagentgrinder)
 	return TRUE
 
 /// The old click_alt: the beaker comes out to the hand.
-/obj/machinery/reagentgrinder/proc/beaker_replaced(datum/act/op/A)
+/obj/machinery/reagentgrinder/proc/beaker_replaced(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.incapacitated() || !Adjacent(user))
 		return OP_OK
@@ -137,14 +137,14 @@ CAPABILITIES(/obj/machinery/reagentgrinder)
 
 /// Not while it grinds; an AI (a remote hand) not while it is unpowered. The old menu opened silently or not at all. (Otherwise, with no power
 /// or broken, the procs fail but the buttons still show.)
-/obj/machinery/reagentgrinder/proc/menu_available(datum/act/op/A)
+/obj/machinery/reagentgrinder/proc/menu_available(datum/act/op/A) /*returns: path*/
 	if(grinding)
 		return /datum/msg/req_failed
 	return (!((A.authority & AUTH_REMOTE_ACCESS) && power_lost())) ? null : /datum/msg/req_failed
 
 /// The radial's buttons: eject what it holds, grind it, and an examine for a remote hand.
-/obj/machinery/reagentgrinder/proc/radial_choices(datum/act/op/A)
-	var/list/options = list()
+/obj/machinery/reagentgrinder/proc/radial_choices(datum/act/op/A) as /list /*returns: list(text = /image)*/
+	var/list/options /*: list(text = /image) */ = list()
 	if(beaker || length(holdingitems))
 		options["eject"] = radial_eject
 	if(A.authority & AUTH_REMOTE_ACCESS)
@@ -154,7 +154,7 @@ CAPABILITIES(/obj/machinery/reagentgrinder)
 	return options
 
 /// The old attack_hand (it never called ..()): the radial menu, then what was chosen.
-/obj/machinery/reagentgrinder/proc/radial_chosen(datum/act/op/A)
+/obj/machinery/reagentgrinder/proc/radial_chosen(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(grinding || user.incapacitated()) // post choice verification
 		return OP_OK
@@ -167,7 +167,7 @@ CAPABILITIES(/obj/machinery/reagentgrinder)
 			examine(user)
 	return OP_OK
 
-/obj/machinery/reagentgrinder/proc/eject(mob/user)
+/obj/machinery/reagentgrinder/proc/eject(mob/user) as null
 	if(user.incapacitated())
 		return
 	for(var/obj/item/O in holdingitems)
@@ -177,7 +177,7 @@ CAPABILITIES(/obj/machinery/reagentgrinder)
 	if(beaker)
 		replace_beaker(user)
 
-/obj/machinery/reagentgrinder/proc/grind()
+/obj/machinery/reagentgrinder/proc/grind() as null
 
 	power_change()
 	if(!operable())
@@ -193,7 +193,7 @@ CAPABILITIES(/obj/machinery/reagentgrinder)
 	// Process.
 	grind_items_to_reagents(holdingitems,beaker.reagents)
 
-/obj/machinery/reagentgrinder/proc/replace_beaker(mob/living/user, obj/item/reagent_containers/new_beaker)
+/obj/machinery/reagentgrinder/proc/replace_beaker(mob/living/user, obj/item/reagent_containers/new_beaker) as num
 	if(!user)
 		return FALSE
 	if(beaker)

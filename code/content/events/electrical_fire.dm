@@ -2,7 +2,7 @@
 	if(!REGISTRY_COUNT(REGISTRY_MACHINES))
 		return
 
-	var/list/possible_machines = list()
+	var/list/possible_machines /*: list(/obj/machinery|/obj/machinery/light_switch) */ = list()
 	for(var/obj/machinery/M in REGISTRY_MEMBERS(REGISTRY_MACHINES))
 		var/area/A = get_area(M)
 		if(!A)

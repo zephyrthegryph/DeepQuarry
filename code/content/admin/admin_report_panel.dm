@@ -17,17 +17,17 @@
 	/// Optional intro/header HTML rendered above lines/table.
 	var/intro_html = "" as text
 	/// Line-oriented body — one entry per row.
-	var/list/lines
+	var/list/lines //: list(text)
 	/// Table header strings (column names).
-	var/list/columns
+	var/list/columns //: list(text)
 	/// Per-row cell arrays; each inner list aligns with `columns`.
-	var/list/rows
+	var/list/rows //: list(list(text = json))
 	/// Optional fully-formatted HTML body (rendered after lines/table).
 	var/body_html = "" as text
 	/// Optional datum receiving forwarded byond:// link clicks. May be null.
 	var/tmp/datum/forward_host
 
-/datum/admin_report/New(report_title, mob/viewer, datum/host)
+/datum/admin_report/New(report_title as text, mob/viewer, datum/host)
 	..()
 	title = report_title
 	rel_set(src, nameof(forward_host), host)
@@ -54,7 +54,7 @@ CAPABILITIES(/datum/admin_report)
 	return data
 
 /// /datum/admin_report's window data.
-/datum/admin_report/proc/ui_data_datum_admin_report(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/datum/admin_report/proc/ui_data_datum_admin_report(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = list(list(text = json))|list(text)|num)*/
 	var/list/data = list()
 	data["lines"] = lines || list()
 	data["columns"] = columns || list()
@@ -62,19 +62,18 @@ CAPABILITIES(/datum/admin_report)
 	data["has_host"] = !!forward_host()
 	return data
 
-/datum/admin_report/proc/ui_act_forward_topic(datum/act/op/A, href)
+/datum/admin_report/proc/ui_act_forward_topic(datum/act/op/A, href as text) as num
 	var/mob/user = A.actor
 	dispatch_forwarded_topic(user, forward_host(), "[href]")
-	SStgui.update_uis(src)
 	return TRUE
 
-/datum/admin_report/proc/ui_act_close(datum/act/op/A)
+/datum/admin_report/proc/ui_act_close(datum/act/op/A) as num
 	SStgui.close_uis(src)
 	spent(src)
 	return OP_OK
 
 /// Show a report with a list of preformatted lines.
-/proc/admin_report_lines(mob/user, title, list/lines, intro_html = "", datum/host = null)
+/proc/admin_report_lines(mob/user, title as text, list/lines /*: list(text) */, intro_html = "" as text, datum/host = null) as null
 	if(!user?.client)
 		return
 	var/datum/admin_report/R = new(title, user, host)
@@ -83,7 +82,7 @@ CAPABILITIES(/datum/admin_report)
 	R.tgui_interact(user)
 
 /// Show a report with a typed table.
-/proc/admin_report_table(mob/user, title, list/columns, list/rows, intro_html = "", datum/host = null)
+/proc/admin_report_table(mob/user, title as text, list/columns /*: list(text) */, list/rows, intro_html = "" as text, datum/host = null) as null
 	if(!user?.client)
 		return
 	var/datum/admin_report/R = new(title, user, host)
@@ -94,7 +93,7 @@ CAPABILITIES(/datum/admin_report)
 
 /// Show a report with a pre-formatted HTML body. The host receives any
 /// byond:// link clicks inside the body via forwardTopic.
-/proc/admin_report_html(mob/user, title, body_html, datum/host = null)
+/proc/admin_report_html(mob/user, title as text, body_html as text, datum/host = null) as null
 	if(!user?.client)
 		return
 	var/datum/admin_report/R = new(title, user, host)
@@ -104,10 +103,10 @@ CAPABILITIES(/datum/admin_report)
 // StockChart — typed line/bar chart panel for stock share-value displays.
 
 /datum/stock_chart_panel
-	var/stock_name
-	var/list/points
+	var/stock_name as text|null
+	var/list/points //: list(num)
 
-/datum/stock_chart_panel/New(name, list/series)
+/datum/stock_chart_panel/New(name as text, list/series)
 	..()
 	stock_name = name
 	points = series ? series.Copy() : list()

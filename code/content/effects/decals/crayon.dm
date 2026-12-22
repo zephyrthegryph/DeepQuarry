@@ -5,9 +5,9 @@
 	plane = DIRTY_PLANE
 	layer = DIRTY_LAYER
 	anchored = TRUE
-	var/art_type
-	var/art_color
-	var/art_shade
+	var/art_type //: path|null
+	var/art_color //: text|null
+	var/art_shade //: text|null
 
 CAPABILITIES(/obj/effect/decal/cleanable/crayon)
 	param(nameof(art_color), pos = 1, default = "#FFFFFF", overrides = TRUE)
@@ -19,7 +19,7 @@ CAPABILITIES(/obj/effect/decal/cleanable/crayon)
 /obj/effect/decal/cleanable/crayon/var/drawing_kind = "rune" as text
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
-/obj/effect/decal/cleanable/crayon/proc/draw_kind(kind)
+/obj/effect/decal/cleanable/crayon/proc/draw_kind(kind) as null
 	name = kind
 	desc = "A [kind] drawn in crayon."
 	switch(kind)
@@ -29,10 +29,10 @@ CAPABILITIES(/obj/effect/decal/cleanable/crayon)
 			kind = pick("amyjon","face","matt","revolution","engie","guy","end","dwarf","uboa")
 	set_art_type(kind)
 
-DECLARE_SHARED_CACHE(crayon_art, GLOBAL_PROC_REF(build_crayon_art), SC_NEVER)
+DECLARE_SHARED_CACHE(crayon_art, GLOBAL_PROC_REF(build_crayon_art), SC_NEVER) //: list(text = list(/image))
 
 /// Builder for crayon_art: the design `art_type` in `art_color`, and its shading in `art_shade`, as the two layers a decal shows.
-/proc/build_crayon_art(art_type, art_color, art_shade)
+/proc/build_crayon_art(art_type, art_color, art_shade) as /list /*returns: list(/image)*/
 	var/icon/mainOverlay = new/icon('icons/effects/crayondecal.dmi',"[art_type]",2.1)
 	var/icon/shadeOverlay = new/icon('icons/effects/crayondecal.dmi',"[art_type]s",2.1)
 	mainOverlay.Blend(art_color,ICON_ADD)

@@ -52,10 +52,10 @@
 	qdel(L)
 
 /datum/ending_detail
-	var/cause
-	var/detail
+	var/cause //: num|text|null
+	var/detail //: num|text|null
 
-/datum/ending_detail/proc/heard(datum/act/notice/A)
+/datum/ending_detail/proc/heard(datum/act/notice/A) as null
 	var/datum/notice/ended/N = A
 	cause = N.cause
 	detail = N.detail

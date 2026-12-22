@@ -85,13 +85,13 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/mutatedmeat)
 	icon_state = "crystal"
 	w_class = ITEMSIZE_SMALL
 
-	var/static/list/possible_states = list("crystal", "generator","core", "hilt")
+	var/static/list/possible_states = list("crystal", "generator","core", "hilt") //: list(text)
 
 CAPABILITIES(/obj/item/prop/alien/prototype)
 	rolls(nameof(icon_state), PROC_REF(roll_icon_state))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/item/prop/alien/prototype/proc/roll_icon_state(datum/roller/R)
+/obj/item/prop/alien/prototype/proc/roll_icon_state(datum/roller/R) as text
 	return R.choose(possible_states)
 
 /* Yoinked for refrence
@@ -168,7 +168,7 @@ CAPABILITIES(/obj/item/clothing/suit/armor/tyrtribalcloak)
 	configure(item_worn(worn_factors = alist(STAT_ITEM_ENCUMBRANCE = 0.2)))
 	configure(item_worn(covers = UPPER_TORSO|LOWER_TORSO|LEGS|FEET|ARMS|HANDS))
 
-/obj/item/clothing/suit/armor/tyrtribalcloak/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
+/obj/item/clothing/suit/armor/tyrtribalcloak/handle_shield(mob/user, damage as num, atom/damage_source = null, mob/attacker = null, def_zone = null as text, attack_text = "the attack" as text)
 	if(prob(block_chance))
 		user.visible_message(span_danger("\The [src] completely deflects [attack_text]!"))
 		return TRUE
@@ -229,7 +229,7 @@ CAPABILITIES(/obj/item/melee/energy/sword/dualsaber)
 	configure(item_combat(sharp = TRUE, edge = TRUE, can_cleave = TRUE))
 
 
-/obj/item/shield_projector/rectangle/automatic/tyrbarrier/get_mechanics_info(list/additional_information)
+/obj/item/shield_projector/rectangle/automatic/tyrbarrier/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("The barrier has 150 health, and does not benefit from armor. It will fully regenerate every 180 seconds.") + additional_information)
 
 /obj/item/shield_projector/rectangle/automatic/tyrbarrier
@@ -276,7 +276,7 @@ CAPABILITIES(/obj/item/melee/energy/sword/top_shield)
 //Axe is 60 damage, 65 AP, no guard
 //Normal attackspeed is 8
 //The katar is meant for quick strikes, the real damage from from effects
-/obj/item/melee/energy/tyr_katar/get_mechanics_info(list/additional_information)
+/obj/item/melee/energy/tyr_katar/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("Grab attacks light a fire, Disarm attacks briefly increase your speed, and combat-mode attacks phase out your foe's armor.") + additional_information)
 
 /obj/item/melee/energy/tyr_katar
@@ -305,7 +305,7 @@ CAPABILITIES(/obj/item/melee/energy/tyr_katar)
 	configure(item_worn(slots = SLOT_BELT | SLOT_BACK))
 	configure(item_combat(attack_speed = 4))
 
-/obj/item/melee/energy/tyr_katar/apply_hit_effect(mob/living/target, mob/living/user, hit_zone, attack_modifier, stance = I_HURT)
+/obj/item/melee/energy/tyr_katar/apply_hit_effect(mob/living/target, mob/living/user, hit_zone as text, attack_modifier as num, stance = I_HURT as text)
 	if(active)
 		. = ..()
 		switch(stance)
@@ -327,7 +327,7 @@ CAPABILITIES(/obj/item/melee/energy/tyr_katar)
 
 //Trades speed for defense
 //you are the wall
-/obj/item/melee/energy/tyr_hammer/get_mechanics_info(list/additional_information)
+/obj/item/melee/energy/tyr_hammer/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("Grab attacks restore the wielder's health, Disarm attacks weaken the target, and combat-mode attacks can throw the target back.") + additional_information)
 
 /obj/item/melee/energy/tyr_hammer
@@ -357,7 +357,7 @@ CAPABILITIES(/obj/item/melee/energy/tyr_hammer)
 	configure(item_worn(slots = SLOT_BELT | SLOT_BACK))
 	configure(item_combat(attack_speed = 20, can_cleave = TRUE))
 
-/obj/item/melee/energy/tyr_hammer/apply_hit_effect(mob/living/target, mob/living/user, hit_zone, attack_modifier, stance = I_HURT)
+/obj/item/melee/energy/tyr_hammer/apply_hit_effect(mob/living/target, mob/living/user, hit_zone as text, attack_modifier as num, stance = I_HURT as text)
 	if(active)
 		. = ..()
 		switch(stance)
@@ -371,7 +371,7 @@ CAPABILITIES(/obj/item/melee/energy/tyr_hammer)
 				if(!target.anchored)
 					target.throw_at(target_zone, 5, 2, user, FALSE)
 
-/obj/item/melee/energy/tyr_chainsaw/get_mechanics_info(list/additional_information)
+/obj/item/melee/energy/tyr_chainsaw/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("Utilizes charge, which recharges with time.") + additional_information)
 
 /obj/item/melee/energy/tyr_chainsaw
@@ -421,7 +421,7 @@ CAPABILITIES(/obj/item/shield/tyr_shield)
 	configure(item_worn(slots = SLOT_BACK))
 	configure(item_combat(attack_verbs = list("shoved", "bashed")))
 
-/obj/item/shield/tyr_shield/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
+/obj/item/shield/tyr_shield/handle_shield(mob/user, damage as num, atom/damage_source = null, mob/attacker = null, def_zone = null as text, attack_text = "the attack" as text)
 	if(user.incapacitated())
 		return 0
 	var/bad_arc = reverse_direction(user.dir) //arc of directions from which we cannot block

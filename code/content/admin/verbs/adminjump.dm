@@ -1,4 +1,4 @@
-/mob/proc/on_mob_jump()
+/mob/proc/on_mob_jump() as null
 	return
 
 /mob/observer/dead/on_mob_jump()
@@ -60,7 +60,7 @@ ADMIN_VERB_AND_CONTEXT_MENU(jumptomob, R_ADMIN|R_MOD|R_DEBUG|R_EVENT, "Jump to M
 	timeout = 0
 	rights = R_ADMIN|R_MOD|R_DEBUG|R_EVENT
 
-/client/proc/jump_mob_picked(datum/act/request/A)
+/client/proc/jump_mob_picked(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/selected = A.answer.value
@@ -69,7 +69,7 @@ ADMIN_VERB_AND_CONTEXT_MENU(jumptomob, R_ADMIN|R_MOD|R_DEBUG|R_EVENT, "Jump to M
 	do_jumptomob(selected)
 
 /// Performs the jumps, also called from admin Topic() for JMP links
-/client/proc/do_jumptomob(mob/M)
+/client/proc/do_jumptomob(mob/M) as null
 	if(!admin_require(src, R_ADMIN|R_MOD|R_DEBUG|R_EVENT, "adminjump.do_jumptomob"))
 		return
 	if(!CONFIG_GET(flag/allow_admin_jump))
@@ -95,7 +95,7 @@ ADMIN_VERB_AND_CONTEXT_MENU(jumptomob, R_ADMIN|R_MOD|R_DEBUG|R_EVENT, "Jump to M
 ADMIN_VERB(jumptocoord, R_ADMIN|R_MOD|R_DEBUG|R_EVENT,"Jump to Coordinate", "Jump to the target coordinates.", ADMIN_CATEGORY_GAME, tx as num|null, ty as num|null, tz as num|null)
 	return coordinate_jump_stage(user, list(tx, ty, tz), list())
 
-/datum/admin_verb/jumptocoord/proc/coordinate_jump_stage(client/user, list/original_coordinates, list/coordinate_answers)
+/datum/admin_verb/jumptocoord/proc/coordinate_jump_stage(client/user, list/original_coordinates /*: list(num) */, list/coordinate_answers) as null
 	var/tx = original_coordinates[1]
 	var/ty = original_coordinates[2]
 	var/tz = original_coordinates[3]
@@ -152,7 +152,7 @@ ADMIN_VERB(jumptokey, R_ADMIN|R_MOD|R_DEBUG|R_EVENT, "Jump to Key", "Jump to a p
 		tgui_alert_async(user, "Admin jumping disabled")
 		return
 
-	var/list/keys = list()
+	var/list/keys /*: list(/client) */ = list()
 	for(var/mob/player_mob in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		keys += player_mob.client
 	if(!replayed)
@@ -212,7 +212,7 @@ ADMIN_VERB(Getkey, R_ADMIN|R_MOD|R_DEBUG|R_EVENT, "Get Key",  "Key to teleport."
 		tgui_alert_async(user, "Admin jumping disabled")
 		return
 
-	var/list/keys = list()
+	var/list/keys /*: list(/client) */ = list()
 	for(var/mob/curernt_mob in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		keys += curernt_mob.client
 	if(!replayed)
@@ -238,7 +238,7 @@ ADMIN_VERB(Getkey, R_ADMIN|R_MOD|R_DEBUG|R_EVENT, "Get Key",  "Key to teleport."
 	selected_mob.forceMove(get_turf(user))
 	feedback_add_details("admin_verb","GK") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
 
-/client/proc/sendmob()
+/client/proc/sendmob() as null
 	set category = VERB_CAT_ADMIN_GAME
 	set name = "Send Mob"
 	if(!admin_require(src, R_ADMIN|R_MOD|R_DEBUG|R_EVENT, "sendmob", TRUE))
@@ -269,7 +269,7 @@ CAPABILITIES(/datum/prompt/choice/admin_sendmob)
 /datum/prompt/choice/admin_sendmob/recheck_extra()
 	return isnull(area) || !QDELETED(area) ? null : "gone"
 
-/client/proc/sendmob_area_picked(datum/act/request/A)
+/client/proc/sendmob_area_picked(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/area/selected_area = A.answer.value
@@ -277,7 +277,7 @@ CAPABILITIES(/datum/prompt/choice/admin_sendmob)
 		return
 	open_request(src, /datum/prompt/choice/admin_sendmob, PROC_REF(sendmob_answered), answerer = A.request.answerer, title = "Send Mob", question = "Pick a mob:", choices = REGISTRY_MEMBERS(REGISTRY_MOBS), area = selected_area)
 
-/client/proc/sendmob_answered(datum/act/request/context)
+/client/proc/sendmob_answered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/datum/prompt/choice/admin_sendmob/ask = context.answer
@@ -305,9 +305,9 @@ CAPABILITIES(/datum/prompt/choice/admin_sendmob)
 	timeout = 0
 	recheck_on_open = TRUE
 	rights = R_ADMIN|R_MOD|R_DEBUG|R_EVENT
-	var/list/original_coordinates
-	var/list/coordinate_answers
-	var/coordinate_key
+	var/list/original_coordinates //: list(num)
+	var/list/coordinate_answers //: list(text = text)
+	var/coordinate_key //: text|null
 	var/window_max = INFINITY as num
 
 /datum/prompt/number/coordinate_jump/recheck_extra()
@@ -319,14 +319,14 @@ CAPABILITIES(/datum/prompt/choice/admin_sendmob)
 	window.tgui_interact(user)
 	return window
 
-/proc/coordinate_jump_advanced_call(mob/actor)
+/proc/coordinate_jump_advanced_call(mob/actor) as num
 #ifdef TESTING
 	return FALSE
 #else
 	return (GLOB.AdminProcCaller && GLOB.AdminProcCaller == actor?.client?.ckey) || (GLOB.AdminProcCallHandler && actor == GLOB.AdminProcCallHandler)
 #endif
 
-/datum/admin_verb/jumptocoord/proc/coordinate_jump_answered(datum/act/request/context)
+/datum/admin_verb/jumptocoord/proc/coordinate_jump_answered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/client/user = context.request.answerer?.client
@@ -358,13 +358,13 @@ CAPABILITIES(/datum/prompt/choice/admin_sendmob)
 		return "gone"
 	return admin_can(answerer.client, 0) ? null : "no admin rights"
 
-/datum/prompt/choice/admin_jump_area_replay/normalize(given)
+/datum/prompt/choice/admin_jump_area_replay/normalize(given as text)
 	return istext(given) ? given : null
 
-/datum/prompt/choice/admin_jump_area_replay/refusal(given)
+/datum/prompt/choice/admin_jump_area_replay/refusal(given as text)
 	return null
 
-/datum/admin_verb/Jump/proc/jump_area_replay_answered(datum/act/request/A)
+/datum/admin_verb/Jump/proc/jump_area_replay_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/actor = A.request.answerer
@@ -383,16 +383,16 @@ CAPABILITIES(/datum/prompt/choice/admin_sendmob)
 		return "gone"
 	return admin_can(answerer.client, 0) ? null : "no admin rights"
 
-/datum/prompt/choice/admin_get_mob_replay/normalize(given)
+/datum/prompt/choice/admin_get_mob_replay/normalize(given as text)
 	if(!ismob(given))
 		return null
 	var/mob/selected = given
 	return QDELETED(selected) ? null : selected
 
-/datum/prompt/choice/admin_get_mob_replay/refusal(given)
+/datum/prompt/choice/admin_get_mob_replay/refusal(given as text)
 	return null
 
-/datum/admin_verb/Getmob/proc/get_mob_replay_answered(datum/act/request/A)
+/datum/admin_verb/Getmob/proc/get_mob_replay_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/actor = A.request.answerer
@@ -411,16 +411,16 @@ CAPABILITIES(/datum/prompt/choice/admin_sendmob)
 		return "gone"
 	return admin_can(answerer.client, 0) ? null : "no admin rights"
 
-/datum/prompt/choice/admin_jump_key_replay/normalize(given)
+/datum/prompt/choice/admin_jump_key_replay/normalize(given as text)
 	if(!istype(given, /client))
 		return null
 	var/client/selected = given
 	return "ckey:[selected.ckey]"
 
-/datum/prompt/choice/admin_jump_key_replay/refusal(given)
+/datum/prompt/choice/admin_jump_key_replay/refusal(given as text)
 	return null
 
-/datum/admin_verb/jumptokey/proc/jumptokey_replay_answered(datum/act/request/A)
+/datum/admin_verb/jumptokey/proc/jumptokey_replay_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/actor = A.request.answerer
@@ -439,16 +439,16 @@ CAPABILITIES(/datum/prompt/choice/admin_sendmob)
 		return "gone"
 	return admin_can(answerer.client, 0) ? null : "no admin rights"
 
-/datum/prompt/choice/admin_get_key_replay/normalize(given)
+/datum/prompt/choice/admin_get_key_replay/normalize(given as text)
 	if(!istype(given, /client))
 		return null
 	var/client/selected = given
 	return "ckey:[selected.ckey]"
 
-/datum/prompt/choice/admin_get_key_replay/refusal(given)
+/datum/prompt/choice/admin_get_key_replay/refusal(given as text)
 	return null
 
-/datum/admin_verb/Getkey/proc/Getkey_replay_answered(datum/act/request/A)
+/datum/admin_verb/Getkey/proc/Getkey_replay_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/actor = A.request.answerer

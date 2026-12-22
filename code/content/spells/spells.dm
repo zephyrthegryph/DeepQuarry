@@ -1,15 +1,15 @@
 /datum/mind
-	var/list/learned_spells
+	var/list/learned_spells //: list(/datum/spell)
 
 /// The mob learns a spell: it joins its spell list and its ability list (the Abilities tab), and its mind remembers it.
-/mob/proc/add_spell(datum/spell/spell_to_add)
+/mob/proc/add_spell(datum/spell/spell_to_add) as num
 	rel_add(src, nameof(spell_list), spell_to_add)
 	grant_spell_ability(src, spell_to_add)
 	if(mind)
 		rel_add(mind, nameof(mind.learned_spells), spell_to_add)
 	return 1
 
-/mob/proc/remove_spell(datum/spell/spell_to_remove)
+/mob/proc/remove_spell(datum/spell/spell_to_remove) as num
 	if(!spell_to_remove || !istype(spell_to_remove))
 		return
 
@@ -23,7 +23,7 @@
 	return 1
 
 /// Silences every spell the mob has for `amount`.
-/mob/proc/silence_spells(amount = 0)
+/mob/proc/silence_spells(amount = 0 as num) as null
 	if(!(amount >= 0))
 		return
 
@@ -50,9 +50,9 @@
 
 	charge_max = 10
 
-	var/spell_obj = null //This is the var that determines what Technomancer-style spell is put into their hands.
+	var/spell_obj = null /* This is the var that determines what Technomancer-style spell is put into their hands. */ //: path|null
 
-/datum/spell/targeted/unrestricted/cast(list/targets, mob/living/user)
+/datum/spell/targeted/unrestricted/cast(list/targets /*: list(/atom) */, mob/living/user)
 	user.place_spell_in_hand(spell_obj)
 
 /obj/item/spell/unrestricted
@@ -79,7 +79,7 @@ CAPABILITIES(/obj/item/spell/unrestricted)
 	setup(PROC_REF(find_owner), mapload = TRUE)
 
 /// An unrestricted spell belongs to the living thing holding it; one with no owner is discarded.
-/obj/item/spell/unrestricted/proc/find_owner(mapload)
+/obj/item/spell/unrestricted/proc/find_owner(mapload as num) as num
 	if(isliving(loc))
 		rel_set(src, nameof(owner), loc)
 	if(!owner_ref())
@@ -92,11 +92,11 @@ CAPABILITIES(/obj/item/spell/unrestricted)
 			return 1
 	return 0
 
-/obj/item/spell/unrestricted/pay_energy(amount)
+/obj/item/spell/unrestricted/pay_energy(amount as num)
 	if(owner_ref())
 		return 1
 
-/obj/item/spell/unrestricted/afterattack(atom/target, mob/user, proximity_flag, click_parameters, stance = I_HURT)
+/obj/item/spell/unrestricted/afterattack(atom/target, mob/user, proximity_flag as num, click_parameters as text, stance = I_HURT as text)
 	if(!run_checks())
 		return
 	if(!proximity_flag)
@@ -128,7 +128,7 @@ CAPABILITIES(/obj/item/spell/unrestricted)
 	var/energy_cost_per_shot = 5 as num
 
 /// A shot after its pre-shot delay: on_ranged_cast() again, past the delay.
-/obj/item/spell/unrestricted/projectile/proc/delayed_shot(atom/hit_atom, mob/living/user, image/target_image)
+/obj/item/spell/unrestricted/projectile/proc/delayed_shot(atom/hit_atom, mob/living/user, image/target_image) as null
 	spent(target_image, user)
 	if(!user || !owner_ref())
 		return // We got dropped before the firing occured.
@@ -150,12 +150,12 @@ CAPABILITIES(/obj/item/spell/unrestricted)
 		return 1
 	return 0
 
-/obj/item/spell/unrestricted/projectile/proc/make_projectile(obj/item/projectile/projectile_type, mob/living/user)
+/obj/item/spell/unrestricted/projectile/proc/make_projectile(obj/item/projectile/projectile_type, mob/living/user) as /obj/item/projectile
 	var/obj/item/projectile/P = new projectile_type(get_turf(user))
 	return P
 
 /// TRUE to fire now. With a pre-shot delay it pays, shows the target and fires later (delayed_shot()).
-/obj/item/spell/unrestricted/projectile/proc/set_up(atom/hit_atom, mob/living/user)
+/obj/item/spell/unrestricted/projectile/proc/set_up(atom/hit_atom, mob/living/user) as num
 	if(shot_ready)
 		return TRUE
 	if(spell_projectile)
@@ -209,7 +209,7 @@ CAPABILITIES(/obj/item/spell/unrestricted)
 CAPABILITIES(/obj/item/spell/unrestricted/mend)
 	configure(light_glow(color = "#FF5C5C", power = -2))
 
-/obj/item/spell/unrestricted/mend/on_melee_cast(atom/hit_atom, mob/living/user, def_zone)
+/obj/item/spell/unrestricted/mend/on_melee_cast(atom/hit_atom, mob/living/user, def_zone as text)
 	if(isliving(hit_atom))
 		var/mob/living/L = hit_atom
 		L.apply_body_effect(/datum/body_effect/mend_occult, 150)	//No need to change this, it does the job

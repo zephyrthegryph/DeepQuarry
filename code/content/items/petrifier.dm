@@ -22,13 +22,13 @@ CAPABILITIES(/obj/item/petrifier)
 MSG_DEF_SELF(petrifier/beeps, "The device beeps but does nothing.")
 
 /// Requirement: the device does nothing from inside something unless the one it aims at is the one holding it.
-/obj/item/petrifier/proc/can_fire(datum/act/op/A)
+/obj/item/petrifier/proc/can_fire(datum/act/op/A) /*returns: path*/
 	var/mob/user = A.actor
 
 	return (isturf(user.loc) || get_ultimate_mob(user) == target_ref()) ? null : MSG(petrifier/beeps)
 
 /// The use in the hand.
-/obj/item/petrifier/proc/fired(datum/act/op/A)
+/obj/item/petrifier/proc/fired(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if (linked()?.petrify(user, src))
 		visible_message(span_notice("A ray of purple light streams out of \the [src], aimed directly at [target_ref()]. Everywhere the light touches on them quickly [adjective] into [material]."))

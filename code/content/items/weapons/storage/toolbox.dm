@@ -67,7 +67,7 @@ CAPABILITIES(/obj/item/storage/toolbox/electrical)
 	initial_contents(PROC_REF(roll_gloves_or_cable))
 
 /// Rolled contents (initial_contents()): insulated gloves one time in twenty, else thirty lengths of cable.
-/obj/item/storage/toolbox/electrical/proc/roll_gloves_or_cable(datum/roller/R)
+/obj/item/storage/toolbox/electrical/proc/roll_gloves_or_cable(datum/roller/R) /*returns: path|/obj/item/stack/cable_coil/random*/
 	return R.chance(5) ? /obj/item/clothing/gloves/yellow : new /obj/item/stack/cable_coil/random(null, 30)
 
 //Syndicate
@@ -151,10 +151,10 @@ CAPABILITIES(/obj/item/storage/toolbox/lunchbox)
 	initial_contents(PROC_REF(roll_lunch), when = nameof(filled))
 
 /// Rolled contents (initial_contents()): a lunch, a snack and a drink.
-/obj/item/storage/toolbox/lunchbox/proc/roll_lunch(datum/roller/R)
-	var/list/lunches = lunchables_lunches()
-	var/list/snacks = lunchables_snacks()
-	var/list/drinks = lunchables_drinks()
+/obj/item/storage/toolbox/lunchbox/proc/roll_lunch(datum/roller/R) as /list /*returns: list(path /obj/item)*/
+	var/list/lunches /*: list(text = path /obj/item) */ = lunchables_lunches()
+	var/list/snacks /*: list(text = path /obj/item) */ = lunchables_snacks()
+	var/list/drinks /*: list(text = path /obj/item) */ = lunchables_drinks()
 	return list(lunches[R.choose(lunches)], snacks[R.choose(snacks)], drinks[R.choose(drinks)])
 
 /obj/item/storage/toolbox/lunchbox/filled

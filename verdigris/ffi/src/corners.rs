@@ -18,6 +18,17 @@ thread_local! {
     static LAYER: RefCell<CornerLayer> = RefCell::new(CornerLayer::new());
 }
 
+pub use vg_core::propagate::corners::{CornerCheckpoint, LegacyCornerCheckpoint, legacy_checkpoint};
+
+pub fn lighting_checkpoint() -> CornerCheckpoint {
+    LAYER.with_borrow(CornerLayer::checkpoint)
+}
+
+pub fn restore_lighting(data: CornerCheckpoint) -> Result<(), &'static str> {
+    LAYER.set(CornerLayer::from_checkpoint(data)?);
+    Ok(())
+}
+
 /// Forgets every light, sample, level and queued redraw (the world was made again).
 pub fn reset() {
     LAYER.with_borrow_mut(|l| *l = CornerLayer::new());
@@ -51,8 +62,11 @@ fn margin_text(margin: f32) -> String {
 
 /// `sight_view_keyed()` for a glowing light, and the light filed for the corner layer from the same walk: the list is the shape key and the
 /// turfs seen (the centre first), exactly as `sight_view_keyed` returns it, and light `id` is put with that reach, its glow's half width in
-/// pixels, drawn alpha (0..255) and tint (0..255 a channel). A light off the grid gets an empty list and is dropped.
+/// pixels, drawn alpha (0..255) and tint (0..255 a channel). A light off the grid gets an empty list and is dropped. Beside a seam (a published
+/// connection near, `vg_set_seam_links`) the turfs seen are the real cells past it, on their own levels, and the key carries their window
+/// offsets as a fourth section (`propagate::view`); the light is filed by those cells.
 #[allow(clippy::too_many_arguments)]
+/// @dm-signature (id: num, center: /turf, range: num, margin: num, half_width: num, alpha: num, red: num, green: num, blue: num) -> list
 #[auxmacros::bind("/proc/glow_corner_view")]
 fn glow_corner_view(
     id: HostValue,
@@ -77,11 +91,16 @@ fn glow_corner_view(
     let keyed = with_layer(|layer, grid| {
         let dims = grid.dims();
         let mut reach = Vec::new();
-        let keyed = SIGHT.with_borrow_mut(|s| {
-            s.keyed_view(grid, BlockKind::Opacity, cell, range as u32, &margin, |dx, dy| {
+        let mut seam_cells = Vec::new();
+        let (keyed, crossed) = SIGHT.with_borrow_mut(|s| {
+            let keyed = s.keyed_view(grid, BlockKind::Opacity, cell, range as u32, &margin, |dx, dy, real| {
                 reach.push((dx, dy));
-            })
+                seam_cells.push(real);
+            });
+            (keyed, s.crossed_seam())
         });
+        // Across a seam the light is filed by the real cell of each offset; with none near, by offsets on its own level as before.
+        let seam = if crossed { seam_cells } else { Vec::new() };
         let Some((key, cells)) = keyed else {
             layer.drop_light(id);
             return Ok(None);
@@ -90,7 +109,7 @@ fn glow_corner_view(
             layer.drop_light(id);
             return Ok(None);
         };
-        layer.put_light(id, CornerLight { x, y, z, half_width, alpha, tint, reach });
+        layer.put_light(id, CornerLight { x, y, z, half_width, alpha, tint, reach, cells: seam });
         Ok(Some((key, cells)))
     })?;
     let Some((key, cells)) = keyed else {
@@ -105,6 +124,7 @@ fn glow_corner_view(
 }
 
 /// Light `id` stopped glowing.
+/// @dm-signature (id: num) -> null
 #[auxmacros::bind("/proc/glow_corner_drop")]
 fn glow_corner_drop(id: HostValue) -> Result<HostValue> {
     let id = light_id(&id)?;
@@ -117,6 +137,7 @@ fn glow_corner_drop(id: HostValue) -> Result<HostValue> {
 
 /// Samples the turfs of `rows`, a flat list of `turf, scale, sun red, sun green, sun blue` (scale -1: the turf has no sample, a blocker or outside
 /// dynamic lighting; else its stair scale, 1 for a plain floor; the sun 0..1 a channel, `turf.sun_light()`). Returns `list(changed, dark joins)`.
+/// @dm-signature (rows: list(/turf|num)) -> list
 #[auxmacros::bind("/proc/glow_corner_sample")]
 fn glow_corner_sample(rows: HostValue) -> Result<HostValue> {
     let values = rows.held_list()?;
@@ -129,15 +150,16 @@ fn glow_corner_sample(rows: HostValue) -> Result<HostValue> {
         let sun = [num(&row[2])?, num(&row[3])?, num(&row[4])?];
         cells.push((row[0].get_ref()?, (scale >= 0.0).then_some((scale, sun))));
     }
-    let (changed, joined) = with_layer(|layer, _| {
+    let (changed, joined) = with_layer(|layer, grid| {
         let joined = layer.stats.dark_joined;
-        let changed = cells.iter().filter(|(c, s)| layer.take_sample(*c, *s)).count();
+        let changed = cells.iter().filter(|(c, s)| layer.take_sample(grid, *c, *s)).count();
         Ok((changed, layer.stats.dark_joined - joined))
     })?;
     Ok(crate::held::hand_list(&[HostValue::new_num(changed as f32), HostValue::new_num(joined as f32)])?)
 }
 
 /// Queues the turfs of `turfs` for a redraw.
+/// @dm-signature (turfs: list(/turf)) -> null
 #[auxmacros::bind("/proc/glow_corner_queue")]
 fn glow_corner_queue(turfs: HostValue) -> Result<HostValue> {
     let values = turfs.held_list()?;
@@ -154,6 +176,7 @@ fn glow_corner_queue(turfs: HostValue) -> Result<HostValue> {
 /// Redraws up to `max` queued tiles. Returns a flat list: the tiles taken off the queue, then a row of fifteen for each tile whose underlay
 /// changes: the turf, 1 (it loses its underlay) or 2 (it takes one), the levels text ("" for 1), and the twelve corner channels (south-west,
 /// south-east, north-west, north-east; red, green, blue each; 0 for 1).
+/// @dm-signature (max: num) -> list
 #[auxmacros::bind("/proc/glow_corner_draw")]
 fn glow_corner_draw(max: HostValue) -> Result<HostValue> {
     let max = crate::arg::whole(&max, "max")? as usize;
@@ -187,6 +210,7 @@ fn glow_corner_draw(max: HostValue) -> Result<HostValue> {
 
 /// What the layer holds for `turf` (tests, debugging): `list(sample, levels, queued)`: the sample as `list(red, green, blue)` or null, the
 /// levels text it was drawn at or null, 1 while it waits for a redraw.
+/// @dm-signature (turf: /turf) -> list
 #[auxmacros::bind("/proc/glow_corner_turf")]
 fn glow_corner_turf(turf: HostValue) -> Result<HostValue> {
     let cell = turf.get_ref()?;
@@ -208,6 +232,7 @@ fn glow_corner_turf(turf: HostValue) -> Result<HostValue> {
 }
 
 /// The corner of tile `turf` towards (`sx`, `sy`) (tests): `list(red, green, blue)`, or null when the tile has no sample.
+/// @dm-signature (turf: /turf, sx: num, sy: num) -> list
 #[auxmacros::bind("/proc/glow_corner_vertex")]
 fn glow_corner_vertex(turf: HostValue, sx: HostValue, sy: HostValue) -> Result<HostValue> {
     let cell = turf.get_ref()?;
@@ -223,6 +248,7 @@ fn glow_corner_vertex(turf: HostValue, sx: HostValue, sy: HostValue) -> Result<H
 }
 
 /// The layer's state for DM's log line: `list(lights, redraws queued, samples taken, samples changed, dark joins, corner reads, redraws)`.
+/// @dm-signature () -> list
 #[auxmacros::bind("/proc/glow_corner_stats")]
 fn glow_corner_stats() -> Result<HostValue> {
     let (lights, queued, s) = with_layer(|layer, _| Ok((layer.light_count(), layer.redraw_len(), layer.stats)))?;
@@ -242,6 +268,7 @@ fn glow_corner_stats() -> Result<HostValue> {
 }
 
 /// Forgets every sample, level and queued redraw (client lighting off; the lights go with their glows).
+/// @dm-signature () -> null
 #[auxmacros::bind("/proc/glow_corner_clear")]
 fn glow_corner_clear() -> Result<HostValue> {
     with_layer(|layer, _| {

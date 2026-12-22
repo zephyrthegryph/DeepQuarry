@@ -18,7 +18,7 @@
 	..()
 	look.overlay("dom_damage", when = dominator_damaged)
 
-/obj/structure/prop/dominator/change_state(state)
+/obj/structure/prop/dominator/change_state(state /*: text */)
 	. = ..()
 	switch(state)
 		if("blue")

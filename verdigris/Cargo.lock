@@ -88,6 +88,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "bincode"
+version = "1.3.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b1f45e9417d87227c7a56d22e471c6206462cba514c7590c09aff4cf6d1ddcad"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "bindgen"
 version = "0.71.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1518,6 +1527,7 @@ dependencies = [
  "auxmacros",
  "byondapi",
  "eyre",
+ "serde",
  "vg-ffi",
  "vg-gas",
  "vg-host",
@@ -1553,6 +1563,7 @@ dependencies = [
  "auxmacros",
  "proptest",
  "rayon",
+ "serde",
 ]
 
 [[package]]
@@ -1561,6 +1572,7 @@ version = "0.1.0"
 dependencies = [
  "auxcallback",
  "auxmacros",
+ "bincode",
  "bosion",
  "byondapi",
  "const_format",
@@ -1568,6 +1580,7 @@ dependencies = [
  "float-ord",
  "nom",
  "rustc-hash",
+ "serde",
  "serde_json",
  "vg-chem",
  "vg-core",
@@ -1593,6 +1606,7 @@ dependencies = [
  "proptest",
  "rayon",
  "rustc-hash",
+ "serde",
  "tinyvec",
  "vg-core",
 ]
@@ -1603,6 +1617,7 @@ version = "0.1.0"
 dependencies = [
  "proptest",
  "rayon",
+ "serde",
  "vg-core",
 ]
 
@@ -1613,6 +1628,7 @@ dependencies = [
  "byondapi",
  "eyre",
  "inventory",
+ "serde",
 ]
 
 [[package]]
@@ -1635,6 +1651,7 @@ name = "vg-power"
 version = "0.1.0"
 dependencies = [
  "proptest",
+ "serde",
  "vg-core",
 ]
 

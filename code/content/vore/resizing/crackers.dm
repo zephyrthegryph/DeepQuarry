@@ -22,7 +22,7 @@
 	item_state = "blue"
 	var/rigged = 0 as num //So that they can be rigged by varedits to go one way or the other. positive values mean holder always wins, negative values mean target always wins.
 	var/prize as text|null //What prize we have loaded
-	var/joke //What joke we have loaded
+	var/joke as text|null //What joke we have loaded
 
 CAPABILITIES(/obj/item/cracker)
 	rolls(nameof(prize), PROC_REF(roll_prize))
@@ -47,21 +47,21 @@ CAPABILITIES(/obj/item/cracker)
 	rolls(nameof(icon_state), PROC_REF(roll_look))
 
 /// What it holds (rolled; the cracker kinds are defines local to this file). A themed subtype keeps its compiled prize.
-/obj/item/cracker/proc/roll_prize(datum/roller/R)
+/obj/item/cracker/proc/roll_prize(datum/roller/R) as text
 	if(prize)
 		return prize
 	return R.choose(list(SHRINKING_CRACKER,GROWING_CRACKER,DRUGGED_CRACKER,INVISIBLE_CRACKER,FALLING_CRACKER,TELEPORTING_CRACKER,WEALTHY_CRACKER))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/item/cracker/proc/roll_look(datum/roller/R)
+/obj/item/cracker/proc/roll_look(datum/roller/R) as text
 	var/style = R.choose(list("blue","green","yellow","red","heart","hazard"))
 	set_item_state(style)
 	return style
 
-/obj/item/cracker/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
-	var/mob/living/carbon/human/target = M
-	if(!istype(target))
+/obj/item/cracker/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
+	if(!istype(M, /mob/living/carbon/human))
 		return ITEM_INTERACT_FAILURE
+	var/mob/living/carbon/human/target = M
 	if(target.stat)
 		return ITEM_INTERACT_FAILURE
 	if(target == user)
@@ -71,7 +71,7 @@ CAPABILITIES(/obj/item/cracker)
 	to_chat(user, span_notice("You offer \the [src] to \the [target] to pull and wait to see how whether they do."))
 	return ITEM_INTERACT_SUCCESS
 
-/obj/item/cracker/proc/pull_cracker(mob/living/user, mob/living/carbon/human/target)
+/obj/item/cracker/proc/pull_cracker(mob/living/user, mob/living/carbon/human/target) as num
 	var/mob/living/carbon/human/winner
 	var/mob/living/carbon/human/loser
 	if(!rigged)
@@ -176,7 +176,7 @@ CAPABILITIES(/obj/item/clothing/head/paper_crown)
 	rolls(nameof(icon_state), PROC_REF(roll_look))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/item/clothing/head/paper_crown/proc/roll_look(datum/roller/R)
+/obj/item/clothing/head/paper_crown/proc/roll_look(datum/roller/R) as text
 	var/style = R.choose(list("paper_crown_blue","paper_crown_green","paper_crown_yellow","paper_crown_red","paper_crown_pink"))
 	set_item_state(style)
 	return style
@@ -217,7 +217,7 @@ CAPABILITIES(/obj/item/clothing/head/paper_crown)
 		return "cracker not held"
 	return null
 
-/obj/item/cracker/proc/cracker_pull_answered(datum/act/request/A)
+/obj/item/cracker/proc/cracker_pull_answered(datum/act/request/A) as null
 	if(isnull(A.request.value) || A.request.last_error == "gone")
 		return
 	var/mob/living/user = A.request.subject

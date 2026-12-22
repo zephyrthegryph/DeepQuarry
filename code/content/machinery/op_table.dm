@@ -31,14 +31,14 @@ CAPABILITIES(/obj/machinery/optable)
 	ref_one(nameof(victim), /mob/living/carbon/human)
 
 /// A light blast may knock the table flat.
-/obj/machinery/optable/proc/optable_blast(datum/act/hit/explosion/A)
+/obj/machinery/optable/proc/optable_blast(datum/act/hit/explosion/A) as text
 	var/datum/damage_packet/packet = A.packet
 	if(packet.severity == 3 && prob(25))
 		set_density(FALSE)
 	return HOOK_DECLINE
 
 /// Old attack_hand (it never reached the machinery gate).
-/obj/machinery/optable/proc/optable_interaction_hand(datum/act/op/A)
+/obj/machinery/optable/proc/optable_interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.has_mutation(HULK))
 		act_message(user, src, others = span_danger("%U% destroys %T%!"))
@@ -46,14 +46,14 @@ CAPABILITIES(/obj/machinery/optable)
 		spent(src)
 	return TRUE
 
-/obj/machinery/optable/proc/check_victim()
+/obj/machinery/optable/proc/check_victim() as num
 	if(locate(/mob/living/carbon/human, src.loc))
 		var/mob/living/carbon/human/M = locate(/mob/living/carbon/human, src.loc)
 		// `lying` is only recomputed by update_canmove(); a patient just laid
 		// down via take_victim() has resting set but may not be lying yet.
 		if(M.lying || M.resting)
 			rel_set(src, nameof(victim), M)
-			if(M.pulse)
+			if(M.body?.measured_pulse())
 				if(M.stat)
 					set_icon_state("table2-sleep")
 				else
@@ -65,20 +65,20 @@ CAPABILITIES(/obj/machinery/optable)
 	set_icon_state("table2-idle")
 	return 0
 
-/obj/machinery/optable/proc/work_step(datum/act/timer/A)
+/obj/machinery/optable/proc/work_step(datum/act/timer/A) as null
 	if(!check_victim())
 		return // check_victim() cleared the victim, which ends the declared work
 	if(computer)
 		work_start(computer)
 
-/obj/machinery/optable/proc/take_victim(mob/living/carbon/C, mob/living/carbon/user as mob)
+/obj/machinery/optable/proc/take_victim(mob/living/carbon/C, mob/living/carbon/user as mob) as null
 	if(C == user)
 		act_message(user, src, MSG_SELF("You climb on %T%."), MSG_OTHERS("%U% climbs on %T%."))
 	else
 		act_message(C, user, others = span_notice("%U% has been laid on \the [src] by %T%."))
-	var/mob/puller = C?.pulled_by_mob()
+	var/atom/movable/puller = C?.pulled_by_mob()
 	if(puller)
-		puller.stop_pulling()
+		puller.release_pull()
 	C.set_resting(1)
 	C.update_canmove() // Sync `lying` now so check_victim() does not race the next Life() tick.
 	C.forceMove(get_turf(src))
@@ -90,12 +90,12 @@ CAPABILITIES(/obj/machinery/optable)
 		rel_set(src, nameof(victim), H)
 		if(computer)
 			work_start(computer)
-		set_icon_state(H.pulse ? "table2-active" : "table2-idle")
+		set_icon_state(H.body?.measured_pulse() ? "table2-active" : "table2-idle")
 	else
 		set_icon_state("table2-idle")
 
 /// Old MouseDrop_T.
-/obj/machinery/optable/proc/optable_interaction_drag(datum/act/op/A)
+/obj/machinery/optable/proc/optable_interaction_drag(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	var/mob/living/carbon/target = A.dragged
 	if(!istype(target) || !istype(user))
@@ -111,15 +111,18 @@ CAPABILITIES(/obj/machinery/optable)
 	return TRUE
 
 /// Old verb "Climb On Table".
-/obj/machinery/optable/proc/optable_climb_onto(datum/act/op/A)
-	var/mob/living/user = A.actor
-	if(!istype(user) || user.incapacitated() || !check_table(user, user))
+/obj/machinery/optable/proc/optable_climb_onto(datum/act/op/A) as null
+	var/mob/acting_mob = A.actor
+	if(!istype(acting_mob, /mob/living))
+		return
+	var/mob/living/user = acting_mob
+	if(user.incapacitated() || !check_table(user, user))
 		return
 
 	take_victim(user, user)
 
 /// Old attackby. It never called ..(), so every item stops here.
-/obj/machinery/optable/proc/optable_interaction_item(datum/act/op/A)
+/obj/machinery/optable/proc/optable_interaction_item(datum/act/op/A) as num
 	var/mob/living/carbon/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/grab))
@@ -129,7 +132,7 @@ CAPABILITIES(/obj/machinery/optable)
 			consume(W, user)
 	return TRUE
 
-/obj/machinery/optable/proc/check_table(mob/living/carbon/patient, mob/living/user)
+/obj/machinery/optable/proc/check_table(mob/living/carbon/patient, mob/living/user) as num
 	check_victim()
 	if(victim && get_turf(victim) == get_turf(src) && (victim.lying || victim.resting))
 		to_chat(user, span_warning("\The [src] is already occupied!"))

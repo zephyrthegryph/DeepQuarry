@@ -9,7 +9,7 @@
 #define RESISTANT_RADIATION_RESISTANCE "Resistant"
 #define MAJOR_RESISTANT_RADIATION_RESISTANCE "Major Resistance"
 #define IMMUNITY_RADIATION_RESISTANCE "Immunity"
-GLOBAL_LIST_INIT(radiation_levels, list(
+GLOBAL_LIST_INIT(radiation_levels, list( //: list(text = list(text = num))
 	WEAKENED_RADIATION_RESISTANCE  = list("safe" = 15, "danger_1" = 50, "danger_2" = 150, "danger_3" = 200, "danger_4" = 750),
 	NORMAL_RADIATION_RESISTANCE  = list("safe" = 50, "danger_1" = 100, "danger_2" = 300, "danger_3" = 400, "danger_4" = 1500),
 	RESISTANT_RADIATION_RESISTANCE  = list("safe" = 70, "danger_1" = 150, "danger_2" = 450, "danger_3" = 600, "danger_4" = 2250),

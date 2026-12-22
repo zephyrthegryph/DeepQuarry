@@ -10,7 +10,7 @@ ADMIN_VERB_AND_CONTEXT_MENU(modify_robot, R_ADMIN|R_FUN|R_VAREDIT|R_EVENT, "Modi
 /datum/eventkit/modify_robot
 	var/tmp/mob/living/silicon/robot/target
 	var/mob/living/silicon/robot/source
-	var/selected_ai
+	var/selected_ai //: num|text|null
 	var/ion_law	= "IonLaw" as text
 	var/zeroth_law = "ZerothLaw" as text
 	var/inherent_law = "InherentLaw" as text
@@ -143,7 +143,7 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 		.["target"]["emagged"] = target().emagged
 		.["target"]["crisis_override"] = target().crisis_override
 		.["target"]["active_restrictions"] = target().restrict_modules_to
-		var/list/possible_restrictions = list()
+		var/list/possible_restrictions /*: list(text) */ = list()
 		for(var/entry in GLOB.robot_modules)
 			if(!(target().restrict_modules_to?.Find(entry)))
 				possible_restrictions += entry
@@ -154,7 +154,7 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 			.["target"]["sprite"] = sanitize_css_class_name("[target().sprite_datum.type]")
 			.["target"]["sprite_size"] = spritesheet?.icon_size_id(.["target"]["sprite"] + "S")
 			.["target"]["modules"] = get_target_items(user)
-			var/list/module_options = list()
+			var/list/module_options /*: list(text) */ = list()
 			for(var/module in GLOB.robot_modules)
 				module_options += module
 			.["model_options"] = module_options
@@ -194,7 +194,7 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 			for(var/access in target().idcard?.GetAccess())
 				active_access += list(list("id" = access, "name" = SSaccess.get_access_desc(access)))
 			.["target"]["active_access"] = active_access
-			var/list/access_options = list()
+			var/list/access_options /*: list(list(text = num|text)) */ = list()
 			for(var/datum/access/acc)
 				if(acc.id in target().idcard?.GetAccess())
 					continue
@@ -220,7 +220,7 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 			.["target"]["multibelt"] = list()
 			.["target"]["components"] = list()
 			.["target"]["active_access"] = list()
-	var/list/all_robots = list()
+	var/list/all_robots /*: list(list(text = null|num|text)) */ = list()
 	for(var/mob/living/silicon/robot/R in REGISTRY_MEMBERS(REGISTRY_SILICONS))
 		if(!R.loc)
 			continue
@@ -237,7 +237,7 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 	.["isAI"] = istype(target(), /mob/living/silicon/ai)
 	.["isMalf"] = is_malf(user)
 	.["isSlaved"] = target().is_slaved()
-	var/list/active_ais = list()
+	var/list/active_ais /*: list(list(text = null|num|text)) */ = list()
 	for(var/mob/living/silicon/ai/ai in active_ais())
 		if(!ai.loc)
 			continue
@@ -252,24 +252,24 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 	.["channels"] = channels
 	.["law_sets"] = package_multiple_laws(law_list)
 
-/datum/eventkit/modify_robot/proc/ui_act_rename(datum/act/op/A, new_name)
+/datum/eventkit/modify_robot/proc/ui_act_rename(datum/act/op/A, new_name as text) as num
 	target().name = new_name
 	target().set_custom_name(new_name)
 	target().set_real_name(new_name)
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_select_target(datum/act/op/A, new_target_arg)
+/datum/eventkit/modify_robot/proc/ui_act_select_target(datum/act/op/A, new_target_arg /*: /datum */) as num
 	var/new_target = new_target_arg
 	if(new_target != target())
 		rel_set(src, nameof(/datum/eventkit/modify_robot::target), new_target_arg)
 		log_and_message_admins("changed robot modifictation target to [target()]", A.actor)
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_toggle_crisis(datum/act/op/A)
+/datum/eventkit/modify_robot/proc/ui_act_toggle_crisis(datum/act/op/A) as num
 	target().crisis_override = !target().crisis_override
 	return OP_OK
 
-/datum/eventkit/modify_robot/proc/ui_act_add_restriction(datum/act/op/A, new_restriction_arg)
+/datum/eventkit/modify_robot/proc/ui_act_add_restriction(datum/act/op/A, new_restriction_arg as text) as num
 	var/new_restriction = new_restriction_arg
 	if(!(new_restriction in GLOB.robot_modules))
 		return FALSE
@@ -277,7 +277,7 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 	LAZYOR(robot_target.restrict_modules_to, new_restriction)
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_remove_restriction(datum/act/op/A, rem_restriction_arg)
+/datum/eventkit/modify_robot/proc/ui_act_remove_restriction(datum/act/op/A, rem_restriction_arg as text) as num
 	var/rem_restriction = rem_restriction_arg
 	if(!(rem_restriction in GLOB.robot_modules))
 		return FALSE
@@ -285,7 +285,7 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 	LAZYREMOVE(robot_target.restrict_modules_to, rem_restriction)
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_select_source(datum/act/op/A, new_source)
+/datum/eventkit/modify_robot/proc/ui_act_select_source(datum/act/op/A, new_source as text) as num
 	if(source)
 		rel_clear(src, nameof(source))
 	var/module_type = GLOB.robot_modules[new_source]
@@ -304,11 +304,11 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 		return TRUE
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_reset_module(datum/act/op/A)
+/datum/eventkit/modify_robot/proc/ui_act_reset_module(datum/act/op/A) as num
 	target().module_reset(FALSE)
 	return OP_OK
 
-/datum/eventkit/modify_robot/proc/ui_act_add_module(datum/act/op/A, module)
+/datum/eventkit/modify_robot/proc/ui_act_add_module(datum/act/op/A, module /*: /obj/item */) as num
 	var/obj/item/selected_item = module
 	if(!selected_item)
 		return TRUE
@@ -319,7 +319,7 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 	target().module.add_item(selected_item, target())
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_rem_module(datum/act/op/A, module)
+/datum/eventkit/modify_robot/proc/ui_act_rem_module(datum/act/op/A, module /*: /obj/item */) as num
 	var/obj/item/rem_item = module
 	if(target().idcard == rem_item)
 		target().idcard = new /obj/item/card/id/synthetic(target())
@@ -332,7 +332,7 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 	spent(rem_item)
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_swap_module(datum/act/op/A)
+/datum/eventkit/modify_robot/proc/ui_act_swap_module(datum/act/op/A) as num
 	if(!source)
 		return FALSE
 	var/mod_type = source.modtype
@@ -356,39 +356,39 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 	target().hud_used?.update_robot_modules_display()
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_ert_toggle(datum/act/op/A)
+/datum/eventkit/modify_robot/proc/ui_act_ert_toggle(datum/act/op/A) as num
 	target().crisis_override = !target().crisis_override
 	target().module_reset(FALSE)
 	return OP_OK
 
-/datum/eventkit/modify_robot/proc/ui_act_add_compatibility(datum/act/op/A, upgrade)
+/datum/eventkit/modify_robot/proc/ui_act_add_compatibility(datum/act/op/A, upgrade /*: path /datum */) as num
 	var/mob/living/silicon/robot/robot_target = target()
 	LAZYOR(robot_target.module.supported_upgrades, upgrade)
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_rem_compatibility(datum/act/op/A, upgrade)
+/datum/eventkit/modify_robot/proc/ui_act_rem_compatibility(datum/act/op/A, upgrade /*: path /datum */) as num
 	var/mob/living/silicon/robot/robot_target = target()
 	LAZYREMOVE(robot_target.module.supported_upgrades, upgrade)
 	return TRUE
 
 /// The reset upgrade asks for a confirmation.
-/datum/eventkit/modify_robot/proc/upgrade_is_reset(datum/act/op/A)
+/datum/eventkit/modify_robot/proc/upgrade_is_reset(datum/act/op/A) as num
 	return A.args["upgrade"] == /obj/item/borg/upgrade/utility/reset
 
-/datum/eventkit/modify_robot/proc/upgrade_reset_question(datum/act/op/A)
+/datum/eventkit/modify_robot/proc/upgrade_reset_question(datum/act/op/A) as text
 	var/obj/item/borg/upgrade/utility/reset/rmodul = A.args["upgrade"]
 	return "Are you sure that you want to install [initial(rmodul.name)] and reset the robot's module?"
 
 /// The rename upgrade asks for the new name.
-/datum/eventkit/modify_robot/proc/upgrade_is_rename(datum/act/op/A)
+/datum/eventkit/modify_robot/proc/upgrade_is_rename(datum/act/op/A) as num
 	return A.args["upgrade"] == /obj/item/borg/upgrade/utility/rename
 
-/datum/eventkit/modify_robot/proc/upgrade_rename_default(datum/act/op/A)
+/datum/eventkit/modify_robot/proc/upgrade_rename_default(datum/act/op/A) as text
 	var/obj/item/borg/upgrade/utility/rename/renamer = A.args["upgrade"]
 	return initial(renamer.heldname)
 
 /// Any upgrade installs at once; the reset one after its confirmation, the rename one with the name answered.
-/datum/eventkit/modify_robot/proc/ui_act_add_upgrade(datum/act/op/A, upgrade_arg)
+/datum/eventkit/modify_robot/proc/ui_act_add_upgrade(datum/act/op/A, upgrade_arg /*: path /datum */) as num
 	var/mob/user = A.actor
 	if(upgrade_is_reset(A) || upgrade_is_rename(A))
 		var/answered = upgrade_is_reset(A) ? A.step_value("reset") : A.step_value("rename")
@@ -400,7 +400,7 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 	return install_upgrade(user, upgrade_arg, null)
 
 /// Builds the upgrade and installs it in the target.
-/datum/eventkit/modify_robot/proc/install_upgrade(mob/user, new_upgrade, new_name)
+/datum/eventkit/modify_robot/proc/install_upgrade(mob/user, new_upgrade /*: path */, new_name as text) as num
 	var/obj/item/borg/upgrade/U = new new_upgrade(null)
 	if(new_upgrade == /obj/item/borg/upgrade/utility/rename)
 		var/obj/item/borg/upgrade/utility/rename/UN = U
@@ -417,7 +417,7 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 	target().hud_used?.update_robot_modules_display()
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_install_modkit(datum/act/op/A, modkit_arg)
+/datum/eventkit/modify_robot/proc/ui_act_install_modkit(datum/act/op/A, modkit_arg /*: path /datum */) as num
 	var/new_modkit = modkit_arg
 	var/obj/item/robot_module/target_module = target().module
 	var/obj/item/gun/energy/kinetic_accelerator/kin = locate_in_list(target_module.modules, /obj/item/gun/energy/kinetic_accelerator)
@@ -425,7 +425,7 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 	M.install(kin, target())
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_remove_modkit(datum/act/op/A, modkit)
+/datum/eventkit/modify_robot/proc/ui_act_remove_modkit(datum/act/op/A, modkit /*: /obj/item */) as num
 	var/obj/item/robot_module/target_module = target().module
 	var/obj/item/gun/energy/kinetic_accelerator/kin = locate_in_list(target_module.modules, /obj/item/gun/energy/kinetic_accelerator)
 	var/obj/item/rem_kit = modkit
@@ -433,11 +433,11 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 	spent(rem_kit)
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_select_multibelt(datum/act/op/A, multibelt)
+/datum/eventkit/modify_robot/proc/ui_act_select_multibelt(datum/act/op/A, multibelt /*: /datum */) as num
 	rel_set(src, nameof(/datum/eventkit/modify_robot::multibelt_holder), multibelt)
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_install_tool(datum/act/op/A, tool)
+/datum/eventkit/modify_robot/proc/ui_act_install_tool(datum/act/op/A, tool /*: path /datum */) as num
 	if(!istype(multibelt_holder(), /obj/item/robotic_multibelt))
 		return FALSE
 	if(istype(multibelt_holder(), /obj/item/robotic_multibelt/materials))
@@ -445,16 +445,18 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 		return TRUE
 	var/new_tool = tool
 	if(new_tool in GLOB.all_borg_multitool_options)
-		multibelt_holder().cyborg_integrated_tools += new_tool //Make sure you don't add items directly to it, or you can't ever remove them.
-		multibelt_holder().generate_tools()
+		var/obj/item/robotic_multibelt/belt = multibelt_holder()
+		if(!(new_tool in belt.cyborg_integrated_tools))
+			rel_add(belt, nameof(belt.cyborg_integrated_tools), new new_tool(belt), new_tool)
+		belt.generate_tools()
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_remove_tool(datum/act/op/A, tool)
+/datum/eventkit/modify_robot/proc/ui_act_remove_tool(datum/act/op/A, tool /*: /datum/matter_synth */) as num
 	if(!istype(multibelt_holder(), /obj/item/robotic_multibelt))
 		return FALSE
 	if(istype(multibelt_holder(), /obj/item/robotic_multibelt/materials))
 		var/datum/matter_synth/synth = tool
-		target().module.synths -= synth
+		target().module.synths?.Remove(synth)
 		spent(synth)
 		target().update_material_multibelts()
 		return TRUE
@@ -462,13 +464,16 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 	if(multibelt_holder().selected_item == rem_tool)
 		multibelt_holder().dropped() //Reset to original icon.
 	rem_tool.moveToNullspace()
-	multibelt_holder().cyborg_integrated_tools -= rem_tool.type
-	multibelt_holder().integrated_tools_by_name -= rem_tool.name
-	multibelt_holder().integrated_tool_images -= rem_tool.name
+	var/obj/item/robotic_multibelt/belt = multibelt_holder()
+	own_take_member(belt, nameof(belt.cyborg_integrated_tools), rem_tool.type)
+	if(belt.integrated_tools_by_name)
+		belt.integrated_tools_by_name -= rem_tool.name
+	if(belt.integrated_tool_images)
+		belt.integrated_tool_images -= rem_tool.name
 	spent(rem_tool)
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_add_channel(datum/act/op/A, channel)
+/datum/eventkit/modify_robot/proc/ui_act_add_channel(datum/act/op/A, channel as text) as num
 	var/selected_radio_channel = channel
 	if(selected_radio_channel == CHANNEL_SPECIAL_OPS || selected_radio_channel == CHANNEL_RESPONSE_TEAM)
 		target().radio.centComm = 1
@@ -480,17 +485,19 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 		rel_clear(target().radio, nameof(/obj/item/radio/borg::keyslot), OWN_DELETE)
 		target().radio.keyslot = new /obj/item/encryptionkey/syndicate(target())
 		target().radio.set_syndie(1)
-	target().module.channels += list("[selected_radio_channel]" = 1)
+	var/obj/item/robot_module/module = target().module
+	LAZYSET(module.channels, selected_radio_channel, 1)
 	target().radio.channels[selected_radio_channel] = LAZYACCESS(target().module.channels, selected_radio_channel)
 	rel_add(target().radio, nameof(/obj/item/radio::secure_radio_connections), SSradio.add_object(target().radio, GLOB.radiochannels[selected_radio_channel],  RADIO_CHAT), selected_radio_channel)
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_rem_channel(datum/act/op/A, channel)
+/datum/eventkit/modify_robot/proc/ui_act_rem_channel(datum/act/op/A, channel as text) as num
 	var/selected_radio_channel = channel
 	if((selected_radio_channel == CHANNEL_SPECIAL_OPS || selected_radio_channel == CHANNEL_RESPONSE_TEAM) && !(LAZYACCESS(target().module.channels, CHANNEL_SPECIAL_OPS) || LAZYACCESS(target().module.channels, CHANNEL_RESPONSE_TEAM)))
 		target().radio.centComm = 0
-	if(target().module.channels)
-		target().module.channels -= selected_radio_channel
+	var/obj/item/robot_module/module = target().module
+	if(module.channels)
+		module.channels -= selected_radio_channel
 	if((selected_radio_channel == CHANNEL_MERCENARY || selected_radio_channel == CHANNEL_RAIDER) && !(LAZYACCESS(target().module.channels, CHANNEL_RAIDER) || LAZYACCESS(target().module.channels, CHANNEL_MERCENARY)))
 		rel_clear(target().radio, nameof(/obj/item/radio/borg::keyslot), OWN_DELETE)
 		target().radio.keyslot = null
@@ -502,7 +509,7 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 	rel_add(target().radio, nameof(/obj/item/radio::secure_radio_connections), null, selected_radio_channel)
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_add_component(datum/act/op/A, component, new_part)
+/datum/eventkit/modify_robot/proc/ui_act_add_component(datum/act/op/A, component, new_part /*: path /datum */) as num
 	var/datum/robot_component/C = ui_ref(component, ui_source_target_components(), /datum/robot_component)
 	if(!C || C.internal)
 		return FALSE
@@ -521,7 +528,7 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 	C.install(new new_component(target()))
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_rem_component(datum/act/op/A, component)
+/datum/eventkit/modify_robot/proc/ui_act_rem_component(datum/act/op/A, component) as num
 	var/datum/robot_component/C = ui_ref(component, ui_source_target_components(), /datum/robot_component)
 	if(!C?.wrapped || C.internal)
 		return FALSE
@@ -531,7 +538,7 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 	spent(C.uninstall())
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_adjust_cell_charge(datum/act/op/A, charge)
+/datum/eventkit/modify_robot/proc/ui_act_adjust_cell_charge(datum/act/op/A, charge as num) as num
 	var/obj/item/cell/cell = target().cell
 	if(!cell)
 		return FALSE
@@ -542,123 +549,123 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 		target().draw_power(ROBOT_CELL_JOULES(-delta), src, 0, TRUE)
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_adjust_brute(datum/act/op/A, component, damage)
+/datum/eventkit/modify_robot/proc/ui_act_adjust_brute(datum/act/op/A, component, damage as num) as num
 	var/datum/robot_component/C = ui_ref(component, ui_source_target_components(), /datum/robot_component)
 	if(!C)
 		return FALSE
 	C.set_located_damage(damage, C.get_wiring_damage())
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_adjust_electronics(datum/act/op/A, component, damage)
+/datum/eventkit/modify_robot/proc/ui_act_adjust_electronics(datum/act/op/A, component, damage as num) as num
 	var/datum/robot_component/C = ui_ref(component, ui_source_target_components(), /datum/robot_component)
 	if(!C)
 		return FALSE
 	C.set_located_damage(C.get_structural_damage(), damage)
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_add_access(datum/act/op/A, access)
+/datum/eventkit/modify_robot/proc/ui_act_add_access(datum/act/op/A, access as num) as num
 	target().idcard.add_access(access)
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_rem_access(datum/act/op/A, access)
+/datum/eventkit/modify_robot/proc/ui_act_rem_access(datum/act/op/A, access as num) as num
 	target().idcard.remove_access(access)
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_add_centcom(datum/act/op/A)
+/datum/eventkit/modify_robot/proc/ui_act_add_centcom(datum/act/op/A) as num
 	target().idcard.include_access(SSaccess.get_all_centcom_access())
 	return OP_OK
 
-/datum/eventkit/modify_robot/proc/ui_act_rem_centcom(datum/act/op/A)
+/datum/eventkit/modify_robot/proc/ui_act_rem_centcom(datum/act/op/A) as num
 	target().idcard.remove_access(SSaccess.get_all_centcom_access())
 	return OP_OK
 
-/datum/eventkit/modify_robot/proc/ui_act_add_station(datum/act/op/A)
+/datum/eventkit/modify_robot/proc/ui_act_add_station(datum/act/op/A) as num
 	target().idcard.include_access(SSaccess.get_all_station_access())
 	target().idcard.include_access(ACCESS_SYNTH)
 	return OP_OK
 
-/datum/eventkit/modify_robot/proc/ui_act_rem_station(datum/act/op/A)
+/datum/eventkit/modify_robot/proc/ui_act_rem_station(datum/act/op/A) as num
 	target().idcard.remove_access(SSaccess.get_all_station_access())
 	target().idcard.remove_access(ACCESS_SYNTH)
 	return OP_OK
 
-/datum/eventkit/modify_robot/proc/ui_act_law_channel(datum/act/op/A, law_channel)
+/datum/eventkit/modify_robot/proc/ui_act_law_channel(datum/act/op/A, law_channel as text) as num
 	if(law_channel in target().law_channels())
 		target().lawchannel = law_channel
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_state_law(datum/act/op/A, ref, state_law_arg)
+/datum/eventkit/modify_robot/proc/ui_act_state_law(datum/act/op/A, ref as text, state_law_arg as num) as num
 	var/datum/ai_law/AL = ui_ref(ref, ui_source_target_laws_all_laws(), /datum/ai_law)
 	if(AL)
 		var/state_law = state_law_arg
 		target().laws.set_state_law(AL, state_law)
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_add_zeroth_law(datum/act/op/A)
+/datum/eventkit/modify_robot/proc/ui_act_add_zeroth_law(datum/act/op/A) as num
 	if(zeroth_law && !target().laws.zeroth_law)
 		target().set_zeroth_law(zeroth_law, actor = A.actor)
 		target().lawsync()
 	return OP_OK
 
-/datum/eventkit/modify_robot/proc/ui_act_add_ion_law(datum/act/op/A)
+/datum/eventkit/modify_robot/proc/ui_act_add_ion_law(datum/act/op/A) as num
 	if(ion_law)
 		target().add_ion_law(ion_law, actor = A.actor)
 		target().lawsync()
 	return OP_OK
 
-/datum/eventkit/modify_robot/proc/ui_act_add_inherent_law(datum/act/op/A)
+/datum/eventkit/modify_robot/proc/ui_act_add_inherent_law(datum/act/op/A) as num
 	if(inherent_law)
 		target().add_inherent_law(inherent_law, actor = A.actor)
 		target().lawsync()
 	return OP_OK
 
-/datum/eventkit/modify_robot/proc/ui_act_add_supplied_law(datum/act/op/A)
+/datum/eventkit/modify_robot/proc/ui_act_add_supplied_law(datum/act/op/A) as num
 	if(supplied_law && supplied_law_position >= 1 && MIN_SUPPLIED_LAW_NUMBER <= MAX_SUPPLIED_LAW_NUMBER)
 		target().add_supplied_law(supplied_law_position, supplied_law, actor = A.actor)
 		target().lawsync()
 	return OP_OK
 
-/datum/eventkit/modify_robot/proc/ui_act_change_zeroth_law(datum/act/op/A, val)
+/datum/eventkit/modify_robot/proc/ui_act_change_zeroth_law(datum/act/op/A, val as text) as num
 	var/new_law = sanitize(val)
 	if(new_law && new_law != zeroth_law)
 		set_zeroth_law(new_law)
 		target().lawsync()
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_change_ion_law(datum/act/op/A, val)
+/datum/eventkit/modify_robot/proc/ui_act_change_ion_law(datum/act/op/A, val as text) as num
 	var/new_law = sanitize(val)
 	if(new_law && new_law != ion_law)
 		set_ion_law(new_law)
 		target().lawsync()
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_change_inherent_law(datum/act/op/A, val)
+/datum/eventkit/modify_robot/proc/ui_act_change_inherent_law(datum/act/op/A, val as text) as num
 	var/new_law = sanitize(val)
 	if(new_law && new_law != inherent_law)
 		set_inherent_law(new_law)
 		target().lawsync()
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_change_supplied_law(datum/act/op/A, val)
+/datum/eventkit/modify_robot/proc/ui_act_change_supplied_law(datum/act/op/A, val as text) as num
 	var/new_law = sanitize(val)
 	if(new_law && new_law != supplied_law)
 		set_supplied_law(new_law)
 		target().lawsync()
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_change_supplied_law_position(datum/act/op/A)
-	var/datum/prompt/P = A.answer
+/datum/eventkit/modify_robot/proc/ui_act_change_supplied_law_position(datum/act/op/A) as num
+	var/datum/request/P = A.answer
 	var/new_position = P?.value
 	if(isnum(new_position))
 		set_supplied_law_position(CLAMP(new_position, 1, MAX_SUPPLIED_LAW_NUMBER))
 		target().lawsync()
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/law_position_default(datum/act/op/A)
+/datum/eventkit/modify_robot/proc/law_position_default(datum/act/op/A) as num
 	return supplied_law_position
 
 /// The law the window named, when the target has it.
-/datum/eventkit/modify_robot/proc/edited_law(datum/act/op/A)
+/datum/eventkit/modify_robot/proc/edited_law(datum/act/op/A) as /datum/ai_law
 	var/value = A.args["edit_law"]
 	if(!istext(value))
 		return null
@@ -671,51 +678,50 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 		return AL
 	return null
 
-/datum/eventkit/modify_robot/proc/edited_law_exists(datum/act/op/A)
+/datum/eventkit/modify_robot/proc/edited_law_exists(datum/act/op/A) as num
 	return !isnull(edited_law(A))
 
-/datum/eventkit/modify_robot/proc/edited_law_text(datum/act/op/A)
+/datum/eventkit/modify_robot/proc/edited_law_text(datum/act/op/A) as text
 	var/datum/ai_law/AL = edited_law(A)
 	return AL?.law
 
 /// The law the window named takes the text answered.
-/datum/eventkit/modify_robot/proc/ui_act_edit_law(datum/act/op/A, edit_law)
+/datum/eventkit/modify_robot/proc/ui_act_edit_law(datum/act/op/A, edit_law) as num
 	var/datum/ai_law/AL = edited_law(A)
-	var/datum/prompt/answer = A.answer
+	var/datum/request/answer = A.answer
 	if(!AL || !answer || !(AL in ui_source_target_laws_all_laws()))
 		return TRUE
-	var/new_law = answer.value
+	var/new_law = text_or_null(answer.value)
 	if(new_law && new_law != AL.law)
 		AL.set_law(new_law)
 		target().lawsync()
-	SStgui.update_uis(src)
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_delete_law(datum/act/op/A, delete_law)
+/datum/eventkit/modify_robot/proc/ui_act_delete_law(datum/act/op/A, delete_law) as num
 	var/datum/ai_law/AL = ui_ref(delete_law, ui_source_target_laws_all_laws(), /datum/ai_law)
 	if(AL)
 		target().delete_law(AL, actor = A.actor)
 		target().lawsync()
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_state_laws(datum/act/op/A)
+/datum/eventkit/modify_robot/proc/ui_act_state_laws(datum/act/op/A) as num
 	target().statelaws(target().laws)
 	return OP_OK
 
-/datum/eventkit/modify_robot/proc/ui_act_state_law_set(datum/act/op/A, state_law_set)
+/datum/eventkit/modify_robot/proc/ui_act_state_law_set(datum/act/op/A, state_law_set /*: /datum/ai_laws */) as num
 	var/datum/ai_laws/ALs = state_law_set
 	if(ALs)
 		target().statelaws(ALs)
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_transfer_laws(datum/act/op/A, transfer_laws)
+/datum/eventkit/modify_robot/proc/ui_act_transfer_laws(datum/act/op/A, transfer_laws /*: /datum/ai_laws */) as num
 	var/datum/ai_laws/ALs = transfer_laws
 	if(ALs)
 		ALs.sync(target(), 0)
 		target().lawsync()
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_notify_laws(datum/act/op/A)
+/datum/eventkit/modify_robot/proc/ui_act_notify_laws(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(target(), span_danger("Law Notice\n") + target().laws.get_formatted_laws(), type = MESSAGE_TYPE_WARNING)
 	var/mob/living/silicon/ai/our_ai = target()
@@ -726,11 +732,11 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 		to_chat(user, span_notice("Laws displayed."))
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_select_ai(datum/act/op/A, new_ai)
+/datum/eventkit/modify_robot/proc/ui_act_select_ai(datum/act/op/A, new_ai) as num
 	set_selected_ai(new_ai)
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_swap_sync(datum/act/op/A)
+/datum/eventkit/modify_robot/proc/ui_act_swap_sync(datum/act/op/A) as num
 	var/mob/living/silicon/ai/our_ai
 	for(var/mob/living/silicon/ai/ai in REGISTRY_MEMBERS(REGISTRY_AIS))
 		if(ai.name == selected_ai)
@@ -743,13 +749,13 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 		target().connect_to_ai(our_ai)
 	return TRUE
 
-/datum/eventkit/modify_robot/proc/ui_act_disconnect_ai(datum/act/op/A)
+/datum/eventkit/modify_robot/proc/ui_act_disconnect_ai(datum/act/op/A) as num
 	if(target().is_slaved())
 		target().disconnect_from_ai()
 		target().set_lawupdate(FALSE)
 	return OP_OK
 
-/datum/eventkit/modify_robot/proc/ui_act_toggle_emag(datum/act/op/A)
+/datum/eventkit/modify_robot/proc/ui_act_toggle_emag(datum/act/op/A) as num
 	if(target().emagged)
 		target().set_emagged(FALSE)
 		target().clear_supplied_laws(actor = A.actor)
@@ -772,26 +778,26 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 	return OP_OK
 
 /// The list the UI_ARG_REF rows resolve refs in.
-/datum/eventkit/modify_robot/proc/ui_source_target_components()
+/datum/eventkit/modify_robot/proc/ui_source_target_components() as /list /*returns: list(/datum/robot_component)*/
 	return target().components
 
 /// The list the UI_ARG_REF rows resolve refs in.
-/datum/eventkit/modify_robot/proc/ui_source_target_laws_all_laws()
+/datum/eventkit/modify_robot/proc/ui_source_target_laws_all_laws() as /list /*returns: list(/datum/ai_law)*/
 	return target().laws.all_laws()
 
-/datum/eventkit/modify_robot/proc/get_target_items(mob/user)
-	var/list/target_items = list()
+/datum/eventkit/modify_robot/proc/get_target_items(mob/user) as /list /*returns: list(list(text = null|num|text))*/
+	var/list/target_items /*: list(list(text = null|num|text)) */ = list()
 	var/obj/item/robot_module/target_module = target().module
 	for(var/obj/item in target_module.modules)
 		target_items += list(list("name" = item.name, "ref" = handle_of(item), "icon" = icon2html(item, user, sourceonly=TRUE), "desc" = item.desc))
 	return target_items
 
-/datum/eventkit/modify_robot/proc/get_module_source(mob/user, datum/asset/spritesheet_batched/robot_icons/spritesheet)
-	var/list/source_list = list()
+/datum/eventkit/modify_robot/proc/get_module_source(mob/user, datum/asset/spritesheet_batched/robot_icons/spritesheet) as /list /*returns: list(text = list(list(text = null|num|text))|null|text)*/
+	var/list/source_list /*: list(text = list(list(text = null|num|text))|null|text) */ = list()
 	source_list["model"] = source.modtype
 	source_list["sprite"] = sanitize_css_class_name("[source.sprite_datum.type]")
 	source_list["sprite_size"] = spritesheet?.icon_size_id(source_list["sprite"] + "S")
-	var/list/source_items = list()
+	var/list/source_items /*: list(list(text = null|num|text)) */ = list()
 	for(var/obj/item in (source.module.modules | source.module.emag))
 		var/obj/item/robot_module/target_module = target().module
 		var/exists
@@ -805,68 +811,68 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 	source_list["modules"] = source_items
 	return source_list
 
-/datum/eventkit/modify_robot/proc/get_upgrades()
-	var/list/all_upgrades = list()
-	var/list/whitelisted_upgrades = list()
-	var/list/blacklisted_upgrades = list()
-	for(var/datum/design_techweb/prosfab/robot_upgrade/restricted/upgrade as anything in subtypesof(/datum/design_techweb/prosfab/robot_upgrade/restricted))
-		if(!upgrade.name)
+/datum/eventkit/modify_robot/proc/get_upgrades() as /list /*returns: list(text = list(list(text = null|num|text))|list(list(text = null|text)))*/
+	var/list/all_upgrades /*: list(text = list(list(text = null|num|text))|list(list(text = null|text))) */ = list()
+	var/list/whitelisted_upgrades /*: list(list(text = null|text)) */ = list()
+	var/list/blacklisted_upgrades /*: list(list(text = null|text)) */ = list()
+	for(var/datum/design_techweb/prosfab/robot_upgrade/restricted/restricted_design /*: path /datum/design_techweb/prosfab/robot_upgrade/restricted */ as anything in subtypesof(/datum/design_techweb/prosfab/robot_upgrade/restricted))
+		if(!initial(restricted_design.name))
 			continue
-		if(!(initial(upgrade.build_path) in target().module.supported_upgrades))
-			whitelisted_upgrades += list(list("name" = initial(upgrade.name), "path" = "[initial(upgrade.build_path)]"))
+		if(!(initial(restricted_design.build_path) in target().module.supported_upgrades))
+			whitelisted_upgrades += list(list("name" = initial(restricted_design.name), "path" = "[initial(restricted_design.build_path)]"))
 		else
-			blacklisted_upgrades += list(list("name" = initial(upgrade.name), "path" = "[initial(upgrade.build_path)]"))
+			blacklisted_upgrades += list(list("name" = initial(restricted_design.name), "path" = "[initial(restricted_design.build_path)]"))
 	all_upgrades["whitelisted_upgrades"] = whitelisted_upgrades
 	all_upgrades["blacklisted_upgrades"] = blacklisted_upgrades
-	var/list/utility_upgrades = list()
-	for(var/datum/design_techweb/prosfab/robot_upgrade/utility/upgrade as anything in subtypesof(/datum/design_techweb/prosfab/robot_upgrade/utility))
-		if(!upgrade.name)
+	var/list/utility_upgrades /*: list(list(text = null|text)) */ = list()
+	for(var/datum/design_techweb/prosfab/robot_upgrade/utility/utility_design /*: path /datum/design_techweb/prosfab/robot_upgrade/utility */ as anything in subtypesof(/datum/design_techweb/prosfab/robot_upgrade/utility))
+		if(!initial(utility_design.name))
 			continue
-		if(!(robot_upgrade_prototype(initial(upgrade.build_path))?.is_installed(target())))
-			utility_upgrades += list(list("name" = initial(upgrade.name), "path" = "[initial(upgrade.build_path)]"))
+		if(!(robot_upgrade_prototype(initial(utility_design.build_path))?.is_installed(target())))
+			utility_upgrades += list(list("name" = initial(utility_design.name), "path" = "[initial(utility_design.build_path)]"))
 	all_upgrades["utility_upgrades"] = utility_upgrades
-	var/list/basic_upgrades = list()
-	for(var/datum/design_techweb/prosfab/robot_upgrade/basic/upgrade as anything in subtypesof(/datum/design_techweb/prosfab/robot_upgrade/basic))
-		if(!upgrade.name)
+	var/list/basic_upgrades /*: list(list(text = null|num|text)) */ = list()
+	for(var/datum/design_techweb/prosfab/robot_upgrade/basic/basic_design /*: path /datum/design_techweb/prosfab/robot_upgrade/basic */ as anything in subtypesof(/datum/design_techweb/prosfab/robot_upgrade/basic))
+		if(!initial(basic_design.name))
 			continue
-		if(!(robot_upgrade_prototype(initial(upgrade.build_path))?.is_installed(target())))
-			basic_upgrades += list(list("name" = initial(upgrade.name), "path" = "[initial(upgrade.build_path)]", "installed" = 0))
+		if(!(robot_upgrade_prototype(initial(basic_design.build_path))?.is_installed(target())))
+			basic_upgrades += list(list("name" = initial(basic_design.name), "path" = "[initial(basic_design.build_path)]", "installed" = 0))
 		else
-			basic_upgrades += list(list("name" = initial(upgrade.name), "path" = "[initial(upgrade.build_path)]", "installed" = 1))
+			basic_upgrades += list(list("name" = initial(basic_design.name), "path" = "[initial(basic_design.build_path)]", "installed" = 1))
 	all_upgrades["basic_upgrades"] = basic_upgrades
-	var/list/advanced_upgrades = list()
-	for(var/datum/design_techweb/prosfab/robot_upgrade/advanced/upgrade as anything in subtypesof(/datum/design_techweb/prosfab/robot_upgrade/advanced))
-		if(!upgrade.name)
+	var/list/advanced_upgrades /*: list(list(text = null|num|text)) */ = list()
+	for(var/datum/design_techweb/prosfab/robot_upgrade/advanced/advanced_design /*: path /datum/design_techweb/prosfab/robot_upgrade/advanced */ as anything in subtypesof(/datum/design_techweb/prosfab/robot_upgrade/advanced))
+		if(!initial(advanced_design.name))
 			continue
-		if(!(robot_upgrade_prototype(initial(upgrade.build_path))?.is_installed(target())))
-			advanced_upgrades += list(list("name" = initial(upgrade.name), "path" = "[initial(upgrade.build_path)]", "installed" = 0))
+		if(!(robot_upgrade_prototype(initial(advanced_design.build_path))?.is_installed(target())))
+			advanced_upgrades += list(list("name" = initial(advanced_design.name), "path" = "[initial(advanced_design.build_path)]", "installed" = 0))
 		else
-			advanced_upgrades += list(list("name" = initial(upgrade.name), "path" = "[initial(upgrade.build_path)]", "installed" = 1))
+			advanced_upgrades += list(list("name" = initial(advanced_design.name), "path" = "[initial(advanced_design.build_path)]", "installed" = 1))
 	all_upgrades["advanced_upgrades"] = advanced_upgrades
-	var/list/restricted_upgrades = list()
-	for(var/datum/design_techweb/prosfab/robot_upgrade/restricted/upgrade as anything in subtypesof(/datum/design_techweb/prosfab/robot_upgrade/restricted))
-		if(!upgrade.name)
+	var/list/restricted_upgrades /*: list(list(text = null|num|text)) */ = list()
+	for(var/datum/design_techweb/prosfab/robot_upgrade/restricted/restricted_design /*: path /datum/design_techweb/prosfab/robot_upgrade/restricted */ as anything in subtypesof(/datum/design_techweb/prosfab/robot_upgrade/restricted))
+		if(!initial(restricted_design.name))
 			continue
-		if(!(robot_upgrade_prototype(initial(upgrade.build_path))?.is_installed(target())))
-			if(!(initial(upgrade.build_path) in target().module.supported_upgrades))
-				restricted_upgrades += list(list("name" = initial(upgrade.name), "path" = "[initial(upgrade.build_path)]", "installed" = 2))
+		if(!(robot_upgrade_prototype(initial(restricted_design.build_path))?.is_installed(target())))
+			if(!(initial(restricted_design.build_path) in target().module.supported_upgrades))
+				restricted_upgrades += list(list("name" = initial(restricted_design.name), "path" = "[initial(restricted_design.build_path)]", "installed" = 2))
 				continue
-			restricted_upgrades += list(list("name" = initial(upgrade.name), "path" = "[initial(upgrade.build_path)]", "installed" = 0))
+			restricted_upgrades += list(list("name" = initial(restricted_design.name), "path" = "[initial(restricted_design.build_path)]", "installed" = 0))
 		else
-			restricted_upgrades += list(list("name" = initial(upgrade.name), "path" = "[initial(upgrade.build_path)]", "installed" = 1))
+			restricted_upgrades += list(list("name" = initial(restricted_design.name), "path" = "[initial(restricted_design.build_path)]", "installed" = 1))
 	all_upgrades["restricted_upgrades"] = restricted_upgrades
 	return all_upgrades
 
-/datum/eventkit/modify_robot/proc/get_pka(obj/item/gun/energy/kinetic_accelerator/kin)
+/datum/eventkit/modify_robot/proc/get_pka(obj/item/gun/energy/kinetic_accelerator/kin) as /list /*returns: list(text = list(list(text = path|null|num|text))|list(list(text = null|num|text))|null|num|text)*/
 	var/list/pka = list()
 	pka["name"] = kin.name
-	var/list/installed_modkits = list()
+	var/list/installed_modkits /*: list(list(text = null|num|text)) */ = list()
 	for(var/obj/item/borg/upgrade/modkit/modkit in kin.modkits)
 		installed_modkits += list(list("name" = modkit.name, "ref" = handle_of(modkit), "costs" = modkit.cost))
 	pka["installed_modkits"] = installed_modkits
-	var/list/modkits = list()
-	for(var/modkit in typesof(/obj/item/borg/upgrade/modkit))
-		var/obj/item/borg/upgrade/modkit/single_modkit = modkit
+	var/list/modkits /*: list(list(text = path|null|num|text)) */ = list()
+	for(var/modkit_type in typesof(/obj/item/borg/upgrade/modkit))
+		var/obj/item/borg/upgrade/modkit/single_modkit /*: path /obj/item/borg/upgrade/modkit */ = modkit_type
 		if(single_modkit == /obj/item/borg/upgrade/modkit)
 			continue
 		if(kin.get_remaining_mod_capacity() < initial(single_modkit.cost))
@@ -880,7 +886,7 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 				if(istype(M, initial(single_modkit.denied_type)))
 					number_of_denied++
 				if(number_of_denied >= initial(single_modkit.maximum_of_type))
-					var/obj/item/denied_type = initial(single_modkit.denied_type)
+					var/obj/item/denied_type /*: path /obj/item */ = initial(single_modkit.denied_type)
 					modkits += list(list("name" = initial(single_modkit.name), "path" = single_modkit, "costs" = initial(single_modkit.cost), "denied" = TRUE, "denied_by" = "[initial(denied_type.name)]"))
 					denied = TRUE
 					break
@@ -892,36 +898,36 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 	pka["max_capacity"] = kin.max_mod_capacity
 	return pka
 
-/datum/eventkit/modify_robot/proc/get_mult_belt(obj/item/robotic_multibelt/mult_belt)
+/datum/eventkit/modify_robot/proc/get_mult_belt(obj/item/robotic_multibelt/mult_belt) as /list /*returns: list(text = list(list(text = null|num|text))|list(list(text = null|path|text)|list(text = path|text))|null|num|text)*/
 	var/list/multi_belt_list = list()
 	multi_belt_list["name"] = mult_belt.name
 	multi_belt_list["ref"] = handle_of(mult_belt)
-	var/list/integrated_tools = list()
+	var/list/integrated_tools /*: list(list(text = null|num|text)) */ = list()
 	var/list/tools = list()
 	if(istype(mult_belt, /obj/item/robotic_multibelt/materials))
 		for(var/datum/matter_synth/synth in target().module.synths)
 			integrated_tools += list(list("name" = synth.name, "ref" = handle_of(synth)))
-		for(var/tool in GLOB.material_synth_list)
-			var/material_path = GLOB.material_synth_list[tool]
+		for(var/tool_name in GLOB.material_synth_list)
+			var/material_path = GLOB.material_synth_list[tool_name]
 			if(target().synth_install_refusal(material_path)) //Don't add it to the list if we already have it!
 				continue
-			tools += list(list("name" = tool, "path" = material_path))
+			tools += list(list("name" = tool_name, "path" = material_path))
 	else
 		for(var/obj/tool in contents_of(mult_belt))
 			integrated_tools += list(list("name" = tool.name, "ref" = handle_of(tool)))
-		for(var/tool in GLOB.all_borg_multitool_options)
-			if(tool in mult_belt.cyborg_integrated_tools) //Don't add it to the list if we already have it!
+		for(var/tool_path in GLOB.all_borg_multitool_options)
+			if(tool_path in mult_belt.cyborg_integrated_tools) //Don't add it to the list if we already have it!
 				continue
-			var/obj/item/tool_to_add = tool
+			var/obj/item/tool_to_add /*: path /obj/item */ = tool_path
 			tools += list(list("name" = initial(tool_to_add.name), "path" = tool_to_add))
 	multi_belt_list["integrated_tools"] = integrated_tools
 	multi_belt_list["tools"] = tools
 	return multi_belt_list
 
-/datum/eventkit/modify_robot/proc/get_cells()
+/datum/eventkit/modify_robot/proc/get_cells() as /list /*returns: list(list(text = json))*/
 	var/list/cell_options = list()
-	for(var/cell in typesof(/obj/item/cell))
-		var/obj/item/cell/C = cell
+	for(var/cell /*: path /obj/item/cell */ in typesof(/obj/item/cell))
+		var/obj/item/cell/C /*: path /obj/item/cell */ = cell
 		if(initial(C.name) == "power cell")
 			continue
 		if(ispath(C, /obj/item/cell/standin))
@@ -935,7 +941,7 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 		cell_options += list(initial(C.name) = list("path" = "[C]", "charge" = initial(C.maxcharge), "max_charge" = initial(C.maxcharge), "charge_amount" = initial(C.charge_amount) , "self_charge" = initial(C.self_recharge), "max_damage" = initial(C.robot_durability))) // our cells do not have their charge predefined, they do it on init, so both maaxcharge for now
 	return cell_options
 
-/datum/eventkit/modify_robot/proc/get_component(type)
+/datum/eventkit/modify_robot/proc/get_component(type as text) as /list /*returns: list(text = list(text = null|num|text))*/
 	var/path
 	switch(type)
 		if("camera")
@@ -952,14 +958,14 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 			path = /obj/item/robot_parts/robot_component/armour
 	if(!path)
 		return
-	var/list/components = list()
+	var/list/components /*: list(text = list(text = null|num|text)) */ = list()
 	for(var/component in typesof(path))
 		var/obj/item/robot_parts/robot_component/C = component
 		components += list("[initial(C.name)]" = list("path" = "[component]", "idle_usage" = initial(C.idle_usage), "active_usage" = initial(C.active_usage), "max_damage" = initial(C.max_damage)))
 	return components
 
-/datum/eventkit/modify_robot/proc/get_gear()
-	var/list/equip = list()
+/datum/eventkit/modify_robot/proc/get_gear() as /list /*returns: list(text = text)*/
+	var/list/equip /*: list(text = text) */ = list()
 	for(var/datum/robot_component/C as anything in target().components)
 		if(C.internal || C.slot == ROBOT_SLOT_POWER)
 			continue
@@ -969,20 +975,20 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 		equip += list("[lowertext(C.name)]" = "[component_name]")
 	return equip
 
-/datum/eventkit/modify_robot/proc/get_components()
-	var/list/components = list()
+/datum/eventkit/modify_robot/proc/get_components() as /list /*returns: list(list(text = null|num|text))*/
+	var/list/components /*: list(list(text = null|num|text)) */ = list()
 	for(var/datum/robot_component/C as anything in target().components)
 		components += list(list("name" = C.name, "ref" = handle_of(C), "brute_damage" = C.get_structural_damage(), "electronics_damage" = C.get_wiring_damage(), "max_damage" = C.max_damage, "idle_usage" = C.idle_usage, "active_usage" = C.active_usage, "installed" = C.installed, "exists" = (C.wrapped ? TRUE : FALSE)))
 	return components
 
-/datum/eventkit/modify_robot/proc/package_laws(list/data, field, list/datum/ai_law/laws)
-	var/list/packaged_laws = list()
+/datum/eventkit/modify_robot/proc/package_laws(list/data, field as text, list/datum/ai_law/laws) as null
+	var/list/packaged_laws /*: list(list(text = null|num|text)) */ = list()
 	for(var/datum/ai_law/AL in laws)
 		packaged_laws[++packaged_laws.len] = list("law" = AL.law, "index" = AL.get_index(), "state" = target().laws.get_state_law(AL), "ref" = handle_of(AL))
 	data[field] = packaged_laws
 	data["has_[field]"] = packaged_laws.len
 
-/datum/eventkit/modify_robot/proc/package_multiple_laws(list/datum/ai_laws/laws)
+/datum/eventkit/modify_robot/proc/package_multiple_laws(list/datum/ai_laws/laws) as /list /*returns: list(list(text = json))*/
 	var/list/law_sets = list()
 	for(var/datum/ai_laws/ALs in laws)
 		var/list/packaged_laws = list()
@@ -993,10 +999,10 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 		law_sets[++law_sets.len] = list("name" = ALs.name, "header" = ALs.law_header, "ref" = handle_of(ALs),"laws" = packaged_laws)
 	return law_sets
 
-/datum/eventkit/modify_robot/proc/is_malf(mob/user)
+/datum/eventkit/modify_robot/proc/is_malf(mob/user) as num
 	return (is_admin(user) && !target().is_slaved()) || is_special_role(user)
 
-/datum/eventkit/modify_robot/proc/is_special_role(mob/user)
+/datum/eventkit/modify_robot/proc/is_special_role(mob/user) as num
 	return user.mind?.special_role ? TRUE : FALSE
 
 /// Currently selected multibelt. (a relation view: null once that is deleted).

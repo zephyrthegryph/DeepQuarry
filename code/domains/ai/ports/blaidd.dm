@@ -48,7 +48,7 @@ TYPE_TABLE(/mob/living/simple_mob/vore/blaidd, get_ai_target_selectors, list( \
 
 /// TRUE if `watcher` is facing `subject` (the blaidd is inside the half-plane
 /// the watcher is looking toward). Reproduces the legacy check_witness() dir test.
-/proc/blaidd_is_watched_by(mob/living/subject, mob/living/watcher)
+/proc/blaidd_is_watched_by(mob/living/subject, mob/living/watcher) as num
 	if(!subject || !watcher)
 		return FALSE
 	switch(watcher.dir)
@@ -61,7 +61,7 @@ TYPE_TABLE(/mob/living/simple_mob/vore/blaidd, get_ai_target_selectors, list( \
 /// Returns a live, conscious hostile within 9 tiles who is currently watching
 /// the blaidd AND hasn't attacked it (legacy: !check_attacker && !stat). If the
 /// prey is incapacitated, the blaidd ignores the stare and keeps hunting.
-/proc/blaidd_active_watcher(datum/ai_brain/brain)
+/proc/blaidd_active_watcher(datum/ai_brain/brain) as /mob/living
 	if(!brain)
 		return null
 	var/mob/living/owner = brain.get_owner()
@@ -72,7 +72,7 @@ TYPE_TABLE(/mob/living/simple_mob/vore/blaidd, get_ai_target_selectors, list( \
 			continue
 		if(brain.check_attacker(L))
 			continue  // they hit us first; no longer shy of them
-		if(get_dist(owner, L) > 9)
+		if(exterior_dist(owner, L) > 9)
 			continue
 		if(blaidd_is_watched_by(owner, L))
 			return L
@@ -131,9 +131,10 @@ TYPE_TABLE(/mob/living/simple_mob/vore/blaidd, get_ai_target_selectors, list( \
 	return istype(owner, /mob/living/simple_mob/vore/blaidd)
 
 /datum/ai_behavior/blaidd_flee_watched/evaluate(datum/ai_brain/brain, atom/source)
-	var/mob/living/simple_mob/vore/blaidd/B = brain.holder
-	if(!istype(B))
+	var/mob/living/controlled_mob = brain.holder
+	if(!istype(controlled_mob, /mob/living/simple_mob/vore/blaidd))
 		return null
+	var/mob/living/simple_mob/vore/blaidd/B = controlled_mob
 	// Adjacent prey is fair game — pounce, don't flee. Legacy let can_attack
 	// through at distance <= 2.
 	if(brain.primary_target() && B.Adjacent(brain.primary_target()))
@@ -164,7 +165,7 @@ TYPE_TABLE(/mob/living/simple_mob/vore/blaidd, get_ai_target_selectors, list( \
 	if(!istype(B) || !target)
 		return BEHAVIOR_FAILED
 	// Stop fleeing once we've broken line-of-stare or opened up distance.
-	if(get_dist(B, target) >= flee_distance || !blaidd_active_watcher(brain))
+	if(exterior_dist(B, target) >= flee_distance || !blaidd_active_watcher(brain))
 		B.blaidd_watched_since = 0
 		return BEHAVIOR_DONE
 	brain.act_step_away(target, brain.vision_range)
@@ -194,13 +195,14 @@ TYPE_TABLE(/mob/living/simple_mob/vore/blaidd, get_ai_target_selectors, list( \
 	return AI_RESULT(2, B)
 
 /datum/ai_behavior/blaidd_stealth/start(datum/ai_brain/brain, atom/target, atom/source)
-	var/mob/living/simple_mob/vore/blaidd/B = brain.holder
-	if(!istype(B))
+	var/mob/living/controlled_mob = brain.holder
+	if(!istype(controlled_mob, /mob/living/simple_mob/vore/blaidd))
 		return BEHAVIOR_DONE
+	var/mob/living/simple_mob/vore/blaidd/B = controlled_mob
 	// No prey in view, or adjacent to prey -> drop the cloak. Otherwise hide.
 	var/mob/threat = brain.primary_target()
 	var/want_cloak = FALSE
-	if(threat && get_dist(B, threat) > 1)
+	if(threat && exterior_dist(B, threat) > 1)
 		want_cloak = TRUE
 	if(want_cloak && !B.blaidd_invisibility)
 		B.set_blaidd_invisibility(1)

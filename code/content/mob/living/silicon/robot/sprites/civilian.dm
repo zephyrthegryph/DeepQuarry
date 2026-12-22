@@ -204,7 +204,7 @@
 	rest_sprite_options = list("Default")
 	has_extra_customization = TRUE
 
-	var/static/list/booze_options = list(REAGENT_BEER = "booze",
+	var/static/list/booze_options = list(REAGENT_BEER = "booze", //: list(text = text)
 								  "Space Mountain Wind" = "boozegreen",
 								  "Curacao" = "boozeblue",
 								  REAGENT_GRAPESODA = "boozepurple",
@@ -218,7 +218,7 @@
 	else
 		look.state(booze_options[ourborg.sprite_extra_customization["boozehound"]])
 
-/datum/robot_sprite/dogborg/service/booze/get_belly_overlay(mob/living/silicon/robot/ourborg, size = 1, b_class)
+/datum/robot_sprite/dogborg/service/booze/get_belly_overlay(mob/living/silicon/robot/ourborg, size = 1 as num, b_class)
 	if(!("boozehound" in ourborg.sprite_extra_customization) || !ourborg.sprite_extra_customization["boozehound"] || b_class != "sleeper")
 		return ..()
 	else
@@ -234,7 +234,7 @@
 	open_request(src, /datum/prompt/choice, PROC_REF(drink_chosen), answerer = ourborg, ask_flags = ASK_CONSCIOUS, title = "Drink Choice", question = "Choose your drink!", choices = booze_options, timeout = 0)
 	return 1
 
-/datum/robot_sprite/dogborg/service/booze/proc/drink_chosen(datum/act/request/A)
+/datum/robot_sprite/dogborg/service/booze/proc/drink_chosen(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	var/mob/living/silicon/robot/ourborg = A.request.answerer

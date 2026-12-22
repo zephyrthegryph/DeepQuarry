@@ -23,8 +23,8 @@
 	. = ..()
 	machine()?.wake_mining()
 
-/obj/machinery/mineral/processing_unit_console/proc/bind_processing_machine()
-	rel_set(src, nameof(machine), locate_in_list(range(5, src), /obj/machinery/mineral/processing_unit))
+/obj/machinery/mineral/processing_unit_console/proc/bind_processing_machine() as null
+	rel_set(src, nameof(machine), locate_in_list(exterior_range(5, src), /obj/machinery/mineral/processing_unit))
 	if (machine())
 		rel_set(machine(), nameof(/obj/machinery/mineral/processing_unit::console), src)
 	else
@@ -52,7 +52,7 @@ CAPABILITIES(/obj/machinery/mineral/processing_unit_console)
 	op("insert_id", item(/obj/item/card/id), priority(OP_PRIORITY_DEFAULT - 1), label("Insert ID"), then(PROC_REF(interaction_insert_id)))
 	op("open_ui_impl", hand(), priority(OP_PRIORITY_DEFAULT - 2), label("Use"), needs(req(PROC_REF(lets_in_holds))), then(PROC_REF(interaction_open_ui_impl)))
 
-/obj/machinery/mineral/processing_unit_console/proc/interaction_insert_id(datum/act/op/A)
+/obj/machinery/mineral/processing_unit_console/proc/interaction_insert_id(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/card/id/I = A.held
 	if(!powered())
@@ -61,14 +61,14 @@ CAPABILITIES(/obj/machinery/mineral/processing_unit_console)
 		SStgui.update_uis(src)
 	return TRUE
 
-/obj/machinery/mineral/processing_unit_console/proc/lets_in(mob/actor, atom/target, obj/item/held)
+/obj/machinery/mineral/processing_unit_console/proc/lets_in(mob/actor, atom/target, obj/item/held) as text
 	return allowed(actor) ? null : "access denied"
 
 /// Requirement: lets_in returns null to allow, or a refusal reason.
-/obj/machinery/mineral/processing_unit_console/proc/lets_in_holds(datum/act/op/A)
+/obj/machinery/mineral/processing_unit_console/proc/lets_in_holds(datum/act/op/A) as text
 	return lets_in(A.actor, src, A.held)
 
-/obj/machinery/mineral/processing_unit_console/proc/interaction_open_ui_impl(datum/act/op/A)
+/obj/machinery/mineral/processing_unit_console/proc/interaction_open_ui_impl(datum/act/op/A) as num
 	var/mob/user = A.actor
 	tgui_interact(user)
 	return TRUE
@@ -83,7 +83,7 @@ CAPABILITIES(/obj/machinery/mineral/processing_unit_console)
 	return data
 
 /// The computed part of the window data (ui_data()).
-/obj/machinery/mineral/processing_unit_console/proc/ui_data_obj_machinery_mineral_processing_unit_console(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/obj/machinery/mineral/processing_unit_console/proc/ui_data_obj_machinery_mineral_processing_unit_console(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = list(list(text = num|text))|list(text = num|text)|null|num)*/
 	var/list/data = list()
 	data["unclaimedPoints"] = machine().points
 
@@ -98,7 +98,7 @@ CAPABILITIES(/obj/machinery/mineral/processing_unit_console)
 		data["has_id"] = FALSE
 		data["id"] = null
 
-	var/list/ores = list()
+	var/list/ores /*: list(list(text = num|text)) */ = list()
 	for(var/ore in machine().ores_processing)
 		if(!machine().ores_stored[ore] && !show_all_ores)
 			continue
@@ -118,13 +118,13 @@ CAPABILITIES(/obj/machinery/mineral/processing_unit_console)
 	return data
 
 /// The ore button names its setting, or the op asks for it.
-/obj/machinery/mineral/processing_unit_console/proc/ore_setting_unnamed(datum/act/op/A)
+/obj/machinery/mineral/processing_unit_console/proc/ore_setting_unnamed(datum/act/op/A) as num
 	return isnull(A.args["set"])
 
-/obj/machinery/mineral/processing_unit_console/proc/ore_setting_question(datum/act/op/A)
+/obj/machinery/mineral/processing_unit_console/proc/ore_setting_question(datum/act/op/A) as text
 	return "What setting do you wish to use for processing [A.args["ore"]]?"
 
-/obj/machinery/mineral/processing_unit_console/proc/ui_act_togglesmelting(datum/act/op/A, ore, set_arg)
+/obj/machinery/mineral/processing_unit_console/proc/ui_act_togglesmelting(datum/act/op/A, ore, set_arg) as num
 	add_fingerprint(A.actor)
 	var/new_setting = set_arg
 	if(isnull(new_setting))
@@ -144,22 +144,22 @@ CAPABILITIES(/obj/machinery/mineral/processing_unit_console)
 /datum/prompt/choice/ore_processing_setting
 	timeout = 0
 
-/obj/machinery/mineral/processing_unit_console/proc/apply_ore_processing_setting(ore, new_setting)
+/obj/machinery/mineral/processing_unit_console/proc/apply_ore_processing_setting(ore, new_setting) as num
 	var/obj/machinery/mineral/processing_unit/unit = machine()
 	LAZYSET(unit.ores_processing, ore, new_setting)
 	. = TRUE
 
-/obj/machinery/mineral/processing_unit_console/proc/ui_act_power(datum/act/op/A)
+/obj/machinery/mineral/processing_unit_console/proc/ui_act_power(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	machine().set_active(!machine().active)
 	return OP_OK
 
-/obj/machinery/mineral/processing_unit_console/proc/ui_act_showallores(datum/act/op/A)
+/obj/machinery/mineral/processing_unit_console/proc/ui_act_showallores(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	set_show_all_ores(!show_all_ores)
 	return OP_OK
 
-/obj/machinery/mineral/processing_unit_console/proc/ui_act_logoff(datum/act/op/A)
+/obj/machinery/mineral/processing_unit_console/proc/ui_act_logoff(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	if(!inserted_id)
@@ -168,7 +168,7 @@ CAPABILITIES(/obj/machinery/mineral/processing_unit_console)
 	rel_take(src, nameof(inserted_id))
 	return TRUE
 
-/obj/machinery/mineral/processing_unit_console/proc/ui_act_claim(datum/act/op/A)
+/obj/machinery/mineral/processing_unit_console/proc/ui_act_claim(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	if(istype(inserted_id))
 		if(ACCESS_MINING_STATION in inserted_id.GetAccess())
@@ -179,17 +179,18 @@ CAPABILITIES(/obj/machinery/mineral/processing_unit_console)
 			to_chat(A.actor, span_warning("Required access not found."))
 	return TRUE
 
-/obj/machinery/mineral/processing_unit_console/proc/ui_act_insert(datum/act/op/A)
+/obj/machinery/mineral/processing_unit_console/proc/ui_act_insert(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
-	var/obj/item/card/id/I = user.get_active_hand()
-	if(istype(I))
+	var/obj/item/held_item = user.get_active_hand()
+	if(istype(held_item, /obj/item/card/id))
+		var/obj/item/card/id/I = held_item
 		move_into(src, nameof(src.inserted_id), I, user)
 	else
 		to_chat(user, span_warning("No valid ID."))
 	return TRUE
 
-/obj/machinery/mineral/processing_unit_console/proc/ui_act_speed_toggle(datum/act/op/A)
+/obj/machinery/mineral/processing_unit_console/proc/ui_act_speed_toggle(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	machine().toggle_speed()
 	return OP_OK
@@ -207,15 +208,15 @@ CAPABILITIES(/obj/machinery/mineral/processing_unit_console)
 	var/tmp/obj/machinery/mineral/output
 	var/tmp/obj/machinery/mineral/console
 	var/sheets_per_tick = 10 as num
-	var/list/ores_processing
+	var/list/ores_processing //: list(text = num)
 	/// Ore kind -> the lot of the last loose ore of it taken in (what the sheets smelted from it are rolled as); ore that came in a box or a chunk has no lot of its own.
-	var/list/ore_lots
-	var/list/ores_stored = list() // ALLOW(instance_list): d: filled in New() with an entry per ore
+	var/list/ore_lots //: list(text = text)
+	var/list/ores_stored = list() /* ALLOW(instance_list): d: filled in New() with an entry per ore */ //: list(text = num)
 	active = FALSE
 
 	var/points = 0 as num
 	var/points_mult = 1 as num //- multiplier for points generated when ore hits the processors
-	var/static/list/ore_values = list(
+	var/static/list/ore_values = list( //: list(text=num)
 		ORE_SAND = 1,
 		ORE_HEMATITE = 1,
 		ORE_CARBON = 1,
@@ -237,7 +238,7 @@ CAPABILITIES(/obj/machinery/mineral/processing_unit_console)
 		ORE_VERDANTIUM = 60,
 		ORE_RUTILE = 40)
 
-/obj/machinery/mineral/processing_unit/proc/prepare_processing_ores_and_markers()
+/obj/machinery/mineral/processing_unit/proc/prepare_processing_ores_and_markers() as null
 	for(var/ore, value in GLOB.ore_data)
 		var/datum/ore/OD = value
 		LAZYSET(ores_processing, OD.name, 0)
@@ -258,7 +259,7 @@ CAPABILITIES(/obj/machinery/mineral/processing_unit_console)
 	. = ..()
 	unwatch_input(input_marker())
 
-/obj/machinery/mineral/processing_unit/proc/toggle_speed(forced)
+/obj/machinery/mineral/processing_unit/proc/toggle_speed(forced as num) as null
 	var/area/refinery_area = get_area(src)
 	if(forced)
 		set_speed_process(forced)
@@ -285,7 +286,7 @@ CAPABILITIES(/obj/machinery/mineral/processing_unit)
 	ref_one(nameof(input))
 	ref_one(nameof(output))
 
-/obj/machinery/mineral/processing_unit/proc/work_step(datum/act/timer/timer)
+/obj/machinery/mineral/processing_unit/proc/work_step(datum/act/timer/timer) as num
 
 	if (!src.output_marker() || !src.input_marker())
 		return PROCESS_KILL
@@ -293,28 +294,28 @@ CAPABILITIES(/obj/machinery/mineral/processing_unit)
 	if(!powered())
 		return work_wait_for_power(src)
 
-	var/list/tick_alloys = list()
+	var/list/tick_alloys /*: list(num|text) */ = list()
 
 	//Grab some more ore to process this tick.
 	for(var/obj/structure/ore_box/OB in input_marker().loc)
 		for(var/ore in OB.stored_ore)
 			if(OB.stored_ore[ore] > 0)
-				var/ore_amount = OB.stored_ore[ore]									// How many ores does the box have?
+				var/ore_amount = num_or_null(OB.stored_ore[ore])									// How many ores does the box have?
 				ores_stored[ore] += ore_amount 										// Add the ore to the machine.
-				set_points(points + ((ore_values[ore]*points_mult*ore_amount))) // Give Points! or give lots of points! or less points! or no points!
+				set_points(points + ((ore_values[text_or_null(ore)]*points_mult*ore_amount))) // Give Points! or give lots of points! or less points! or no points!
 				OB.set_stored_ore_at(ore, 0) 												// Set the value of the ore in the box to 0.
 
 	for(var/obj/item/ore_chunk/ore_chunk in input_marker().loc) //Special ore chunk item. For conveyor belt. Completely unneeded but keeps asthetics.
 		if(!LAZYLEN(ore_chunk.stored_ore))
 			continue
-		var/list/chunk_ores = ore_chunk.stored_ore.Copy()
+		var/list/chunk_ores /*: list(text = num) */ = ore_chunk.stored_ore.Copy()
 		if(!consume(ore_chunk))
 			continue
 		for(var/ore in chunk_ores)
 			if(chunk_ores[ore] > 0)
-				var/ore_amount = chunk_ores[ore]
+				var/ore_amount = num_or_null(chunk_ores[ore])
 				ores_stored[ore] += ore_amount
-				set_points(points + ((ore_values[ore]*points_mult*ore_amount)))
+				set_points(points + ((ore_values[text_or_null(ore)]*points_mult*ore_amount)))
 
 	for(var/obj/item/ore/O in input_marker().loc)
 		var/ore_material = O.material

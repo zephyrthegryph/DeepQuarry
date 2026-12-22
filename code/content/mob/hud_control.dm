@@ -1,15 +1,15 @@
 // A named HUD control asks its actor/provider to perform the controls it actually owns.
 // Shared human/mob controls stay on the screen; unrecognized controls fall through unchanged.
-/mob/proc/operate_hud_control(atom/movable/screen/button, location, control, params)
+/mob/proc/operate_hud_control(atom/movable/screen/button, location /*: /atom */, control as text, params as text) as num
 	return FALSE
 
-/mob/living/silicon/operate_hud_control(atom/movable/screen/button, location, control, params)
+/mob/living/silicon/operate_hud_control(atom/movable/screen/button, location /*: /atom */, control as text, params as text)
 	if(button.name == "set pose")
 		pose()
 		return TRUE
 	return ..()
 
-/mob/living/silicon/robot/operate_hud_control(atom/movable/screen/button, location, control, params)
+/mob/living/silicon/robot/operate_hud_control(atom/movable/screen/button, location /*: /atom */, control as text, params as text)
 	var/mob/living/silicon/robot/R = src
 	switch(button.name)
 		if("control_vtec")
@@ -56,7 +56,7 @@
 			return TRUE
 	return ..()
 
-/mob/living/silicon/ai/operate_hud_control(atom/movable/screen/button, location, control, params)
+/mob/living/silicon/ai/operate_hud_control(atom/movable/screen/button, location /*: /atom */, control as text, params as text)
 	var/mob/living/silicon/ai/ai_user = src
 	var/mob/user = src
 	switch(button.name)

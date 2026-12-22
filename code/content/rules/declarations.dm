@@ -22,7 +22,7 @@
 	effect_proc = /obj/proc/rule_ignite
 
 /// Catch fire: the burning state (code/datums/behaviours/burning.dm).
-/obj/proc/rule_ignite(datum/rule/rule)
+/obj/proc/rule_ignite(datum/rule/rule) as null
 	if((resistance_flags & ON_FIRE) || !(resistance_flags & FLAMMABLE) || (resistance_flags & FIRE_PROOF))
 		return
 	if(has_trait(src, TRAIT_UNDERFLOOR) || !atom_rules_of(src).uses_integrity)
@@ -41,7 +41,7 @@
 	effect_kind = RULE_EFFECT_BEHAVIOUR
 	effect_proc = /obj/item/proc/rule_melt
 
-/obj/item/proc/rule_melt(datum/rule/rule)
+/obj/item/proc/rule_melt(datum/rule/rule) as null
 	if(resistance_flags & (INDESTRUCTIBLE|LAVA_PROOF|FIRE_PROOF))
 		return
 	rule_apply_transform(src, list(RULE_SWAP_TYPE(/obj/effect/decal/cleanable/molten_item)))
@@ -61,12 +61,12 @@
 	exit_proc = /obj/proc/rule_cooled
 	once = FALSE
 
-/obj/proc/rule_overheat(datum/rule/rule)
+/obj/proc/rule_overheat(datum/rule/rule) as null
 	if(resistance_flags & (INDESTRUCTIBLE|FIRE_PROOF))
 		return
 	grant(src, /datum/capability/overheating, src)
 
-/obj/proc/rule_cooled(datum/rule/rule)
+/obj/proc/rule_cooled(datum/rule/rule) as null
 	revoke(src, /datum/capability/overheating, src)
 
 /// Food held at cooking temperature for long enough cooks (cook() sets the
@@ -79,7 +79,7 @@
 	effect_proc = /obj/item/reagent_containers/food/snacks/proc/rule_cook
 	hold_for = FOOD_COOKING_TIME
 
-/obj/item/reagent_containers/food/snacks/proc/rule_cook(datum/rule/rule)
+/obj/item/reagent_containers/food/snacks/proc/rule_cook(datum/rule/rule) as null
 	if(heat_cooked)
 		return
 	heat_cooked = TRUE
@@ -105,7 +105,7 @@
 /datum/rule/heat_behaviour/rule_condition()
 	return cond_measure(PROP_TEMPERATURE, SIM_COMPARE_GTE, KELVIN(kelvin()))
 
-/datum/rule/heat_behaviour/proc/kelvin()
+/datum/rule/heat_behaviour/proc/kelvin() as num
 	return FIRE_MINIMUM_TEMPERATURE_TO_EXIST
 
 /datum/rule/heat_behaviour/balloon_bursts
@@ -243,7 +243,7 @@
 	applies_to = list(/obj/effect/weaversilk)
 	effect_proc = /obj/effect/weaversilk/proc/rule_burn_away
 
-/atom/proc/rule_delete(datum/rule/rule)
+/atom/proc/rule_delete(datum/rule/rule) as null
 	spent(src)
 
 // Native simulation condition factories.

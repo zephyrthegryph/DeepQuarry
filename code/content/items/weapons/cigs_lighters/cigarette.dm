@@ -39,7 +39,7 @@ CAPABILITIES(/obj/item/clothing/mask/smokable/cigarette)
 
 	return OP_OK
 
-/obj/item/clothing/mask/smokable/cigarette/afterattack(obj/item/reagent_containers/glass/glass, mob/user as mob, proximity)
+/obj/item/clothing/mask/smokable/cigarette/afterattack(obj/item/reagent_containers/glass/glass, mob/user as mob, proximity as num)
 	..()
 	if(!proximity)
 		return
@@ -54,7 +54,7 @@ CAPABILITIES(/obj/item/clothing/mask/smokable/cigarette)
 				to_chat(user, span_notice("[src] is full."))
 
 /// Using a lit cigarette in the hand puts it out. The clothing's own self-use still follows, as the old ..() did.
-/obj/item/clothing/mask/smokable/cigarette/proc/put_out(datum/act/op/A)
+/obj/item/clothing/mask/smokable/cigarette/proc/put_out(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(lit == 1)
 		act_message(user, src, others = span_notice("%U% puts out %T%."))
@@ -62,7 +62,7 @@ CAPABILITIES(/obj/item/clothing/mask/smokable/cigarette)
 	return OP_DECLINE
 
 /// In the hurt stance the lit cigarette is dropped and trodden on.
-/obj/item/clothing/mask/smokable/cigarette/proc/tread_out(datum/act/op/A)
+/obj/item/clothing/mask/smokable/cigarette/proc/tread_out(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(lit == 1)
 		act_message(user, src, others = span_notice("%U% drops and treads on the lit [src], putting it out instantly."))

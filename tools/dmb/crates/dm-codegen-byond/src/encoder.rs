@@ -33,11 +33,17 @@ impl RestoredInstructionFacts {
     }
 }
 pub struct FrozenProc {
+    content: std::sync::OnceLock<[u8; 32]>,
     code: std::sync::Arc<SymbolicCode>,
     labels: Vec<Option<u32>>,
     referenced_argument_prefix: u32,
 }
 impl FrozenProc {
+    /// Immutable input to the native page compiler. Never persisted as authority.
+    pub fn symbolic_digest(&self) -> &[u8; 32] {
+        use sha2::{Digest, Sha256};
+        self.content.get_or_init(|| Sha256::digest(self.code.canonical_bytes()).into())
+    }
     /// Restore persisted encoded code through the independent decoder grammar.
     /// Semantic reference authority remains the caller's current-source duty.
     pub fn restore(code: SymbolicCode, labels: Vec<Option<u32>>) -> Result<Self, String> {
@@ -52,6 +58,7 @@ impl FrozenProc {
         let facts = restored::validate(&code, &labels)?;
         Ok((
             Self {
+                content: Default::default(),
                 code: std::sync::Arc::new(code),
                 labels,
                 referenced_argument_prefix: facts.referenced_argument_prefix,
@@ -193,6 +200,7 @@ pub fn freeze_proc_observed<G>(
         .map_err(FreezeError::Relocation)?;
     }
     Ok(FrozenProc {
+        content: Default::default(),
         code: std::sync::Arc::new(code),
         labels,
         referenced_argument_prefix: emission.referenced_argument_prefix,

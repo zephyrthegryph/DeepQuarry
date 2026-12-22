@@ -1,12 +1,12 @@
 /// Mutable access fixtures exercise the real CanUseTopic requirement, including request resumption.
 /mob/living/carbon/human/beacon_topic_gate_actor
-	var/permits_topics = TRUE
+	var/permits_topics = TRUE as num
 	var/access_denials = 0
 
 /// Denied CanUseObjTopic consultations. Access feedback (access_denials) is sent only by direct UI checks and topic refusal dispatch, never by
 /// requirement evaluation (code/game/objects/objs.dm), so a menu or UI op proves its gate by consulting it. The count is a test global, not
 /// state of the actor: the consultation runs inside a pure requirement evaluation, where a tracked write is a purity violation.
-GLOBAL_VAR_INIT(beacon_topic_gate_denials, 0)
+GLOBAL_VAR_INIT(beacon_topic_gate_denials, 0) //: num|null
 
 /mob/living/carbon/human/beacon_topic_gate_actor/CanUseObjTopic(obj/O)
 	if(!permits_topics)
@@ -31,7 +31,7 @@ GLOBAL_VAR_INIT(beacon_topic_gate_denials, 0)
 /obj/machinery/syndicate_beacon/virgo/topic_gate_probe/topic_state()
 	return GLOB.tgui_always_state
 
-/obj/machinery/syndicate_beacon/virgo/topic_gate_probe/ui_act_transfer_supplies(datum/act/op/A, mob_ref)
+/obj/machinery/syndicate_beacon/virgo/topic_gate_probe/ui_act_transfer_supplies(datum/act/op/A, mob_ref /*: /mob */)
 	transfers_attempted++
 	return OP_OK
 

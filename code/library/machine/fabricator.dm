@@ -36,7 +36,7 @@ MSG_DEF_SELF(fabricator/no_such_material, "It holds no such material.")
 MSG_DEF_SELF(fabricator/no_eject_power, "It has no power to dispense sheets.")
 MSG_DEF_SELF(fabricator/too_far, "You need to stand next to it.")
 
-CAPABILITY_TYPE(fabricator, CAP_FABRICATOR, /datum/capability/lib/fabricator, key = NONE, buildtypes = NONE, efficiency = null, materials = "materials", print = TRUE, action = "build", design_arg = "ref", count_arg = "amount", knows = null, build_time = null, department = null, worth_floor = 10, sound = "print_sound", resets = TRUE, eject = FALSE, eject_power = FALSE, drop = "drop_direction", run_var = "print_run")
+CAPABILITY_TYPE(fabricator, CAP_FABRICATOR, /datum/capability/lib/fabricator, key = NONE, buildtypes /*: num|text */ = NONE, efficiency /*: text|null */ = null, materials /*: text */ = "materials", print /*: num */ = TRUE, action /*: text */ = "build", design_arg /*: text */ = "ref", count_arg /*: text */ = "amount", knows /*: text|null */ = null, build_time /*: text|null */ = null, department /*: text|null */ = null, worth_floor /*: num */ = 10, sound /*: text */ = "print_sound", resets /*: num */ = TRUE, eject /*: num */ = FALSE, eject_power /*: num */ = FALSE, drop /*: text */ = "drop_direction", run_var /*: text */ = "print_run")
 cap_keys(CAP_FABRICATOR, PRINTING = MSG(fabricator/idle))
 
 /// The most of one design a single run prints.
@@ -76,7 +76,7 @@ cap_keys(CAP_FABRICATOR, PRINTING = MSG(fabricator/idle))
 // ---- the print run ----
 
 /// The machine is free: no run is under way.
-/datum/capability/lib/fabricator/proc/idle(datum/act/op/A)
+/datum/capability/lib/fabricator/proc/idle(datum/act/op/A) /*returns: path*/
 	return !fabricator_printing(A.holder) ? null : /datum/msg/fabricator/printing
 
 /// The design the button names, or null.
@@ -85,31 +85,31 @@ cap_keys(CAP_FABRICATOR, PRINTING = MSG(fabricator/idle))
 	return istext(id) ? SSresearch.techweb_design_by_id(id) : null
 
 /// The machine knows the design (its holder proc says so).
-/datum/capability/lib/fabricator/proc/design_known(datum/act/op/A)
+/datum/capability/lib/fabricator/proc/design_known(datum/act/op/A) /*returns: path*/
 	var/datum/design_techweb/D = asked_design(A)
 	return (D && (!knows || call_named(A.holder, knows, D))) ? null : /datum/msg/fabricator/unknown_design
 
 /// It has the manipulators for it: a design of a build type the machine has (one that names none fits anything).
-/datum/capability/lib/fabricator/proc/design_fits(datum/act/op/A)
+/datum/capability/lib/fabricator/proc/design_fits(datum/act/op/A) /*returns: path*/
 	var/datum/design_techweb/D = asked_design(A)
 	return (D && (!D.build_type || (D.build_type & fabricator_buildtypes(A.holder, buildtypes)))) ? null : /datum/msg/fabricator/no_keys
 
 /// The build types a fabricator makes: `buildtypes` is the flags, or the holder var holding them (a subtype sets its own).
-/proc/fabricator_buildtypes(datum/holder, buildtypes)
+/proc/fabricator_buildtypes(datum/holder, buildtypes as num|text) as num
 	return istext(buildtypes) ? holder.get_var_by_name(buildtypes) : buildtypes
 
 /// The materials chosen fill every slot of a design that lets the maker choose.
-/datum/capability/lib/fabricator/proc/choice_valid(datum/act/op/A)
+/datum/capability/lib/fabricator/proc/choice_valid(datum/act/op/A) /*returns: path*/
 	var/datum/design_techweb/D = asked_design(A)
 	return (D && (!D.material_template || D.material_choice_valid(chosen_of(A)))) ? null : /datum/msg/fabricator/choose_materials
 
 /// The store is not on hold (an ore silo can hold a linked machine's access).
-/datum/capability/lib/fabricator/proc/store_open(datum/act/op/A)
+/datum/capability/lib/fabricator/proc/store_open(datum/act/op/A) /*returns: path*/
 	var/datum/remote_materials/R = A.holder.get_var_by_name(materials)
 	return (!istype(R) || R.can_use_resource()) ? null : /datum/msg/fabricator/on_hold
 
 /// The store holds the materials for the whole run.
-/datum/capability/lib/fabricator/proc/run_affordable(datum/act/op/A)
+/datum/capability/lib/fabricator/proc/run_affordable(datum/act/op/A) /*returns: path*/
 	var/datum/design_techweb/D = asked_design(A)
 	var/datum/material_container/C = fabricator_store(A.holder, materials)
 	if(!D || !C)
@@ -118,12 +118,12 @@ cap_keys(CAP_FABRICATOR, PRINTING = MSG(fabricator/idle))
 	return (C.has_materials(needed_of(D, chosen_of(A)), coefficient_of(A.holder, D), isnum(count) ? count : 1)) ? null : /datum/msg/fabricator/no_materials
 
 /// The material choice the button sent (a list of slot -> material name), or an empty one.
-/datum/capability/lib/fabricator/proc/chosen_of(datum/act/op/A)
+/datum/capability/lib/fabricator/proc/chosen_of(datum/act/op/A) as /list /*returns: list(text = text)*/
 	var/list/slots = A.args ? A.args["materialSlots"] : null
 	return islist(slots) ? slots : list()
 
 /// The materials one item of `D` takes (with the maker's choice), keyed by material datum.
-/datum/capability/lib/fabricator/proc/needed_of(datum/design_techweb/D, list/chosen)
+/datum/capability/lib/fabricator/proc/needed_of(datum/design_techweb/D, list/chosen /*: list(text = text) */) as /list /*returns: list(/datum/material = num)*/
 	. = list()
 	var/list/effective = D.effective_materials(chosen)
 	for(var/id in effective)
@@ -132,22 +132,25 @@ cap_keys(CAP_FABRICATOR, PRINTING = MSG(fabricator/idle))
 			.[M] += effective[id]
 
 /// The cost coefficient of `D`: the machine's efficiency, except for a stack, which costs exactly its materials.
-/datum/capability/lib/fabricator/proc/coefficient_of(datum/holder, datum/design_techweb/D)
+/datum/capability/lib/fabricator/proc/coefficient_of(datum/holder, datum/design_techweb/D) as num
 	if(ispath(D.build_path, /obj/item/stack) || !efficiency)
 		return 1
 	var/value = holder.get_var_by_name(efficiency)
-	return isnum(value) ? max(value, 0) : 1
+	if(isnum(value))
+		return max(value, 0)
+	return 1
 
 /// The run begins: the first item comes after one build time.
-/datum/capability/lib/fabricator/proc/run_started(datum/act/op/A, design_id, count, slots) as num
+/datum/capability/lib/fabricator/proc/run_started(datum/act/op/A, design_id, count as num, slots) as num
 	var/obj/machinery/M = A.holder
 	var/datum/design_techweb/D = asked_design(A)
 	var/datum/fab_run/run = new
 	run.design = D
-	run.remaining = isnum(count) ? count : 1
+	run.remaining = isnum(count) ? num_or_null(count) : 1
 	run.chosen = chosen_of(A)
-	run.needed = needed_of(D, run.chosen)
-	run.coefficient = coefficient_of(M, D)
+	var/list/needed = needed_of(D, run.chosen)
+	run.needed = needed
+	run.coefficient = num_or_null(coefficient_of(M, D))
 	run.build_time = build_time ? call_named(M, build_time, D) : D.construction_time
 	var/charge = 0
 	for(var/datum/material/mat as anything in run.needed)
@@ -156,7 +159,7 @@ cap_keys(CAP_FABRICATOR, PRINTING = MSG(fabricator/idle))
 	var/obj/item/card/id/card = A.actor?.GetIdCard()
 	run.producer_account = card?.associated_account_number || 0
 	run.department = department || department_for_mob(A.actor) || DEPARTMENT_ENGINEERING
-	run.worth_floor = worth_floor
+	run.worth_floor = num_or_null(worth_floor)
 	run.materials = materials
 	run.sound = sound
 	run.drop = drop
@@ -176,20 +179,20 @@ cap_keys(CAP_FABRICATOR, PRINTING = MSG(fabricator/idle))
 	/// Power for one item.
 	var/charge = 0 as num
 	/// Material datum -> amount for one item.
-	var/list/needed
+	var/list/needed //: list(/datum/material = num)
 	/// The maker's material choice (slot -> material name).
-	var/list/chosen
+	var/list/chosen //: list(text = text)
 	var/producer_account = 0 as num
-	var/department
+	var/department //: text|null
 	/// The least worth a printed item carries (its build time in seconds above it).
 	var/worth_floor = 10 as num
 	/// The holder vars of its store, its sound and its drop direction.
-	var/materials
-	var/sound
-	var/drop
+	var/materials //: text
+	var/sound //: text|null
+	var/drop as text|null
 
 /// One item of the run (the one the holder owns in `run_var`), then the next after a build time, until the run is done or something stops it.
-/proc/fabricator_print_step(obj/machinery/M, run_var)
+/proc/fabricator_print_step(obj/machinery/M, run_var as text) as null
 	if(!M || QDELETED(M))
 		return
 	var/datum/fab_run/run = M.get_var_by_name(run_var)
@@ -204,7 +207,7 @@ cap_keys(CAP_FABRICATOR, PRINTING = MSG(fabricator/idle))
 	after(M, run.build_time, GLOBAL_PROC_REF(fabricator_print_step), key = FABRICATOR_RUN_KEY, with = list(M, run_var))
 
 /// Makes the next item (a stack design makes the whole run at once) onto the drop tile. Returns why it could not, or null.
-/proc/fabricator_print_one(obj/machinery/M, datum/fab_run/run)
+/proc/fabricator_print_one(obj/machinery/M, datum/fab_run/run) as text
 	if(!M.operable())
 		return "Unable to continue production, power failure."
 	var/datum/material_container/C = fabricator_store(M, run.materials)
@@ -227,7 +230,7 @@ cap_keys(CAP_FABRICATOR, PRINTING = MSG(fabricator/idle))
 	var/turf/target = fabricator_drop_turf(M, run.drop) || get_turf(M)
 	var/worth = max(run.worth_floor, run.build_time / 10)
 	if(is_stack)
-		var/obj/item/stack/stack_type = D.build_path
+		var/obj/item/stack/stack_type /*: path /obj/item/stack */ = D.build_path
 		var/max_amount = initial(stack_type.max_amount)
 		var/to_make = initial(stack_type.amount) * run.remaining
 		while(to_make > 0)
@@ -244,7 +247,7 @@ cap_keys(CAP_FABRICATOR, PRINTING = MSG(fabricator/idle))
 	return null
 
 /// A printed thing lands on `target`, a little off centre, carrying who made it.
-/proc/fabricator_place(atom/movable/made, turf/target, datum/fab_run/run, worth)
+/proc/fabricator_place(atom/movable/made, turf/target, datum/fab_run/run, worth as num) as null
 	if(isitem(made))
 		var/obj/item/I = made
 		I.set_pixel_x(rand(-6, 6))
@@ -253,7 +256,7 @@ cap_keys(CAP_FABRICATOR, PRINTING = MSG(fabricator/idle))
 	made.forceMove(target)
 
 /// The run is over: the machine is free and quiet, and the run it owned is gone.
-/proc/fabricator_run_ended(obj/machinery/M, run_var)
+/proc/fabricator_run_ended(obj/machinery/M, run_var as text) as null
 	cancel_after(M, FABRICATOR_RUN_KEY)
 	var/datum/fab_run/run = M.get_var_by_name(run_var)
 	cap_key_set(M, FABRICATOR_PRINTING, FALSE, null)
@@ -262,7 +265,7 @@ cap_keys(CAP_FABRICATOR, PRINTING = MSG(fabricator/idle))
 	rel_clear(M, run_var)
 
 /// The material container behind a fabricator's store var (its own, or its silo link's).
-/proc/fabricator_store(datum/holder, materials) as /datum/material_container
+/proc/fabricator_store(datum/holder, materials as text) as /datum/material_container
 	var/datum/store = holder.get_var_by_name(materials)
 	if(istype(store, /datum/remote_materials))
 		var/datum/remote_materials/R = store
@@ -272,7 +275,7 @@ cap_keys(CAP_FABRICATOR, PRINTING = MSG(fabricator/idle))
 // ---- where printed things drop ----
 
 /// The tile a fabricator drops onto: the one in its drop direction (the holder var `drop`), or its own with none; null when that tile is blocked.
-/proc/fabricator_drop_turf(obj/machinery/M, drop)
+/proc/fabricator_drop_turf(obj/machinery/M, drop as text) as /turf
 	var/direction = M.get_var_by_name(drop)
 	if(!direction)
 		return get_turf(M)
@@ -282,12 +285,12 @@ cap_keys(CAP_FABRICATOR, PRINTING = MSG(fabricator/idle))
 	return T
 
 /// The actor stands next to the machine it drags (the tile it points at may be a step further).
-/datum/capability/lib/fabricator/proc/beside(datum/act/op/A)
+/datum/capability/lib/fabricator/proc/beside(datum/act/op/A) /*returns: path*/
 	var/atom/movable/M = A.holder
 	return (A.actor && M.Adjacent(A.actor)) ? null : /datum/msg/fabricator/too_far
 
 /// Dragged onto a tile, the machine drops printed things toward it.
-/datum/capability/lib/fabricator/proc/drop_direction(datum/act/op/A)
+/datum/capability/lib/fabricator/proc/drop_direction(datum/act/op/A) /*returns: path*/
 	var/atom/movable/M = A.holder
 	return get_dir(M, get_turf(A.target)) ? null : /datum/msg/fabricator/drop_here_only
 
@@ -311,7 +314,7 @@ cap_keys(CAP_FABRICATOR, PRINTING = MSG(fabricator/idle))
 
 /// The store takes items while the panel is shut; the panel's tools are the machine's, not the store's (a crowbar on the shut panel is refused, not
 /// melted down), except a multitool on a store that links to an ore silo.
-/datum/capability/lib/fabricator/proc/store_reachable(datum/act/op/A)
+/datum/capability/lib/fabricator/proc/store_reachable(datum/act/op/A) as num
 	if(panel_open(A.holder))
 		return FALSE
 	var/obj/item/I = A.held
@@ -323,26 +326,26 @@ cap_keys(CAP_FABRICATOR, PRINTING = MSG(fabricator/idle))
 
 /// The held item goes through the store's use gate (the material container's or the silo link's hook on the item use); a store that does not
 /// want it lets the click go on.
-/datum/capability/lib/fabricator/proc/store_used(datum/act/op/A)
+/datum/capability/lib/fabricator/proc/store_used(datum/act/op/A) as num
 	return attackby_stopped(A.holder, A.held, A.actor) ? OP_OK : OP_DECLINE
 
 /// The button names a material the store holds.
-/datum/capability/lib/fabricator/proc/material_held(datum/act/op/A)
+/datum/capability/lib/fabricator/proc/material_held(datum/act/op/A) /*returns: path*/
 	var/datum/material/M = fabricator_material(A.args ? A.args["id"] : null)
 	var/datum/material_container/C = fabricator_store(A.holder, materials)
 	return (istype(M) && C && C.get_material_amount(M) > 0) ? null : /datum/msg/fabricator/no_such_material
 
 /// Taking sheets out costs power (eject_power): the machine's channel is powered.
-/datum/capability/lib/fabricator/proc/eject_powered(datum/act/op/A)
+/datum/capability/lib/fabricator/proc/eject_powered(datum/act/op/A) /*returns: path*/
 	var/obj/machinery/M = A.holder
 	return (!eject_power || M.can_use_power_oneoff(eject_power_cost(M, A.args ? A.args["amount"] : 0))) ? null : /datum/msg/fabricator/no_eject_power
 
 /// The power one take-out of `amount` sheets costs: 40% of the base power per full stack, as an insertion does.
-/datum/capability/lib/fabricator/proc/eject_power_cost(obj/machinery/M, amount)
+/datum/capability/lib/fabricator/proc/eject_power_cost(obj/machinery/M, amount as num) as num
 	return ROUND_UP((amount / MAX_STACK_SIZE) * 0.4 * active_power_draw_of_type(M.type))
 
 /// Sheets of the material come out onto the machine's tile.
-/datum/capability/lib/fabricator/proc/sheets_ejected(datum/act/op/A, id, amount) as num
+/datum/capability/lib/fabricator/proc/sheets_ejected(datum/act/op/A, id, amount as num) as num
 	var/obj/machinery/M = A.holder
 	var/datum/material/mat = fabricator_material(id)
 	// insertion takes 40% of the base power per full stack, and so does taking sheets back out (the base power: better parts draw more for nothing)
@@ -365,12 +368,12 @@ cap_keys(CAP_FABRICATOR, PRINTING = MSG(fabricator/idle))
 
 // ---- examine ----
 
-/datum/capability/lib/fabricator/proc/cost_text(datum/act/A)
+/datum/capability/lib/fabricator/proc/cost_text(datum/act/A) as text
 	if(!efficiency)
 		return null
 	return span_notice("Material usage cost at <b>[A.holder.get_var_by_name(efficiency) * 100]%</b>.")
 
-/datum/capability/lib/fabricator/proc/drop_text(datum/act/A)
+/datum/capability/lib/fabricator/proc/drop_text(datum/act/A) /*returns: text|list(text)*/
 	var/direction = A.holder.get_var_by_name(drop)
 	if(!direction)
 		return span_notice("Drag towards a direction (while next to it) to change drop direction.")
@@ -383,9 +386,9 @@ cap_keys(CAP_FABRICATOR, PRINTING = MSG(fabricator/idle))
 UI_SCHEMA(fabricator_design, row(name = schema_text(), desc = schema_text(), cost = map_of(schema_text(), num()), id = schema_text(), categories = list_of(schema_text()), icon = schema_text(), materialConfigurable = bool(), materialProfile = nullable(schema_text()), materialSlots = list_of(row(role = schema_text(), label = schema_text(), amount = num(), defaultMaterial = nullable(schema_text()), optional = bool(), description = nullable(schema_text())))))
 
 /// The window row of one design: name, text, cost at `coefficient`, categories, icon and its material slots.
-/proc/fabricator_design_row(datum/design_techweb/D, coefficient)
+/proc/fabricator_design_row(datum/design_techweb/D, coefficient as num) as /list /*returns: list(text = json)*/
 	var/datum/asset/spritesheet_batched/research_designs/spritesheet = get_asset_datum(/datum/asset/spritesheet_batched/research_designs)
-	var/list/cost = list()
+	var/list/cost /*: list(text = num) */ = list()
 	var/coeff = ispath(D.build_path, /obj/item/stack) ? 1 : coefficient
 	for(var/id in D.materials)
 		var/datum/material/M = istype(id, /datum/material) ? id : get_material_by_name(id)
@@ -413,7 +416,7 @@ MSG_DEF_SELF(stage/board_machine/built, "It is assembled.")
 
 /// The dismantle graph of a machine built in a frame from a circuit board: behind its open panel a crowbar takes it apart into the frame, its board
 /// and its parts at once (dismantle()). machine_basics(frame = board_machine()) takes it; the machine declares the panel (panel()).
-/proc/board_machine()
+/proc/board_machine() as /datum/capability
 	return construction(start(STAGE_BOARD_MACHINE_BUILT), at(SPACE_PANEL),
 		dismantle(tool(TOOL_CROWBAR), wait(0), then(TYPE_PROC_REF(/obj/machinery, dismantled_into_frame))))
 

@@ -10,7 +10,7 @@
 	var/datum/thrownthing/throwing // running: set only mid-throw
 	// throw_source lives in code/datums/sparse_vars/movable_misc.dm
 	// moved_recently lives in code/datums/sparse_vars/movable_misc.dm
-	var/item_state = null // Used to specify the item state for the on-mob overlays.
+	var/item_state = null /* Used to specify the item state for the on-mob overlays. */ //: text|null
 	var/icon_scale_x = DEFAULT_ICON_SCALE_X as num // Used to scale icons up or down horizonally in update_transform().
 	var/icon_scale_y = DEFAULT_ICON_SCALE_Y as num // Used to scale icons up or down vertically in update_transform().
 	// icon_rotation (rotates icons in update_transform()) lives in code/datums/sparse_vars/movable_misc.dm
@@ -25,7 +25,7 @@
 	// recursive_listeners lives in code/datums/sparse_vars/movable_misc.dm
 	// listening_recursive lives in code/datums/sparse_vars/movable_misc.dm
 
-/atom/movable/Initialize(mapload)
+/atom/movable/Initialize(mapload as num)
 	. = ..()
 	movable_instance_setup()
 
@@ -35,9 +35,9 @@
 	movable_instance_setup()
 
 /// The per-instance part of /atom/movable/Initialize(), shared with table_initialize().
-/atom/movable/proc/movable_instance_setup()
+/atom/movable/proc/movable_instance_setup() as null
 	PRIVATE_PROC(TRUE)
-	// L3 (doc/rewrite/lifecycle.md Â§5): a declared `lifetime` self-arms here
+	// L3 (doc/rewrite/lifecycle.md §5): a declared `lifetime` self-arms here
 	// instead of every timed-delete type calling expire()/QDEL_IN by hand.
 	lifecycle_arm_lifetime()
 	if(proximity_tracked)
@@ -74,7 +74,7 @@
 	// already set, so this never registered anything. Destroy() clears it.
 	if (STATE_PEEK(src, movable_misc, listening_recursive))
 		set_recursive_listening(STATE_PEEK(src, movable_misc, listening_recursive))
-	// R10 bind (doc/rewrite/rust_bindings.md Â§4): one call creates the Rust
+	// R10 bind (doc/rewrite/rust_bindings.md §4): one call creates the Rust
 	// entity and every component this type declares (vg_gas, and future
 	// vg_power/vg_heat/...), from the init_* values and the current inputs.
 	// Last, so registries and signals this atom's inputs might read (e.g.
@@ -88,7 +88,7 @@
 
 /atom/movable/on_dematerialize()
 	// R10 unbind. J1's pre_destroy() is the design's intended call site
-	// (rust_bindings.md Â§4); it has not landed yet (rewrite/ledger-joint).
+	// (rust_bindings.md §4); it has not landed yet (rewrite/ledger-joint).
 	// Until it does, this is the earliest guaranteed point every Destroy()
 	// path reaches (mirrors how L3's leave_registries() piggybacks on the
 	// same hook, __defines/misc.dm). Move this single call into pre_destroy()
@@ -110,7 +110,7 @@
 	return ..()
 
 /atom/movable/Destroy()
-	// L1 (doc/rewrite/lifecycle.md Â§2): contents already went where each
+	// L1 (doc/rewrite/lifecycle.md §2): contents already went where each
 	// slot's declared policy said, in the destroy transaction's phase 3
 	// (destroy_transaction() -> lifecycle_resolve_contents()), before
 	// Destroy() ever runs. Nothing decides that here any more; phase 3 itself
@@ -127,7 +127,7 @@
 	// on_unlink() cleanup -- for both ends of a deleted entity automatically.
 
 	// Snapshot: each member's Destroy() pulls it out of contents mid-iteration
-	// (moveToNullspace), which makes DM's for-in skip members â€” skipped ones
+	// (moveToNullspace), which makes DM's for-in skip members — skipped ones
 	// never run Destroy() and keep a loc ref to this deleted container.
 	for(var/atom/movable/AM in contents.Copy())
 		ended_with(AM, src)
@@ -140,9 +140,9 @@
 		vis_remove(A, src)
 	client_images_drop_for(src) // the images riding on it leave every client (relations proposal D11)
 
-	var/mob/pulledby = src?.pulled_by_mob()
+	var/atom/movable/pulledby = src?.pulled_by_mob()
 	if(pulledby)
-		pulledby.stop_pulling()
+		pulledby.release_pull()
 
 	stop_orbit()
 	STATE_REF_SET(src, movable_misc, throw_source, null)
@@ -151,10 +151,10 @@
 
 ////////////////////////////////////////
 // Pure prediction, repeated after Exit and Enter in case a callback changed the seam.
-/atom/movable/proc/grid_admission(turf/oldloc, turf/newloc, direct as num)
+/atom/movable/proc/grid_admission(turf/oldloc, turf/newloc, direct as num) /*returns: num|/turf*/
 	return flight_grid_crossing(departure = oldloc, arrival = newloc, direction = direct)
 
-/atom/movable/Move(atom/newloc, direct = 0, movetime)
+/atom/movable/Move(atom/newloc, direct = 0 as num, movetime as num)
 	// Didn't pass enough info
 	if(!loc || !newloc)
 		return FALSE
@@ -171,10 +171,23 @@
 	var/arrival_axis = 0
 	// If we're not moving to the same spot (why? does that even happen?)
 	if(loc != newloc)
+		// Continuous exterior space (opt-in; code/world/systems/mapping_exterior.dm): a step whose next cell lies past a backing seam is
+		// resolved through the spatial mapping first, so the mover takes one ordinary step onto the real cell and never stands on a seam.
+		// With no live route the list is empty and nothing here runs.
+		var/exterior_seam = FALSE
+		if(length(GLOB.exterior_route_levels) && isturf(oldloc) && isturf(newloc))
+			var/seam = exterior_step_target(src, oldloc, newloc, direct)
+			if(seam == EXTERIOR_STEP_REFUSED)
+				return FALSE // its page is requested and the step kept: it resumes when the page is resident
+			if(islist(seam))
+				var/list/through = seam
+				newloc = through[1]
+				direct = through[2]
+				exterior_seam = TRUE
 		if(!direct)
 			direct = get_dir(oldloc, newloc)
 		var/single_step = IS_CARDINAL(direct)
-		if(isturf(oldloc) && isturf(newloc) && (world.params[MERCHANT_GRID_PARAMETER] == "1" || world.params[SHUTTLE_GRID_PARAMETER] == "1"))
+		if(!exterior_seam && isturf(oldloc) && isturf(newloc) && SHUTTLE_GRIDS_ENABLED)
 			var/axis = grid_admission(oldloc, newloc, direct)
 			if(!isnull(axis))
 				if(!axis)
@@ -330,7 +343,7 @@
 	// set_dir(direct) //Don't think this is necessary
 
 ///Called after a successful Move(). By this point, we've already moved
-/atom/movable/proc/Moved(atom/old_loc, direction, forced = FALSE as num, movetime)
+/atom/movable/proc/Moved(atom/old_loc, direction as num, forced = FALSE as num, movetime as num) as num
 	// BYOND turns a mover natively on Move(), bypassing set_dir(): publish the dir a drawn atom now shows, only when it changed.
 	if((rx?.look_key || rel_watchers) && dir != rx?.look_seen_dir)
 		rx_of(src).look_seen_dir = dir
@@ -381,7 +394,7 @@
 		MOVE_COST_END(MOVE_COST_LIFEFORM, lifeform_started)
 	return TRUE
 
-/mob/Moved(atom/old_loc, direction, forced, movetime)
+/mob/Moved(atom/old_loc, direction as num, forced as num, movetime as num)
 	. = ..()
 	// One publish; it returns before any turf lookup while nothing is subscribed (Q12).
 	if(GLOB.mob_chunk_watches || (client && GLOB.player_chunk_watches) || length(GLOB.mob_chunks))
@@ -395,14 +408,14 @@
 		SSproximity.eye_update(client)
 		MOVE_COST_END(MOVE_COST_EYE, eye_started)
 
-/atom/movable/set_dir(newdir)
+/atom/movable/set_dir(newdir as num)
 	. = ..(newdir)
 	if(rx?.look_key || rel_watchers)
 		rx_of(src).look_seen_dir = dir
 	if(riding_datum)
 		riding_datum.handle_vehicle_offsets()
 
-/atom/movable/relaymove(mob/user, direction)
+/atom/movable/relaymove(mob/user, direction as num)
 	. = ..()
 	if(riding_datum)
 		riding_datum.handle_ride(user, direction)
@@ -442,7 +455,7 @@ ACTION(movable_bump, atom/bumped_into, FIXED, notice = /datum/notice/movable_bum
 /// The bump action (doc/rewrite/final_api.html, section 8 "World actions"): `src` walked into `A`. The one emitter of /datum/act/bump: the
 /// action runs on the bumped atom, whose hooks (extend(/datum/act/bump, ...), on_notice(/datum/notice/bumped, ...)) answer it; a refused or
 /// taken-over bump stops there.
-/atom/movable/proc/bump_into(atom/A)
+/atom/movable/proc/bump_into(atom/A) as null
 	var/datum/act/bump/B = ACT_ATTEMPT(A, bump, src, A, get_dir(src, A))
 	if(ACT_REFUSED_BY(B))
 		return
@@ -451,17 +464,17 @@ ACTION(movable_bump, atom/bumped_into, FIXED, notice = /datum/notice/movable_bum
 		return
 	STATE_SET(A, cooldowns, last_bumped, TIME_NOW(CLOCK_WORLD, A))
 
-/atom/movable/proc/forceMove(atom/destination, direction, movetime)
+/atom/movable/proc/forceMove(atom/destination, direction as num, movetime as num) as num
 	. = FALSE
 	if(destination)
 		. = doMove(destination, direction, movetime)
 	else
 		CRASH("No valid destination passed into forceMove")
 
-/atom/movable/proc/moveToNullspace()
+/atom/movable/proc/moveToNullspace() as num
 	return doMove(null)
 
-/atom/movable/proc/doMove(atom/destination, direction, movetime)
+/atom/movable/proc/doMove(atom/destination, direction as num, movetime as num) as num
 	var/atom/oldloc = loc
 	var/area/old_area = get_area(oldloc)
 	var/same_loc = oldloc == destination
@@ -481,13 +494,18 @@ ACTION(movable_bump, atom/bumped_into, FIXED, notice = /datum/notice/movable_bum
 		// The containment ledger's commit point: account for the move before
 		// anything else can react to it.
 		if(!same_loc)
-			if(oldloc?.containment_ledger())
-				oldloc.containment_ledger().note_exit(src)
-			// A move into a holder registers in its default slot through the same note_enter() path move_into() lands in, also
-			// when the holder has not built its ledger yet (a net or a jar that was never asked what it holds): the ledger is
-			// made here (its sync adopts the arrival), so the slot's occupancy is published and a draw that reads it hears of it.
-			var/datum/ledger/entered = destination.containment_ledger() || ledger_for_arrival(destination)
-			entered?.note_enter(src)
+			var/datum/ledger/departing = oldloc?.containment_ledger()
+			if(departing && !isturf(destination) && destination.containment_ledger() && !QDELING(src) && !GLOB.state_batch_depth)
+				// Publish only after both ledgers agree. Slot hooks still run in order.
+				state_batch(src, PROC_REF(commit_slot_move), list(departing, destination), TRUE)
+			else if(departing)
+				commit_slot_move(departing, destination)
+			else
+				var/datum/ledger/entered = destination.containment_ledger()
+				if(entered)
+					entered.note_enter(src)
+				else if(!isturf(destination))
+					ledger_for_arrival(destination) // initial sync adopts the arrival
 
 		// J5: the after-hook, right after note_enter(), before Exited()/
 		// Uncrossed(). Not run for a same-loc "move" (nothing left or entered).
@@ -581,7 +599,7 @@ ACTION(movable_bump, atom/bumped_into, FIXED, notice = /datum/notice/movable_bum
 /// (Moved(), and doMove() into nullspace). What reads `loc`, or a var of what the thing is in (`loc.lit`), hears it through the path a relation
 /// write takes: the stat layer re-attaches the thing to its new container's readers (stat_hop_attach), derived() entries and on_change() hooks that
 /// read it re-evaluate, a pending operation re-resolves its watched pairs. Nothing runs while nothing reads `loc`.
-/atom/movable/proc/loc_changed(atom/old_loc)
+/atom/movable/proc/loc_changed(atom/old_loc) as null
 	MOVE_COST_BEGIN(reads_started)
 	if(GLOB.stat_input_keys?[nameof(loc)] || GLOB.derived_read_vars?[nameof(loc)] || (length(GLOB.generated_reads_table) && READERS(src, nameof(loc))))
 		own_field_changed(src, nameof(loc))
@@ -597,19 +615,19 @@ ACTION(movable_bump, atom/bumped_into, FIXED, notice = /datum/notice/movable_bum
 	MOVE_COST_END(MOVE_COST_HOPS, hops_started)
 
 /// From base of atom/movable/on_changed_z_level(): (turf/old_turf, turf/new_turf, same_z_layer)
-ACTION(movable_z_changed, old_z, new_z, FIXED, notice = /datum/notice/movable_z_changed)
+ACTION(movable_z_changed, old_z as num, new_z as num, FIXED, notice = /datum/notice/movable_z_changed)
 
-/atom/movable/proc/onTransitZ(old_z,new_z)
+/atom/movable/proc/onTransitZ(old_z as num,new_z as num) as null
 	PUBLISH(src, movable_z_changed, old_z = old_z, new_z = new_z)
 	for(var/atom/movable/AM as anything in contents_of(src)) // Notify contents of Z-transition. This can be overridden IF we know the items contents do not care.
 		AM.onTransitZ(old_z,new_z)
 
-/atom/movable/proc/reset_glide_size()
+/atom/movable/proc/reset_glide_size() as null
 	glide_size = initial(glide_size)
 
 /// Anchors or frees it. Anchored is a tracked base var (G8): this is its only writer. A change publishes
 /// nameof(anchored) to its readers.
-/atom/movable/proc/set_anchored(state as num)
+/atom/movable/proc/set_anchored(state as num) as num
 	if(anchored == state)
 		return FALSE
 	anchored = state
@@ -617,7 +635,7 @@ ACTION(movable_z_changed, old_z, new_z, FIXED, notice = /datum/notice/movable_z_
 	return TRUE
 SETTER(/atom/movable, anchored)
 
-/atom/movable/proc/glide_for(movetime)
+/atom/movable/proc/glide_for(movetime as num) as null
 	if(movetime)
 		glide_size = WORLD_ICON_SIZE/max(DS2TICKS(movetime), 1)
 		// Keyed: a step that begins as the last one's delay runs out replaces its pending reset, which would otherwise fire during the new step and snap its glide to the
@@ -632,7 +650,7 @@ SETTER(/atom/movable, anchored)
 ACTION(movable_impact, atom/hit_atom, datum/throwingdatum, FIXED, notice = /datum/notice/movable_impact)
 
 //called when src is thrown into hit_atom
-/atom/movable/proc/throw_impact(atom/hit_atom, datum/thrownthing/throwingdatum)
+/atom/movable/proc/throw_impact(atom/hit_atom, datum/thrownthing/throwingdatum) as num
 	PUBLISH(src, movable_impact, hit_atom = hit_atom, throwingdatum = throwingdatum)
 	if(isliving(hit_atom))
 		var/mob/living/M = hit_atom
@@ -650,15 +668,16 @@ ACTION(movable_impact, atom/hit_atom, datum/throwingdatum, FIXED, notice = /datu
 		var/turf/T = hit_atom
 		T.hitby(src, throwingdatum)
 
-/atom/movable/proc/throw_at(atom/target, range, speed, mob/thrower, spin = TRUE as num, then = null, datum/then_owner = null, list/then_with = null) //If this returns FALSE then then_owner.then() will not be called.
+/atom/movable/proc/throw_at(atom/target, range as num, speed as num, mob/thrower, spin = TRUE as num, then /*: /proc|text */ = null, datum/then_owner = null, list/then_with /*: list(/datum|num|text|path|list(json)) */ = null) as num //If this returns FALSE then then_owner.then() will not be called.
 	PROC_SLOT(then)
 	. = TRUE
-	if (!target || speed <= 0 || QDELETED(src) || (target.z != src.z))
+	// Another level is out of reach, unless an exterior route holds both on one deck (a throw across a page seam: mapping_exterior.dm).
+	if (!target || speed <= 0 || QDELETED(src) || (target.z != src.z && !exterior_frame_delta(src, target)))
 		return FALSE
 
-	var/mob/pulledby = src?.pulled_by_mob()
+	var/atom/movable/pulledby = src?.pulled_by_mob()
 	if (pulledby)
-		pulledby.stop_pulling()
+		pulledby.release_pull()
 
 	var/real_force = 0
 	if(isitem(src))
@@ -691,14 +710,14 @@ CAPABILITIES(/atom/movable/overlay)
 		master.attack_hand(user)
 	return OP_OK
 
-/atom/movable/overlay/proc/overlay_pass_item(datum/act/op/A)
+/atom/movable/overlay/proc/overlay_pass_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(master)
 		return master.attackby(W, user) ? OP_OK : OP_PASS
 	return OP_OK
 
-/atom/movable/proc/touch_map_edge()
+/atom/movable/proc/touch_map_edge() as null
 	if(z in using_map.sealed_levels)
 		return
 
@@ -737,8 +756,8 @@ CAPABILITIES(/atom/movable/overlay)
 			forceMove(T)
 
 //by default, transition randomly to another zlevel
-/atom/movable/proc/get_transit_zlevel()
-	var/list/candidates = using_map.accessible_z_levels.Copy()
+/atom/movable/proc/get_transit_zlevel() as num
+	var/list/candidates /*: list(text = num) */ = using_map.accessible_z_levels.Copy()
 	candidates.Remove("[src.z]")
 
 	if(!candidates.len)
@@ -747,20 +766,20 @@ CAPABILITIES(/atom/movable/overlay)
 
 // Returns the current scaling of the sprite.
 // Note this DOES NOT measure the height or width of the icon, but returns what number is being multiplied with to scale the icons, if any.
-/atom/movable/proc/get_icon_scale_x()
+/atom/movable/proc/get_icon_scale_x() as num
 	return icon_scale_x
 
-/atom/movable/proc/get_icon_scale_y()
+/atom/movable/proc/get_icon_scale_y() as num
 	return icon_scale_y
 
-/atom/movable/proc/update_transform()
+/atom/movable/proc/update_transform() as null
 	var/matrix/M = matrix()
 	M.Scale(icon_scale_x, icon_scale_y)
 	M.Turn(STATE_PEEK(src, movable_misc, icon_rotation))
 	src.transform = M
 
 // Use this to set the object's scale.
-/atom/movable/proc/adjust_scale(new_scale_x as num, new_scale_y as num)
+/atom/movable/proc/adjust_scale(new_scale_x as num, new_scale_y as num) as null
 	if(isnull(new_scale_y))
 		new_scale_y = new_scale_x
 	if(new_scale_x != 0)
@@ -769,16 +788,16 @@ CAPABILITIES(/atom/movable/overlay)
 		set_icon_scale_y(new_scale_y)
 	update_transform()
 
-/atom/movable/proc/adjust_rotation(new_rotation)
+/atom/movable/proc/adjust_rotation(new_rotation as num) as null
 	STATE_SET(src, movable_misc, icon_rotation, new_rotation)
 	update_transform()
 
 // Called when touching a lava tile.
-/atom/movable/proc/lava_act()
+/atom/movable/proc/lava_act() as null
 	fire_act(10000, 1000)
 
 // Procs to cloak/uncloak
-/atom/movable/proc/cloak()
+/atom/movable/proc/cloak() as num
 	if(!cloak_begin())
 		return FALSE
 	cloak_animation(1 SECOND) // cloak_finish() when it has played
@@ -793,12 +812,12 @@ CAPABILITIES(/atom/movable/overlay)
 	assign_cloaked_selfimage(src, get_cloaked_selfimage())
 	return TRUE
 
-/atom/movable/proc/cloak_finish()
+/atom/movable/proc/cloak_finish() as null
 	//Needs to be last so people can actually see the effect before we become invisible
 	if(get_cloaked(src)) // Ensure we are still get_cloaked(src) after the animation delay
 		set_plane(CLOAKED_PLANE)
 
-/atom/movable/proc/uncloak()
+/atom/movable/proc/uncloak() as num
 	if(!get_cloaked(src))
 		return FALSE
 	assign_cloaked(src, FALSE)
@@ -818,7 +837,7 @@ CAPABILITIES(/atom/movable/overlay)
 	uncloak_animation(animation_time)
 
 // Animations for cloaking/uncloaking
-/atom/movable/proc/cloak_animation(length = 1 SECOND)
+/atom/movable/proc/cloak_animation(length = 1 SECOND as num) as null
 	//Save these
 	var/initial_alpha = alpha
 
@@ -833,7 +852,7 @@ CAPABILITIES(/atom/movable/overlay)
 	//When the animations finish
 	after(src, length + 0.5 SECONDS, PROC_REF(cloak_animation_done), with = list(initial_alpha))
 
-/atom/movable/proc/cloak_animation_done(initial_alpha)
+/atom/movable/proc/cloak_animation_done(initial_alpha as num) as null
 	//Remove those
 	filters -= filter(type="wave", x = 0, y = 16, size = 8, offset = 1, flags = WAVE_SIDEWAYS)
 
@@ -841,7 +860,7 @@ CAPABILITIES(/atom/movable/overlay)
 	set_alpha(initial_alpha)
 	cloak_finish()
 
-/atom/movable/proc/uncloak_animation(length = 1 SECOND)
+/atom/movable/proc/uncloak_animation(length = 1 SECOND as num) as null
 	//Save these
 	var/initial_alpha = alpha
 
@@ -859,12 +878,12 @@ CAPABILITIES(/atom/movable/overlay)
 	//When the animations finish
 	after(src, length + 0.5 SECONDS, PROC_REF(uncloak_animation_done))
 
-/atom/movable/proc/uncloak_animation_done()
+/atom/movable/proc/uncloak_animation_done() as null
 	//Remove those
 	filters -= filter(type="wave", x=0, y = 16, size = 0, offset = 0, flags = WAVE_SIDEWAYS)
 
 // So get_cloaked(src) things can see themselves, if necessary
-/atom/movable/proc/get_cloaked_selfimage()
+/atom/movable/proc/get_cloaked_selfimage() as /image
 	var/icon/selficon = icon(icon, icon_state)
 	selficon.MapColors(0,0,0, 0,0,0, 0,0,0, 1,1,1) //White
 	var/image/selfimage = image(selficon)
@@ -876,23 +895,23 @@ CAPABILITIES(/atom/movable/overlay)
 
 	return selfimage
 
-/atom/movable/proc/get_cell()
+/atom/movable/proc/get_cell() as /obj/item/cell
 	return
 
-/atom/movable/proc/abstract_move(atom/new_loc)
+/atom/movable/proc/abstract_move(atom/new_loc) as null
 	var/atom/old_loc = loc
 	var/direction = get_dir(old_loc, new_loc)
 	loc = new_loc // ALLOW(containment): abstract_move(): the deliberate no-Enter/Exit move primitive
 	Moved(old_loc, direction, TRUE)
 
 // Helper procs called on entering/exiting a belly. Does nothing by default, override on children for special behavior.
-/atom/movable/proc/enter_belly(obj/belly/B)
+/atom/movable/proc/enter_belly(obj/belly/B) as null
 	return
 
-/atom/movable/proc/exit_belly(obj/belly/B)
+/atom/movable/proc/exit_belly(obj/belly/B) as null
 	return
 
-/atom/movable/proc/set_recursive_listening(set_to)
+/atom/movable/proc/set_recursive_listening(set_to as num) as null
 	var/listening = STATE_PEEK(src, movable_misc, listening_recursive)
 	if (listening && !set_to)
 		recursive_listeners_remove(src, src)
@@ -906,7 +925,7 @@ CAPABILITIES(/atom/movable/overlay)
 	STATE_SET(src, movable_misc, listening_recursive, set_to)
 
 ///Returns a list of all locations (except the area) the movable is within.
-/proc/get_nested_locs(atom/movable/atom_on_location, include_turf = FALSE as num)
+/proc/get_nested_locs(atom/movable/atom_on_location, include_turf = FALSE as num) as /list /*returns: list(/atom|/turf)*/
 	. = list()
 	var/atom/location = atom_on_location.loc
 	var/turf/our_turf = get_turf(atom_on_location)
@@ -936,7 +955,7 @@ CAPABILITIES(/atom/movable/overlay)
 		for(var/listener in arrived_listeners)
 			recursive_listeners_or(location, listener)
 
-/atom/movable/proc/show_message(msg, type, alt, alt_type, chat_type)//Message, type of message (1 or 2), alternative message, alt message type (1 or 2)
+/atom/movable/proc/show_message(msg as text, type as num|text, alt as num|text, alt_type as num, chat_type as text) as num//Message, type of message (1 or 2), alternative message, alt message type (1 or 2)
 	return
 
 /atom/movable/vv_get_dropdown()

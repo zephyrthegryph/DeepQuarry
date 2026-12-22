@@ -30,10 +30,10 @@
 // This is the primary game loop, which handles the logic of being defeated or winning.
 /// Checks for a win or loss half a second from now, then (`enemy_turn`) runs the enemy's turn: at
 /// once, or a second later when the game just ended.
-/datum/computer_file/program/game/proc/game_check(enemy_turn = FALSE as num)
+/datum/computer_file/program/game/proc/game_check(enemy_turn = FALSE as num) as null
 	after(src, 0.5 SECONDS, PROC_REF(game_evaluate), with = list(enemy_turn))
 
-/datum/computer_file/program/game/proc/game_evaluate(enemy_turn)
+/datum/computer_file/program/game/proc/game_evaluate(enemy_turn) as null
 	var/ended = TRUE
 	if(boss_hp <= 0)
 		set_heads_up("You have crushed [boss_name]! Rejoice!")
@@ -55,11 +55,11 @@
 			enemy_check()
 
 /// A player move resolves a second later: the game check, then the enemy's turn.
-/datum/computer_file/program/game/proc/resolve_player_turn()
+/datum/computer_file/program/game/proc/resolve_player_turn() as null
 	game_check(enemy_turn = TRUE)
 
 // This handles the boss "AI".
-/datum/computer_file/program/game/proc/enemy_check(mob/user)
+/datum/computer_file/program/game/proc/enemy_check(mob/user) as null
 	var/boss_attackamt = 0 //Spam protection from boss attacks as well.
 	var/boss_mpamt = 0
 	var/bossheal = 0
@@ -123,7 +123,7 @@ CAPABILITIES(/datum/computer_file/program/game)
 /**
  * This is tgui's replacement for Topic(). It handles any user input from the UI.
  */
-/datum/computer_file/program/game/proc/ui_act_attack(datum/act/op/A)
+/datum/computer_file/program/game/proc/ui_act_attack(datum/act/op/A) as num
 	var/attackamt = 0 //Spam prevention.
 	if(pause_state == FALSE)
 		attackamt = rand(2,6) // + rand(0, gamerSkill)
@@ -134,7 +134,7 @@ CAPABILITIES(/datum/computer_file/program/game)
 	after(src, 1 SECOND, PROC_REF(resolve_player_turn))
 	return TRUE
 
-/datum/computer_file/program/game/proc/ui_act_heal(datum/act/op/A)
+/datum/computer_file/program/game/proc/ui_act_heal(datum/act/op/A) as num
 	var/healamt = 0 //More Spam Prevention.
 	var/healcost = 0
 	if(pause_state == FALSE)
@@ -149,7 +149,7 @@ CAPABILITIES(/datum/computer_file/program/game)
 	after(src, 1 SECOND, PROC_REF(resolve_player_turn))
 	return TRUE
 
-/datum/computer_file/program/game/proc/ui_act_recharge_power(datum/act/op/A)
+/datum/computer_file/program/game/proc/ui_act_recharge_power(datum/act/op/A) as num
 	var/rechargeamt = 0 //As above.
 	if(pause_state == FALSE)
 		rechargeamt = rand(4,7) // + rand(0, gamerSkill)
@@ -160,7 +160,7 @@ CAPABILITIES(/datum/computer_file/program/game)
 	after(src, 1 SECOND, PROC_REF(resolve_player_turn))
 	return TRUE
 
-/datum/computer_file/program/game/proc/ui_act_dispense_tickets(datum/act/op/A)
+/datum/computer_file/program/game/proc/ui_act_dispense_tickets(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/computer_hardware/nano_printer/printer
 	if(computer())
@@ -179,7 +179,7 @@ CAPABILITIES(/datum/computer_file/program/game)
 	printer.stored_paper -= 1
 	return TRUE
 
-/datum/computer_file/program/game/proc/ui_act_start_game(datum/act/op/A)
+/datum/computer_file/program/game/proc/ui_act_start_game(datum/act/op/A) as null
 	set_game_active(TRUE)
 	set_boss_hp(45)
 	set_player_hp(30)

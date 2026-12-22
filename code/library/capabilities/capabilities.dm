@@ -3,7 +3,7 @@
 
 /// The one-line declarations of this type (CAPABILITY(T, entry), code/defines/engine/capabilities.dm): each line adds
 /// one entry after ..(). Collected when the type's table is built (caps_build()).
-/atom/proc/declared_capabilities(list/into)
+/atom/proc/declared_capabilities(list/into /*: list(/datum/entry) */) as null
 	SHOULD_CALL_PARENT(TRUE)
 	SHOULD_NOT_SLEEP(TRUE)
 	return
@@ -11,11 +11,11 @@
 // ---- state ----
 
 /// TRUE when every bit in `bits` is set on A.
-/proc/cap_has(atom/A, bits)
+/proc/cap_has(atom/A, bits as num) as num
 	return (capability_bits(A) & bits) == bits
 
 /// Sets or clears `bits` on A through the change path. TRUE when the state changed.
-/proc/cap_set(atom/A, bits, on)
+/proc/cap_set(atom/A, bits as num, on as num) as num
 	if(isnull(on))
 		CRASH("cap_set: `on` is required (TRUE to set, FALSE to clear) for [A?.type]")
 	var/was = capability_bits(A)
@@ -29,14 +29,14 @@
 	return TRUE
 
 // The accessors, written once per capability.
-/proc/cover_is_open(atom/A)
+/proc/cover_is_open(atom/A) as num
 	return !!(capability_bits(A) & CAP_COVER_OPEN)
-/proc/panel_is_open(atom/A)
+/proc/panel_is_open(atom/A) as num
 	READS_FROM(A)
 	return !!(capability_bits(A) & CAP_PANEL_OPEN) || !!(cap_of(A, CAP_PANEL) && panel_open(A, null)) // a converted holder keeps it as a capability key (a boolean: a null `when` draws unconditionally)
-/proc/is_locked(atom/A)
+/proc/is_locked(atom/A) as num
 	return !!(capability_bits(A) & CAP_LOCKED)
-/proc/is_broken(atom/A)
+/proc/is_broken(atom/A) /*returns: num|/datum/capability*/
 	if(capability_bits(A) & CAP_BROKEN)
 		return TRUE
 	var/obj/machinery/M = A // a converted machine's breakable() reads the machine's own BROKEN bit
@@ -45,12 +45,12 @@
  * Whether A's screen or lamps show: it has power, isn't broken and nothing overrides its display
  * (screen_override()). What a lamp or glow draws behind, so every machine answers it the same way.
  */
-/proc/is_lit(atom/A)
+/proc/is_lit(atom/A) as num
 	return A.cap_powered() && !is_broken(A) && !A.screen_override()
 
 /// TRUE while something other than power or damage keeps the screen from showing its normal display: a
 /// bluescreen from a hack or an emag, unsecured electronics. Types with such a state override it; is_lit() reads it.
-/atom/proc/screen_override()
+/atom/proc/screen_override() /*returns: num|/mob*/
 	return FALSE
 
 /**
@@ -65,7 +65,7 @@
  */
 /// Whether A has power for its entries. Machines answer through their power state; anything else
 /// is always powered. The powered capability overrides nothing: it reads this.
-/atom/proc/cap_powered()
+/atom/proc/cap_powered() as num
 	return TRUE
 
 /obj/machinery/cap_powered()
@@ -77,7 +77,7 @@
 /// Called from /atom/Initialize() and table_initialize() after the declarations. Nothing derived is
 /// probed here (review 2 H9: a draw() may read what the subtype's Initialize() sets up after ..()):
 /// the first instance of each type is always queued, and its refresh records what the type derives.
-/proc/caps_init(atom/holder, mapload)
+/proc/caps_init(atom/holder, mapload as num) as null
 	var/plan = CTOR_PLAN_FOR(holder) // the construction plan of the atom InitAtom() is initializing (ctor_plan.dm), else null
 	if(plan)
 		if((plan & CTOR_ENGINE_INIT) && !(plan & CTOR_SETUP_ONLY))
@@ -123,7 +123,7 @@
 			holder.refresh_queued |= DEP_CREATED
 
 /// Runs every capability's on_destroy and drops the data. Called from /atom/Destroy().
-/proc/caps_destroy(atom/holder)
+/proc/caps_destroy(atom/holder) as null
 	if(holder.timed_until)
 		timed_cancel_all(holder)
 	var/flags = GLOB.type_derives_cache[holder.type]
@@ -144,7 +144,7 @@
 
 
 /// Examine lines from every capability, in list order (appended by /atom/examine()).
-/proc/caps_examine(atom/holder, mob/user)
+/proc/caps_examine(atom/holder, mob/user) as /list /*returns: list(text)*/
 	. = list()
 	for(var/datum/capability/C as anything in caps_ordered(holder, CAP_ORDER_EXAMINE))
 		var/list/lines = C.examine(holder, user)
@@ -154,7 +154,7 @@
 
 /// Adds every capability's UI data under data["caps"][C.ui_key()], one list per capability, so no
 /// capability key collides with the holder's own (M11). /datum/tgui_data() callers merge it through ..().
-/proc/caps_ui_data(atom/holder, mob/user, list/data)
+/proc/caps_ui_data(atom/holder, mob/user, list/data /*: list(text = json) */) as null
 	var/list/caps
 	for(var/datum/capability/C as anything in caps_all(holder))
 		var/list/mine = list()

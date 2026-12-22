@@ -13,7 +13,7 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// A player's click on `target`, with `held` (when given) in the active hand: the click event a client sends, through the input inbox.
-/proc/p2_seat_click(mob/living/actor, atom/target, obj/item/held)
+/proc/p2_seat_click(mob/living/actor, atom/target, obj/item/held) as /datum/op_result
 	if(held && actor.get_active_hand() != held)
 		if(actor.get_active_hand())
 			actor.drop_item()
@@ -26,7 +26,7 @@
 	return E.result
 
 /// The actor uses the item it holds (a click on itself).
-/proc/p2_seat_use_in_hand(mob/living/actor, obj/item/I)
+/proc/p2_seat_use_in_hand(mob/living/actor, obj/item/I) as /datum/op_result
 	if(actor.get_active_hand() != I)
 		actor.drop_item()
 		actor.put_in_active_hand(I)
@@ -34,7 +34,7 @@
 	return test_click(actor, I, I, GESTURE_SELF)
 
 /// The material the seat or stool is padded with, or null.
-/proc/p2_seat_padding(atom/S)
+/proc/p2_seat_padding(atom/S) as /datum/material
 	var/obj/structure/bed/B = S
 	if(istype(B))
 		return B.padding_material
@@ -42,11 +42,11 @@
 	return T.padding_material
 
 /// The people buckled to the seat.
-/proc/p2_seat_occupants(obj/structure/S)
+/proc/p2_seat_occupants(obj/structure/S) as /list
 	return S.buckled_mob_list()
 
 /// Somebody is buckled to the seat as a person sitting down would be (no wait, no grab).
-/proc/p2_seat_buckle(obj/structure/S, mob/living/M)
+/proc/p2_seat_buckle(obj/structure/S, mob/living/M) as num
 	M.forceMove(S.loc)
 	return S.buckle_mob(M, GLOB.authority_forced)
 
@@ -68,43 +68,43 @@
 				own_turf_contents(T)
 	test_driver_end()
 
-/datum/unit_test/p2_seat/proc/run_gate()
+/datum/unit_test/p2_seat/proc/run_gate() as null
 	return
 
-/datum/unit_test/p2_seat/proc/floor_at(dx, dy)
+/datum/unit_test/p2_seat/proc/floor_at(dx as num, dy as num) as /turf
 	var/turf/origin = run_loc_floor_bottom_left
 	return locate(origin.x + dx, origin.y + dy, origin.z)
 
-/datum/unit_test/p2_seat/proc/actor(turf/T)
+/datum/unit_test/p2_seat/proc/actor(turf/T) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T || floor_at(0, 0))
 	H.enable_godmode()
 	return H
 
 /// A person who can be moved and buckled (no godmode needed, but no hurt either).
-/datum/unit_test/p2_seat/proc/patient(turf/T)
+/datum/unit_test/p2_seat/proc/patient(turf/T) as /datum
 	return allocate(/mob/living/carbon/human, T || floor_at(1, 1))
 
-/datum/unit_test/p2_seat/proc/settle()
+/datum/unit_test/p2_seat/proc/settle() as null
 	test_time(10 SECONDS)
 
-/datum/unit_test/p2_seat/proc/touch(mob/living/carbon/human/H, atom/target, obj/item/held)
+/datum/unit_test/p2_seat/proc/touch(mob/living/carbon/human/H, atom/target, obj/item/held) as null
 	p2_seat_click(H, target, held)
 	settle()
 
-/datum/unit_test/p2_seat/proc/tool(path, turf/T)
+/datum/unit_test/p2_seat/proc/tool(path /*: path */, turf/T) as /obj/item
 	return fast_tool(path, T || floor_at(0, 0))
 
-/datum/unit_test/p2_seat/proc/sheets(path, n, turf/T)
+/datum/unit_test/p2_seat/proc/sheets(path /*: path */, n as num, turf/T) as /datum
 	return allocate(path, T || floor_at(0, 0), n)
 
-/datum/unit_test/p2_seat/proc/sheet_total(turf/T, path)
+/datum/unit_test/p2_seat/proc/sheet_total(turf/T, path /*: path */) as num
 	var/n = 0
 	for(var/obj/item/stack/S in T)
 		if(istype(S, path))
 			n += S.get_amount()
 	return n
 
-/datum/unit_test/p2_seat/proc/grab(mob/living/carbon/human/grabber, mob/living/carbon/human/victim, state)
+/datum/unit_test/p2_seat/proc/grab(mob/living/carbon/human/grabber, mob/living/carbon/human/victim, state as num) as /obj/item/grab
 	give_zone_sel(grabber)
 	give_zone_sel(victim)
 	attack_variant_op(grabber, victim, ATTACK_VARIANT_GRAB)
@@ -558,6 +558,22 @@ CAPABILITIES(/obj/structure/p2_bare_seat)
 	touch(H, N, S)
 	TEST_ASSERT_NULL(p2_seat_padding(N), "not padded")
 	TEST_ASSERT_EQUAL(S.get_amount(), 5, "no sheet used")
+
+/// The same release operation works for a wheelchair and a mob.
+/datum/unit_test/p2_seat/pull_release_both_ends
+
+/datum/unit_test/p2_seat/pull_release_both_ends/run_gate()
+	var/obj/structure/bed/chair/wheelchair/chair = allocate(/obj/structure/bed/chair/wheelchair, floor_at(1, 1))
+	var/mob/living/carbon/human/pusher = actor(floor_at(1, 0))
+	var/mob/living/carbon/human/other = patient(floor_at(0, 0))
+	for(var/atom/movable/puller as anything in list(chair, other))
+		TEST_ASSERT(puller.pull_link(pusher), "the pulling link was accepted")
+		var/atom/movable/source = pusher.pulled_by_mob()
+		TEST_ASSERT_EQUAL(source, puller, "the pulled end identifies its puller")
+		source.release_pull()
+		TEST_ASSERT_NULL(pusher.pulled_by_mob(), "the pusher is free")
+		TEST_ASSERT_NULL(chair.pulling_target(), "the chair holds nothing")
+		TEST_ASSERT_NULL(other.pulling_target(), "the other mob holds nothing")
 
 /// A wheelchair takes only the sizes its vars say (the small electric chair's range is narrower), and a person it was pulling is let go of when they sit in it.
 /datum/unit_test/p2_seat/a_wheelchair_takes_only_its_sizes

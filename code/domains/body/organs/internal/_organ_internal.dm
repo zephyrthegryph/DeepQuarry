@@ -7,7 +7,7 @@
 	var/supply_conversion_value = 0 as num
 
 
-/obj/item/organ/internal/proc/prepare_organ_sale()
+/obj/item/organ/internal/proc/prepare_organ_sale() as null
 	if(supply_conversion_value)
 		make_sellable(/datum/sellable/organ)
 
@@ -31,7 +31,7 @@
 		dead_icon = "[initial(dead_icon)]_assisted"
 
 // Brain is defined in brain.dm
-/obj/item/organ/internal/handle_germ_effects(cycles)
+/obj/item/organ/internal/handle_germ_effects(cycles as num)
 	. = ..() //Should be an interger value for infection level
 	if(!.) return
 

@@ -15,12 +15,12 @@ MATERIAL_MIX(/obj/item/multitool, list(MAT_STEEL = 15,MAT_GLASS = 5))
 
 	var/mode_index = 1 as num
 	var/toolmode = MULTITOOL_MODE_STANDARD as text
-	var/static/list/modes = list(MULTITOOL_MODE_STANDARD, MULTITOOL_MODE_INTCIRCUITS)
+	var/static/list/modes = list(MULTITOOL_MODE_STANDARD, MULTITOOL_MODE_INTCIRCUITS) //: list(text)
 
-	var/obj/machinery/telecomms/buffer // simple machine buffer for device linkage
+	var/datum/buffer // simple machine buffer for device linkage
 	var/obj/machinery/clonepod/connecting //same for cryopod linkage
 	var/obj/machinery/connectable	//Used to connect machinery.
-	var/ref_wiring //An IC ref (ic_ref()) for integrated circuitry. This is now the Omnitool.
+	var/ref_wiring /* An IC ref (ic_ref()) for integrated circuitry. This is now the Omnitool. */ //: num|text|null
 	tool_qualities = list(TOOL_MULTITOOL)
 
 	var/uplink = FALSE as num
@@ -41,29 +41,29 @@ CAPABILITIES(/obj/item/multitool)
 	op("uplink", in_hand(), when(nameof(uplink)), then(PROC_REF(open_uplink)))
 	op("recalibrate", at_target(/mob/living/carbon/human), stance(I_HELP), priority(OP_PRIORITY_PART), answers(INTENT_USE, INTENT_ATTACK), label("Recalibrate"),
 		needs(req_adjacent(), req(PROC_REF(calibratable), silent = TRUE)), begins(PROC_REF(recalibrate_text)), wait(4 SECONDS), then(PROC_REF(attack_timed_done)))
-	ref_one(nameof(buffer), /obj/machinery/telecomms)
+	ref_one(nameof(buffer), /datum)
 	ref_one(nameof(connecting), /obj/machinery/clonepod)
 	ref_one(nameof(connectable), /obj/machinery)
 
-/obj/item/multitool/proc/open_uplink(datum/act/op/A)
+/obj/item/multitool/proc/open_uplink(datum/act/op/A) as num
 	item_hidden_uplink(src)?.trigger(A.actor)
 	return OP_OK
 
-/obj/item/multitool/proc/menu_question(datum/act/A)
+/obj/item/multitool/proc/menu_question(datum/act/A) as text
 	return "What do you want to do with \the [src]?"
 
 /// No wired connection is held: the menu is asked.
-/obj/item/multitool/proc/no_wired_connection(datum/act/op/A)
+/obj/item/multitool/proc/no_wired_connection(datum/act/op/A) as num
 	return !selected_io
 
 /// Old attack_self: clear the wired connection, or what the menu picked.
-/obj/item/multitool/proc/menu_chosen(datum/act/op/A)
+/obj/item/multitool/proc/menu_chosen(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	if(selected_io())
 		rel_clear(src, nameof(selected_io))
 		to_chat(user, span_notice("You clear the wired connection from the multitool."))
 		return OP_OK
-	var/datum/prompt/R = A.answer
+	var/datum/request/R = A.answer
 	if(!R)
 		return OP_OK
 	switch(R.value)
@@ -84,7 +84,7 @@ CAPABILITIES(/obj/item/multitool)
 
 	return OP_OK
 
-/obj/item/multitool/proc/mode_switch(mob/living/user)
+/obj/item/multitool/proc/mode_switch(mob/living/user) as null
 	if(mode_index + 1 > modes.len) mode_index = 1
 
 	else
@@ -130,23 +130,23 @@ CAPABILITIES(/obj/item/multitool/alien)
 /// TREAT_CALIBRATION, and a pass over the head also runs a system restore
 /// for processor corruption. Only synthetic parts respond — the body gates
 /// treatment by the part's biology.
-/obj/item/multitool/proc/aimed_limb(datum/act/op/A)
+/obj/item/multitool/proc/aimed_limb(datum/act/op/A) as /obj/item/organ/external
 	var/mob/living/carbon/human/H = A.target
 	return read_once(H.get_organ(read_once(hud_of(A.actor)?.zone_sel?.selecting)))
 
 /// Requirement: the aimed limb exists and its biology responds to calibration.
-/obj/item/multitool/proc/calibratable(datum/act/op/A)
+/obj/item/multitool/proc/calibratable(datum/act/op/A) /*returns: path*/
 	var/mob/living/carbon/human/H = A.target
 	var/obj/item/organ/external/E = aimed_limb(A)
 	return (!!E && !!(read_once(H.body.biology_of(E)) & treatment_tag_biology(TREAT_CALIBRATION))) ? null : MSG(req_failed)
 
-/obj/item/multitool/proc/recalibrate_text(datum/act/op/A)
+/obj/item/multitool/proc/recalibrate_text(datum/act/op/A) as /list /*returns: list(text)*/
 	var/mob/living/carbon/human/H = A.target
 	var/obj/item/organ/external/E = aimed_limb(A)
 	return msg_text(span_notice("You start recalibrating [H]'s [E?.name]."), span_notice("%U% plugs %I% into a diagnostic port on [H]'s [E?.name] and starts recalibrating."))
 
-/obj/item/multitool/proc/attack_timed_done(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/multitool/proc/attack_timed_done(datum/act/op/A) as num
+	var/mob/user = A.actor
 	var/mob/living/carbon/human/H = A.target
 	var/obj/item/organ/external/E = aimed_limb(A)
 	if(!E)
@@ -161,7 +161,7 @@ CAPABILITIES(/obj/item/multitool/alien)
 	return src
 
 /// Relation view: buffer (reads null once it is gone).
-/obj/item/multitool/proc/buffer() as /obj/machinery/telecomms
+/obj/item/multitool/proc/buffer() as /datum
 	return buffer
 
 /// Relation view: connecting (reads null once it is gone).

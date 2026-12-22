@@ -18,7 +18,7 @@
 	nutriment_desc = list("bread" = 4, "sweetness" = 6)
 	bitesize = 4
 
-/obj/item/reagent_containers/food/snacks/tastybread/proc/roll_bread_sequel()
+/obj/item/reagent_containers/food/snacks/tastybread/proc/roll_bread_sequel() as null
 	if(prob(1))
 		new /obj/item/reagent_containers/food/snacks/tastybread/sequel(src)
 		spent(src)

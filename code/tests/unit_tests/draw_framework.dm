@@ -9,7 +9,7 @@
 	var/mode = 0
 	var/mirror = 0
 	var/effects_seen = 0
-	var/last_effect_value
+	var/last_effect_value //: num|text|null
 
 
 /obj/fixture_draw_effect/draw(datum/look/look)
@@ -17,7 +17,7 @@
 	look.overlay("mode-[mode]")
 	look.effect(PROC_REF(note_effect), mode)
 
-/obj/fixture_draw_effect/proc/note_effect(value)
+/obj/fixture_draw_effect/proc/note_effect(value) as null
 	effects_seen++
 	last_effect_value = value
 	set_mirror(value) // an effect may write tracked state: it runs outside the output
@@ -85,7 +85,7 @@
 
 // ---- the look owns one emissive blocker ----
 
-/proc/draw_blocker_count(atom/A)
+/proc/draw_blocker_count(atom/A) as num
 	. = 0
 	for(var/layer in A.overlays)
 		var/mutable_appearance/MA = new(layer)
@@ -128,7 +128,7 @@
 	refresh_flush()
 	TEST_ASSERT_EQUAL(draw_hat_layers(H), 0, "and goes when it is taken off")
 
-/proc/draw_hat_layers(atom/A)
+/proc/draw_hat_layers(atom/A) as num
 	. = 0
 	for(var/layer in A.overlays)
 		var/mutable_appearance/MA = new(layer)

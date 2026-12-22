@@ -10,6 +10,6 @@
 	end_sound = 'sound/items/small_motor/motor_end.ogg'
 	var/speed = 1 as num
 
-/datum/looping_sound/small_motor/get_sound(starttime)
+/datum/looping_sound/small_motor/get_sound(starttime as num)
 	speed = clamp(speed, 1, 3)
 	return ..(starttime, mid_sounds[speed])

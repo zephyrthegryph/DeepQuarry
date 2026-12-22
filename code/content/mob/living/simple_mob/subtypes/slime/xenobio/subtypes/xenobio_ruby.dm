@@ -1,4 +1,4 @@
-/mob/living/simple_mob/slime/xenobio/ruby/get_mechanics_info(list/additional_information)
+/mob/living/simple_mob/slime/xenobio/ruby/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This slime is unnaturally stronger, allowing it to hit much harder, take less damage, and be stunned for less time. \
 	Their glomp attacks also send the victim flying.") + additional_information)
 
@@ -24,7 +24,7 @@
 CAPABILITIES(/mob/living/simple_mob/slime/xenobio/ruby)
 	body_effect(/datum/body_effect/slime_strength) // always swole
 
-/mob/living/simple_mob/slime/xenobio/ruby/apply_melee_effects(atom/A, stance = I_HURT)
+/mob/living/simple_mob/slime/xenobio/ruby/apply_melee_effects(atom/A, stance = I_HURT as text)
 	..()
 
 	if(isliving(A) && stance == I_HURT)

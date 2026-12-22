@@ -3,11 +3,11 @@
  * Arguments:
  * * text - text to log.
  */
-/proc/log_mob_tag(mob/source, text, list/data)
+/proc/log_mob_tag(mob/source, text as text, list/data) as null
 	logger.Log(LOG_CATEGORY_DEBUG_MOBTAG, text, data)
 
 /// Logs a message in a mob's individual log, and in the global logs as well if log_globally is true
-/mob/log_message(message, message_type, color = null, log_globally = TRUE, list/data)
+/mob/log_message(message as text, message_type as num, color = null as text, log_globally = TRUE as num, list/data)
 	if(!LAZYLEN(message))
 		stack_trace("Empty message")
 		return
@@ -16,7 +16,7 @@
 	var/smessage_type = GLOB.logtype_to_string[message_type]
 
 	//This makes readability a bit better for admins.
-	var/list/timestamped_message = list(
+	var/list/timestamped_message /*: list(text = null|num|text) */ = list(
 		"time" = world.timeofday,
 		"name" = name,
 		"ckey" = ckey,

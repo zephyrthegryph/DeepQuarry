@@ -10,20 +10,20 @@
 	var/default_species = SPECIES_HUMAN as text
 
 /// Check if the character is a Full Body Prosthetic (allows numbers in name)
-/datum/preference/name/proc/is_fbp(datum/preferences/preferences)
-	var/list/organ_data = preferences?.read_preference(/datum/preference/organ_data)
+/datum/preference/name/proc/is_fbp(datum/preferences/preferences) as num
+	var/list/organ_data /*: list(text = text) */ = preferences?.read_preference(/datum/preference/organ_data)
 	if(!organ_data)
 		return FALSE
 	return organ_data[BP_TORSO] == "cyborg"
 
-/datum/preference/name/is_valid(value)
+/datum/preference/name/is_valid(value as text)
 	if(!istext(value))
 		return FALSE
 	if(length(value) > maximum_value_length)
 		return FALSE
 	return TRUE
 
-/datum/preference/name/pref_deserialize(input, datum/preferences/preferences)
+/datum/preference/name/pref_deserialize(input as text, datum/preferences/preferences)
 	if(!istext(input))
 		return create_default_value()
 	var/species = default_species
@@ -38,21 +38,21 @@
 // Note: pref_serialize intentionally does NOT re-sanitize the value.
 // The base proc doesn't pass preferences, so we can't check is_fbp().
 // Sanitization happens on read via pref_deserialize which DOES have access to preferences.
-/datum/preference/name/pref_serialize(input)
+/datum/preference/name/pref_serialize(input as text)
 	if(!istext(input))
 		return create_default_value()
 	return input
 
-/datum/preference/name/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/name/apply_to_human(mob/living/carbon/human/target, value as text)
 	return // real_name handled by /datum/preference_apply_hook/name_sanitization (it needs cross-pref species data); nickname overrides this proc below.
 
-/datum/preference/name/apply_to_living(mob/living/target, value)
+/datum/preference/name/apply_to_living(mob/living/target, value as text)
 	return
 
-/datum/preference/name/apply_to_silicon(mob/living/silicon/target, value)
+/datum/preference/name/apply_to_silicon(mob/living/silicon/target, value as text)
 	return
 
-/datum/preference/name/apply_to_animal(mob/living/simple_mob, value)
+/datum/preference/name/apply_to_animal(mob/living/simple_mob, value as text)
 	return
 
 /// Character's real name
@@ -79,17 +79,17 @@
 /datum/preference/name/nickname
 	savefile_key = "nickname"
 
-/datum/preference/name/nickname/is_valid(value)
+/datum/preference/name/nickname/is_valid(value as text)
 	if(isnull(value) || value == "")
 		return TRUE
 	return ..()
 
-/datum/preference/name/nickname/pref_deserialize(input, datum/preferences/preferences)
+/datum/preference/name/nickname/pref_deserialize(input as text, datum/preferences/preferences)
 	if(isnull(input) || input == "")
 		return null
 	return ..()
 
-/datum/preference/name/nickname/pref_serialize(value, datum/preferences/preferences)
+/datum/preference/name/nickname/pref_serialize(value as text, datum/preferences/preferences)
 	if(isnull(value) || value == "")
 		return null
 	return ..()
@@ -97,5 +97,5 @@
 /datum/preference/name/nickname/create_default_value()
 	return null
 
-/datum/preference/name/nickname/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/name/nickname/apply_to_human(mob/living/carbon/human/target, value as text)
 	target.bio.nickname = value// was handled in Bay copy_to_mob, now per-pref

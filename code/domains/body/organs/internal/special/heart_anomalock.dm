@@ -47,7 +47,7 @@ MSG_DEF_SELF(anomalock/removing, "removing core...")
 	..(removed)
 
 /// The core is in a heart that sits in a body: the body is shielded from EMP and the heart watches for a critical condition.
-/obj/item/organ/internal/heart/machine/anomalock/proc/arm_core_protection()
+/obj/item/organ/internal/heart/machine/anomalock/proc/arm_core_protection() as null
 	add_lightning_overlay(30 SECONDS)
 	play_sfx(owner, SFX_MACHINES_DEFIB_ZAP)
 	owner.set_emp_protection_flags(atom_rules_of(owner).emp_protection | (EMP_PROTECT_SELF|EMP_PROTECT_CONTENTS))
@@ -55,13 +55,13 @@ MSG_DEF_SELF(anomalock/removing, "removing core...")
 	observe(owner, /datum/notice/atom_emp_act, src, then(PROC_REF(on_emp_act)))
 
 /// The core is gone, or the heart is: the body loses the shield and the heart stops watching.
-/obj/item/organ/internal/heart/machine/anomalock/proc/disarm_core_protection()
+/obj/item/organ/internal/heart/machine/anomalock/proc/disarm_core_protection() as null
 	clear_lightning_overlay(owner)
 	unobserve(owner, /datum/notice/trait_gained, src)
 	unobserve(owner, /datum/notice/atom_emp_act, src)
 	owner.set_emp_protection_flags(atom_rules_of(owner).emp_protection & (~(EMP_PROTECT_SELF|EMP_PROTECT_CONTENTS)))
 
-/obj/item/organ/internal/heart/machine/anomalock/proc/add_lightning_overlay(time_to_last = 10 SECONDS)
+/obj/item/organ/internal/heart/machine/anomalock/proc/add_lightning_overlay(time_to_last = 10 SECONDS as num) as null
 	if(lightning_overlay)
 		after(src, time_to_last, PROC_REF(clear_lightning_overlay), key = "lightning_timer", with = list(owner), keeps_dead = TRUE)
 		return
@@ -69,7 +69,7 @@ MSG_DEF_SELF(anomalock/removing, "removing core...")
 	owner.shock_aura = TRUE
 	after(src, time_to_last, PROC_REF(clear_lightning_overlay), key = "lightning_timer", with = list(owner), keeps_dead = TRUE)
 
-/obj/item/organ/internal/heart/machine/anomalock/proc/clear_lightning_overlay(mob/living/carbon/human/organ_owner)
+/obj/item/organ/internal/heart/machine/anomalock/proc/clear_lightning_overlay(mob/living/carbon/human/organ_owner) as null
 	if(organ_owner)
 		organ_owner.set_shock_aura(FALSE)
 	if(after_pending(src, "lightning_timer"))
@@ -77,11 +77,10 @@ MSG_DEF_SELF(anomalock/removing, "removing core...")
 	set_lightning_overlay(null)
 
 /// Event wrapper: the owner gained a trait; only critical condition triggers survival mode.
-/obj/item/organ/internal/heart/machine/anomalock/proc/on_owner_trait_gained(datum/act/notice/A)
+/obj/item/organ/internal/heart/machine/anomalock/proc/on_owner_trait_gained(datum/notice/trait_gained/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/mob/living/carbon/source = A.target
-	var/datum/notice/trait_gained/event = A
-	if(event.trait != TRAIT_CRITICAL_CONDITION)
+	if(A.trait != TRAIT_CRITICAL_CONDITION)
 		return
 	activate_survival(source)
 
@@ -97,28 +96,28 @@ MSG_DEF_SELF(anomalock/removing, "removing core...")
 	after(src, COOLDOWN_TIMELEFT(src, survival_cooldown), PROC_REF(notify_cooldown), with = list(organ_owner))
 	return TRUE
 
-/obj/item/organ/internal/heart/machine/anomalock/proc/notify_cooldown(mob/living/carbon/organ_owner)
+/obj/item/organ/internal/heart/machine/anomalock/proc/notify_cooldown(mob/living/carbon/organ_owner) as null
 	balloon_alert(organ_owner, "your heart strengthtens")
 	play_sfx(organ_owner, SFX_MACHINES_DEFIB_ZAP, 0.8, vary = FALSE, extrarange = 0)
 
-/obj/item/organ/internal/heart/machine/anomalock/proc/on_emp_act(datum/act/notice/A)
+/obj/item/organ/internal/heart/machine/anomalock/proc/on_emp_act(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	add_lightning_overlay(10 SECONDS)
 
 /// The held core is the kind this heart runs on.
-/obj/item/organ/internal/heart/machine/anomalock/proc/core_fits(datum/act/op/A)
+/obj/item/organ/internal/heart/machine/anomalock/proc/core_fits(datum/act/op/A) /*returns: path*/
 	return (istype(A.held, required_anomaly)) ? null : /datum/msg/req_failed
 
-/obj/item/organ/internal/heart/machine/anomalock/proc/core_missing(datum/act/op/A)
+/obj/item/organ/internal/heart/machine/anomalock/proc/core_missing(datum/act/op/A) /*returns: path*/
 	return (!core) ? null : MSG(anomalock/core_in)
 
-/obj/item/organ/internal/heart/machine/anomalock/proc/core_present(datum/act/op/A)
+/obj/item/organ/internal/heart/machine/anomalock/proc/core_present(datum/act/op/A) /*returns: path*/
 	return (!!core) ? null : MSG(anomalock/no_core)
 
-/obj/item/organ/internal/heart/machine/anomalock/proc/core_loose(datum/act/op/A)
+/obj/item/organ/internal/heart/machine/anomalock/proc/core_loose(datum/act/op/A) /*returns: path*/
 	return (core_removable) ? null : MSG(anomalock/core_fixed)
 
-/obj/item/organ/internal/heart/machine/anomalock/proc/install_core(datum/act/op/A)
+/obj/item/organ/internal/heart/machine/anomalock/proc/install_core(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(core || W.loc != user)
@@ -130,10 +129,10 @@ MSG_DEF_SELF(anomalock/removing, "removing core...")
 	balloon_alert(user, "core_installed")
 	play_sfx(src, SFX_MACHINES_CLICK, volume = 0, vary = FALSE)
 
-/obj/item/organ/internal/heart/machine/anomalock/proc/remove_core_interrupted(datum/act/op/A)
+/obj/item/organ/internal/heart/machine/anomalock/proc/remove_core_interrupted(datum/act/op/A) as null
 	balloon_alert(A.actor, "interrupted!")
 
-/obj/item/organ/internal/heart/machine/anomalock/proc/remove_core(datum/act/op/A)
+/obj/item/organ/internal/heart/machine/anomalock/proc/remove_core(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!core)
 		return
@@ -183,6 +182,6 @@ CAPABILITIES(/obj/item/organ/internal/heart/machine/anomalock/prebuilt)
 	L.reagents.add_reagent(REAGENT_ID_MYELAMINE, 5)
 	to_chat(L, span_userdanger("You feel a burst of energy! It's do or die!"))
 
-/datum/body_effect/voltaic_overdrive/on_end(mob/living/L, expired)
+/datum/body_effect/voltaic_overdrive/on_end(mob/living/L, expired as num)
 	. = ..()
 	L.balloon_alert(L, "your heart weakens")

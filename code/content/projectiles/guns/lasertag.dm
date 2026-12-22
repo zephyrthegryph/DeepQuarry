@@ -9,7 +9,7 @@
  * returns TRUE if damage was (theoretically) dealt. FALSE if not.
  *
 */
-/proc/handle_lasertag_attack(target, atom/movable/attacker, tag_damage, vest_override, required_vest, list/allowed_suits)
+/proc/handle_lasertag_attack(target /*: /atom|/mob|/mob/living */, atom/movable/attacker, tag_damage as num, vest_override as num, required_vest /*: path */, list/allowed_suits) as num
 	//So, attacker should ALWAYS be true, but there's a problem. The code doesn't actually set 'thrower' which we used for thrown laser knives.
 	//Instead of this PR getting massively out of scope and refactoring throwing code, we're just going to have thrown knives do vest override.
 	// The attacker is whoever fired (a projectile's firer: a turret too); only a human wears a vest.
@@ -133,7 +133,7 @@ TYPE_TABLE(/obj/item/lasertagknife/blue, lasertag_knife_allowed_suits, list(/obj
 TYPE_TABLE(/obj/item/lasertagknife/red, lasertag_knife_allowed_suits, list(/obj/item/clothing/suit/lasertag/bluetag, /obj/item/clothing/suit/lasertag/omni))
 
 //We have to do this if(user) check all over the place because for some reason someone broke thrower code. Thanks.
-/obj/item/lasertagknife/attack(mob/living/target, mob/living/user, target_zone, attack_modifier)
+/obj/item/lasertagknife/attack(mob/living/target, mob/living/user, target_zone as text, attack_modifier as num)
 	if(user)
 		user.setClickCooldown(user.get_attack_speed(src))
 		user.do_attack_animation(target)

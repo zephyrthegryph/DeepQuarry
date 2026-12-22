@@ -237,7 +237,7 @@ CAPABILITIES(/obj/item/gun/energy/lasercannon)
 	one_handed_penalty = 60 // The weapon itself is heavy, and the long barrel makes it hard to hold steady with just one hand.
 	//End .
 
-/obj/item/gun/energy/sniperrifle/ui_action_click(mob/user, actiontype)
+/obj/item/gun/energy/sniperrifle/ui_action_click(mob/user, actiontype /*: path */)
 	perform_scope_interaction(user, "sniperrifle_verb_scope")
 
 CAPABILITIES(/obj/item/gun/energy/sniperrifle)
@@ -248,7 +248,7 @@ CAPABILITIES(/obj/item/gun/energy/sniperrifle)
 	op("sniperrifle_verb_scope", inputs(hand(), menu(button = "Use Scope")), answers(INTENT_TOGGLE), label("Use Scope"), when(carried()), then(PROC_REF(sniperrifle_verb_scope_op)))
 
 /// The sniperrifle_verb_scope op: the verb's effect, as the old resolver ran it.
-/obj/item/gun/energy/sniperrifle/proc/sniperrifle_verb_scope_op(datum/act/op/A)
+/obj/item/gun/energy/sniperrifle/proc/sniperrifle_verb_scope_op(datum/act/op/A) as num
 	var/refusal = zoom_view_allowed(A.actor, src, A.held)
 	if(refusal != TRUE)
 		if(istext(refusal))
@@ -258,7 +258,7 @@ CAPABILITIES(/obj/item/gun/energy/sniperrifle)
 	return OP_OK
 
 /// Old Use Scope verb.
-/obj/item/gun/energy/sniperrifle/proc/sniperrifle_verb_scope(mob/user, obj/item/held)
+/obj/item/gun/energy/sniperrifle/proc/sniperrifle_verb_scope(mob/user, obj/item/held) as null
 	toggle_scope(2.0, user)
 
 /*
@@ -351,7 +351,7 @@ CAPABILITIES(/obj/item/gun/energy/laser/old)
 	charge_meter = FALSE
 	var/scope_multiplier = 1.5 as num
 
-/obj/item/gun/energy/monorifle/ui_action_click(mob/user, actiontype)
+/obj/item/gun/energy/monorifle/ui_action_click(mob/user, actiontype /*: path */)
 	perform_scope_interaction(user, "monorifle_verb_sights")
 
 CAPABILITIES(/obj/item/gun/energy/monorifle)
@@ -363,7 +363,7 @@ CAPABILITIES(/obj/item/gun/energy/monorifle)
 	op("monorifle_verb_sights", inputs(hand(), menu(button = "Aim Down Sights")), answers(INTENT_TOGGLE), label("Aim Down Sights"), when(carried()), then(PROC_REF(monorifle_verb_sights_op)))
 
 /// The monorifle_verb_sights op: the verb's effect, as the old resolver ran it.
-/obj/item/gun/energy/monorifle/proc/monorifle_verb_sights_op(datum/act/op/A)
+/obj/item/gun/energy/monorifle/proc/monorifle_verb_sights_op(datum/act/op/A) as num
 	var/refusal = zoom_view_allowed(A.actor, src, A.held)
 	if(refusal != TRUE)
 		if(istext(refusal))
@@ -373,7 +373,7 @@ CAPABILITIES(/obj/item/gun/energy/monorifle)
 	return OP_OK
 
 /// Old Aim Down Sights verb.
-/obj/item/gun/energy/monorifle/proc/monorifle_verb_sights(mob/user, obj/item/held)
+/obj/item/gun/energy/monorifle/proc/monorifle_verb_sights(mob/user, obj/item/held) as null
 	toggle_scope(scope_multiplier, user)
 
 /obj/item/gun/energy/monorifle/combat
@@ -418,7 +418,7 @@ CAPABILITIES(/obj/item/gun/energy/zip)
 	var/is64x32_override = FALSE as num
 	var/is_picked_up = FALSE as num
 
-/obj/item/gun/energy/laser/equipped(mob/living/user, slot)
+/obj/item/gun/energy/laser/equipped(mob/living/user, slot as text)
 	. = ..()
 	is_picked_up = TRUE
 	update_transform()
@@ -428,13 +428,13 @@ CAPABILITIES(/obj/item/gun/energy/zip)
 	is_picked_up = TRUE
 	update_transform()
 
-/obj/item/gun/energy/laser/dropped(mob/user, equipping, slot)
+/obj/item/gun/energy/laser/dropped(mob/user, equipping as num, slot as text)
 	. = ..()
 	if(!istype(loc,/mob/living))
 		is_picked_up = FALSE
 	update_transform()
 
-/obj/item/gun/energy/laser/proc/energy_laser_setup()
+/obj/item/gun/energy/laser/proc/energy_laser_setup() as null
 	if((!(type == /obj/item/gun/energy/laser)) && !is64x32_override)
 		is64x32 = FALSE
 		if(icon_expected_width == 64)

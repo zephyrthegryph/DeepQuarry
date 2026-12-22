@@ -5,7 +5,11 @@ edition = "2024"
 rust-version = "1.85"
 description = "The heat domain (M4): turf solid heat field, heat bodies, gas couplings, thermal regulator. Host-buildable: vg-core only."
 
+[features]
+checkpoint = ["dep:serde", "vg-core/serde"]
+
 [dependencies]
+serde = { version = "1", features = ["derive"], optional = true }
 vg-core = { path = "../../core" }
 rayon = "1.10.0"
 

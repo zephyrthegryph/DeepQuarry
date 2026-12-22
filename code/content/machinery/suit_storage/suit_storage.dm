@@ -14,7 +14,7 @@
 	var/obj/item/clothing/head/helmet/space/HELMET = null
 	var/helmet_type = null //: path|null
 	var/obj/item/clothing/mask/MASK = null  //All the stuff that's gonna be stored insiiiiiiiiiiiiiiiiiiide, nyoro~n
-	var/mask_type = null //Erro's idea on standarising SSUs whle keeping creation of other SSU types easy: Make a child SSU, name it something then set the TYPE vars to your desired suit output. New() should take it from there by itself.
+	var/mask_type = null /* Erro's idea on standarising SSUs whle keeping creation of other SSU types easy: Make a child SSU, name it something then set the TYPE vars to your desired suit output. New() should take it from there by itself. */ //: path|null
 	var/isopen = 0 as num
 	var/islocked = 0 as num
 	var/isUV = 0 as num
@@ -55,13 +55,13 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 	slot_id = OCCUPANT_SLOT_SUIT_STORAGE
 	name = "suit storage unit"
 
-/obj/machinery/suit_storage_unit/proc/appearance_helmet()
+/obj/machinery/suit_storage_unit/proc/appearance_helmet() as num
 	return HELMET ? 1 : 0
 
-/obj/machinery/suit_storage_unit/proc/appearance_suit()
+/obj/machinery/suit_storage_unit/proc/appearance_suit() as num
 	return SUIT ? 1 : 0
 
-/obj/machinery/suit_storage_unit/proc/appearance_human()
+/obj/machinery/suit_storage_unit/proc/appearance_human() as num
 	return src?.slot_item(OCCUPANT_SLOT_SUIT_STORAGE) ? 1 : 0
 
 /// The look (the draw sweep: from its template).
@@ -77,13 +77,13 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 		after(src, rand(0 SECONDS, 1.5 SECONDS), PROC_REF(lose_power))
 
 /// A heavy blast may throw the unit's contents out.
-/obj/machinery/suit_storage_unit/proc/suit_storage_blast(datum/act/hit/explosion/A)
+/obj/machinery/suit_storage_unit/proc/suit_storage_blast(datum/act/hit/explosion/A) as text
 	var/datum/damage_packet/packet = A.packet
 	if(packet.severity <= 2 && prob(50))
 		dump_everything()
 	return HOOK_DECLINE
 
-/obj/machinery/suit_storage_unit/proc/interaction_use(datum/act/op/A)
+/obj/machinery/suit_storage_unit/proc/interaction_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(power_lost())
 		return TRUE
@@ -94,7 +94,7 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 
 /obj/machinery/suit_storage_unit/ui_data(datum/act/eval/A)
 	var/mob/living/carbon/human/OCCUPANT = slot_item_real(OCCUPANT_SLOT_SUIT_STORAGE)
-	var/list/data = list()
+	var/list/data /*: list(text = null|num|text) */ = list()
 
 
 	if(HELMET)
@@ -123,16 +123,16 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 	return data
 
 /// The window answers while the unit is neither disinfecting nor broken.
-/obj/machinery/suit_storage_unit/proc/ui_gate(datum/act/op/A)
+/obj/machinery/suit_storage_unit/proc/ui_gate(datum/act/op/A) /*returns: path*/
 	return (!isUV && !isbroken) ? null : MSG(req_failed)
 
-/obj/machinery/suit_storage_unit/proc/ui_act_door(datum/act/op/A)
+/obj/machinery/suit_storage_unit/proc/ui_act_door(datum/act/op/A) as num
 	var/mob/user = A.actor
 	toggle_open(user)
 	. = TRUE
 	add_fingerprint(user)
 
-/obj/machinery/suit_storage_unit/proc/ui_act_dispense(datum/act/op/A, item)
+/obj/machinery/suit_storage_unit/proc/ui_act_dispense(datum/act/op/A, item as text) as num
 	var/mob/user = A.actor
 	switch(item)
 		if("helmet")
@@ -144,19 +144,19 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 	. = TRUE
 	add_fingerprint(user)
 
-/obj/machinery/suit_storage_unit/proc/ui_act_uv(datum/act/op/A)
+/obj/machinery/suit_storage_unit/proc/ui_act_uv(datum/act/op/A) as num
 	var/mob/user = A.actor
 	start_UV(user)
 	. = TRUE
 	add_fingerprint(user)
 
-/obj/machinery/suit_storage_unit/proc/ui_act_lock(datum/act/op/A)
+/obj/machinery/suit_storage_unit/proc/ui_act_lock(datum/act/op/A) as num
 	var/mob/user = A.actor
 	toggle_lock(user)
 	. = TRUE
 	add_fingerprint(user)
 
-/obj/machinery/suit_storage_unit/proc/ui_act_eject_guy(datum/act/op/A)
+/obj/machinery/suit_storage_unit/proc/ui_act_eject_guy(datum/act/op/A) as num
 	var/mob/user = A.actor
 	eject_occupant(user)
 	. = TRUE
@@ -164,7 +164,7 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 	// Panel Open stuff
 	add_fingerprint(user)
 
-/obj/machinery/suit_storage_unit/proc/ui_act_toggleuv(datum/act/op/A)
+/obj/machinery/suit_storage_unit/proc/ui_act_toggleuv(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!panelopen)
 		return FALSE
@@ -172,7 +172,7 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 	. = TRUE
 	add_fingerprint(user)
 
-/obj/machinery/suit_storage_unit/proc/ui_act_togglesafeties(datum/act/op/A)
+/obj/machinery/suit_storage_unit/proc/ui_act_togglesafeties(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!panelopen)
 		return FALSE
@@ -181,7 +181,7 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 	add_fingerprint(user)
 
 
-/obj/machinery/suit_storage_unit/proc/toggleUV(mob/user as mob)
+/obj/machinery/suit_storage_unit/proc/toggleUV(mob/user as mob) as null
 	if(!panelopen)
 		return
 
@@ -193,7 +193,7 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 		return
 
 
-/obj/machinery/suit_storage_unit/proc/togglesafeties(mob/user as mob)
+/obj/machinery/suit_storage_unit/proc/togglesafeties(mob/user as mob) as null
 	if(!panelopen) //Needed check due to bugs
 		return
 
@@ -201,7 +201,7 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 		set_safetieson(!safetieson)
 
 
-/obj/machinery/suit_storage_unit/proc/dispense_helmet(mob/user as mob)
+/obj/machinery/suit_storage_unit/proc/dispense_helmet(mob/user as mob) as null
 	if(!HELMET)
 		return //Do I even need this sanity check? Nyoro~n
 	else
@@ -210,7 +210,7 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 		return
 
 
-/obj/machinery/suit_storage_unit/proc/dispense_suit(mob/user as mob)
+/obj/machinery/suit_storage_unit/proc/dispense_suit(mob/user as mob) as null
 	if(!SUIT)
 		return
 	else
@@ -219,7 +219,7 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 		return
 
 
-/obj/machinery/suit_storage_unit/proc/dispense_mask(mob/user as mob)
+/obj/machinery/suit_storage_unit/proc/dispense_mask(mob/user as mob) as null
 	if(!MASK)
 		return
 	else
@@ -228,7 +228,7 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 		return
 
 
-/obj/machinery/suit_storage_unit/proc/dump_everything()
+/obj/machinery/suit_storage_unit/proc/dump_everything() as null
 	var/mob/living/carbon/human/OCCUPANT = src?.slot_item(OCCUPANT_SLOT_SUIT_STORAGE)
 	set_islocked(0) //locks go free
 	if(SUIT)
@@ -245,7 +245,7 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 	return
 
 
-/obj/machinery/suit_storage_unit/proc/toggle_open(mob/user)
+/obj/machinery/suit_storage_unit/proc/toggle_open(mob/user) as null
 	var/mob/living/carbon/human/OCCUPANT = src?.slot_item(OCCUPANT_SLOT_SUIT_STORAGE)
 	if(islocked || isUV)
 		to_chat(user, span_warning("Unable to open unit."))
@@ -257,7 +257,7 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 	return
 
 
-/obj/machinery/suit_storage_unit/proc/toggle_lock(mob/user)
+/obj/machinery/suit_storage_unit/proc/toggle_lock(mob/user) as null
 	var/mob/living/carbon/human/OCCUPANT = src?.slot_item(OCCUPANT_SLOT_SUIT_STORAGE)
 	if(OCCUPANT && safetieson)
 		to_chat(user, span_warning("The Unit's safety protocols disallow locking when a biological form is detected inside its compartments."))
@@ -268,7 +268,7 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 	return
 
 
-/obj/machinery/suit_storage_unit/proc/start_UV(mob/user)
+/obj/machinery/suit_storage_unit/proc/start_UV(mob/user) as null
 	var/mob/living/carbon/human/OCCUPANT = src?.slot_item(OCCUPANT_SLOT_SUIT_STORAGE)
 	if(isUV || isopen) //I'm bored of all these sanity checks
 		return
@@ -286,7 +286,7 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 	after(src, 5 SECONDS, PROC_REF(uv_cycle_step), with = list(0))
 
 /// One five-second pass of the cauterisation cycle; pass 3 ends it.
-/obj/machinery/suit_storage_unit/proc/uv_cycle_step(i)
+/obj/machinery/suit_storage_unit/proc/uv_cycle_step(i as num) as null
 	var/mob/living/carbon/human/OCCUPANT = src?.slot_item(OCCUPANT_SLOT_SUIT_STORAGE)
 	if(OCCUPANT)
 		OCCUPANT.apply_effect(50, IRRADIATE)
@@ -328,13 +328,13 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 		after(src, 5 SECONDS, PROC_REF(uv_cycle_step), with = list(i + 1))
 		return
 
-/obj/machinery/suit_storage_unit/proc/cycletimeleft()
+/obj/machinery/suit_storage_unit/proc/cycletimeleft() as num
 	if(cycletime_left >= 1)
 		cycletime_left--
 	return cycletime_left
 
 
-/obj/machinery/suit_storage_unit/proc/eject_occupant(mob/user as mob)
+/obj/machinery/suit_storage_unit/proc/eject_occupant(mob/user as mob) as null
 	var/mob/living/carbon/human/OCCUPANT = src?.slot_item(OCCUPANT_SLOT_SUIT_STORAGE)
 	if(islocked)
 		return
@@ -353,7 +353,7 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 	return
 
 
-/obj/machinery/suit_storage_unit/proc/interaction_get_out(datum/act/op/A)
+/obj/machinery/suit_storage_unit/proc/interaction_get_out(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.stat != 0)
 		return TRUE
@@ -362,7 +362,7 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 	return TRUE
 
 /// Requirement for hiding inside: null, or why not.
-/obj/machinery/suit_storage_unit/proc/can_move_inside(datum/act/op/A)
+/obj/machinery/suit_storage_unit/proc/can_move_inside(datum/act/op/A) as text
 	var/mob/user = A.actor
 	if(user.stat != CONSCIOUS)
 		return null // the effect declines silently
@@ -375,36 +375,39 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 	return null
 
 /// The mob dragged onto the unit is the one dragging: climbing in.
-/obj/machinery/suit_storage_unit/proc/self_dragged(datum/act/op/A)
+/obj/machinery/suit_storage_unit/proc/self_dragged(datum/act/op/A) as num
 	return isliving(A.dragged) && A.dragged == A.actor
 
 /// The one hiding inside pressing a direction climbs out (a locked unit keeps them: eject_occupant() refuses).
-/obj/machinery/suit_storage_unit/relaymove(mob/user, direction)
+/obj/machinery/suit_storage_unit/relaymove(mob/user, direction as num)
 	if(user.stat || user != slot_item(OCCUPANT_SLOT_SUIT_STORAGE))
 		return
 	log_game("SUIT_STORAGE: [key_name(user)] tried to climb out of [src] ([x],[y],[z]) by moving[islocked ? " (locked)" : ""]")
 	eject_occupant(user)
 
-/obj/machinery/suit_storage_unit/proc/storage_conscious(datum/act/op/A)
+/obj/machinery/suit_storage_unit/proc/storage_conscious(datum/act/op/A) /*returns: path*/
 	return (A.actor.stat == CONSCIOUS) ? null : MSG(req_failed)
 
-/obj/machinery/suit_storage_unit/proc/storage_entry_started(datum/act/op/A)
+/obj/machinery/suit_storage_unit/proc/storage_entry_started(datum/act/op/A) as null
 	act_message(A.actor, null, others = span_info("%U% starts squeezing into the suit storage unit!"))
 
-/obj/machinery/suit_storage_unit/proc/interaction_move_inside(datum/act/op/A)
+/obj/machinery/suit_storage_unit/proc/interaction_move_inside(datum/act/op/A) as num
 	return interaction_move_inside_timed_done(A.actor)
 
 // Non-grab loads keep their original immediate path and the same public op key.
-/obj/machinery/suit_storage_unit/proc/storage_load_duration(datum/act/op/A)
+/obj/machinery/suit_storage_unit/proc/storage_load_duration(datum/act/op/A) as num
 	var/obj/item/grab/G = A.held
 	return istype(G) && G.grab_target() ? 2 SECONDS : 0
 
-/obj/machinery/suit_storage_unit/proc/storage_grab_powered(datum/act/op/A)
+/obj/machinery/suit_storage_unit/proc/storage_grab_powered(datum/act/op/A) /*returns: path*/
 	return (!istype(A.held, /obj/item/grab) || ispowered) ? null : MSG(req_failed)
 
-/obj/machinery/suit_storage_unit/proc/storage_grab_reason(datum/act/op/A)
-	var/obj/item/grab/G = A.held
-	if(!istype(G) || !G.grab_target())
+/obj/machinery/suit_storage_unit/proc/storage_grab_reason(datum/act/op/A) as text
+	var/obj/held_item = A.held
+	if(!istype(held_item, /obj/item/grab))
+		return null
+	var/obj/item/grab/G = held_item
+	if(!G.grab_target())
 		return null
 	if(!isopen)
 		return "The unit's doors are shut."
@@ -414,12 +417,12 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 		return "The unit's storage area is too cluttered."
 	return null
 
-/obj/machinery/suit_storage_unit/proc/storage_grab_started(datum/act/op/A)
+/obj/machinery/suit_storage_unit/proc/storage_grab_started(datum/act/op/A) as null
 	var/obj/item/grab/G = A.held
 	var/mob/grabbed = G.grab_target()
 	act_message(A.actor, null, others = span_notice("%U% starts putting [grabbed.name] into the Suit Storage Unit."))
 
-/obj/machinery/suit_storage_unit/proc/interaction_move_inside_timed_done(mob/user)
+/obj/machinery/suit_storage_unit/proc/interaction_move_inside_timed_done(mob/user) as num
 	user.stop_pulling()
 	if(!move_into(src, OCCUPANT_SLOT_SUIT_STORAGE, user, user))
 		return TRUE
@@ -428,7 +431,7 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 	add_fingerprint(user)
 	return TRUE
 
-/obj/machinery/suit_storage_unit/proc/interaction_use_item(datum/act/op/A)
+/obj/machinery/suit_storage_unit/proc/interaction_use_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(!ispowered)
@@ -470,7 +473,7 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 		return TRUE
 	return TRUE
 
-/obj/machinery/suit_storage_unit/proc/interaction_use_item_timed_done(mob/user, obj/item/grab/G)
+/obj/machinery/suit_storage_unit/proc/interaction_use_item_timed_done(mob/user, obj/item/grab/G) as num
 	if(!G || !G?.grab_target()) return TRUE //derpcheck
 	var/mob/M = G?.grab_target()
 	if(!move_into(src, OCCUPANT_SLOT_SUIT_STORAGE, M, user))
@@ -481,7 +484,7 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 	consume(G, user)
 	return TRUE
 
-/obj/machinery/suit_storage_unit/proc/screwdriver_used(datum/act/op/A)
+/obj/machinery/suit_storage_unit/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(!ispowered)
@@ -496,7 +499,7 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 
 //God this entire file is fucking awful //Yes
 
-/obj/machinery/suit_storage_unit/proc/lose_power()
+/obj/machinery/suit_storage_unit/proc/lose_power() as null
 	set_ispowered(0)
 	set_islocked(0)
 	set_isopen(1)

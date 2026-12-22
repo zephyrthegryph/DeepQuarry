@@ -12,7 +12,7 @@
 	tooltype = /obj/item/inflatable_dispenser/robot
 	var/obj/item/inflatable_dispenser/my_deployer
 
-/obj/item/mecha_parts/mecha_equipment/tool/powertool/inflatables/proc/link_deployer()
+/obj/item/mecha_parts/mecha_equipment/tool/powertool/inflatables/proc/link_deployer() as null
 	rel_set(src, nameof(my_deployer), my_tool)
 
 CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/powertool/inflatables)
@@ -25,14 +25,14 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/powertool/inflatables)
 /obj/item/mecha_parts/mecha_equipment/tool/powertool/inflatables/equip_controls()
 	return list(list("key" = "toggle_deployable_mode", "label" = "Deploy [my_deployer().mode ? "Door" : "Wall"]"))
 
-/obj/item/mecha_parts/mecha_equipment/tool/powertool/inflatables/equip_press(mob/user, control, value)
+/obj/item/mecha_parts/mecha_equipment/tool/powertool/inflatables/equip_press(mob/user, control as text, value as num|text)
 	if(control != "toggle_deployable_mode")
 		return FALSE
 	my_deployer().attack_self()
 	update_chassis_page()
 	return TRUE
 
-/obj/item/mecha_parts/mecha_equipment/tool/powertool/inflatables/action(atom/target, params)
+/obj/item/mecha_parts/mecha_equipment/tool/powertool/inflatables/action(atom/target, params as text)
 	if(!action_checks(target))
 		return
 

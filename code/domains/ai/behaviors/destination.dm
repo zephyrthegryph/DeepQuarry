@@ -16,7 +16,7 @@
 	var/mob/living/owner = brain.get_owner()
 	if(!owner)
 		return null
-	if(get_dist(owner, dest) == 0)
+	if(exterior_dist(owner, dest) == 0)
 		rel_clear(brain, nameof(brain.destination))
 		return null
 	// Score above idle_wander/return_home but below combat.
@@ -25,7 +25,7 @@
 /datum/ai_behavior/walk_to_destination/tick(datum/ai_brain/brain, atom/target, atom/source)
 	if(!target || !brain.holder)
 		return BEHAVIOR_FAILED
-	if(get_dist(brain.holder, target) == 0)
+	if(exterior_dist(brain.holder, target) == 0)
 		rel_clear(brain, nameof(brain.destination))
 		return BEHAVIOR_DONE
 	if(!brain.smart_step_toward(target, 0))
@@ -37,7 +37,7 @@
 // Public API — give_destination equivalent.
 // ---------------------------------------------------------------------------
 
-/datum/ai_brain/proc/give_destination(turf/T)
+/datum/ai_brain/proc/give_destination(turf/T) as null
 	if(!T)
 		return
 	rel_set(src, nameof(destination), T)

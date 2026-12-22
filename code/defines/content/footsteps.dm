@@ -52,7 +52,7 @@ extra range addition
 )
 */
 
-GLOBAL_LIST_INIT(footstep, list(
+GLOBAL_LIST_INIT(footstep, list( //: list(text = list(/file))
 	FOOTSTEP_WOOD = list(list(
 		'sound/effects/footstep/wood1.ogg',
 		'sound/effects/footstep/wood2.ogg',
@@ -108,7 +108,7 @@ GLOBAL_LIST_INIT(footstep, list(
 ))
 
 //bare footsteps lists
-GLOBAL_LIST_INIT(barefootstep, list(
+GLOBAL_LIST_INIT(barefootstep, list( //: list(text = list(/file))
 	FOOTSTEP_WOOD_BAREFOOT = list(list(
 		'sound/effects/footstep/woodbarefoot1.ogg',
 		'sound/effects/footstep/woodbarefoot2.ogg',
@@ -152,7 +152,7 @@ GLOBAL_LIST_INIT(barefootstep, list(
 ))
 
 //claw footsteps lists
-GLOBAL_LIST_INIT(clawfootstep, list(
+GLOBAL_LIST_INIT(clawfootstep, list( //: list(text = list(/file))
 	FOOTSTEP_WOOD_BAREFOOT = list(list(
 		'sound/effects/footstep/woodclaw1.ogg',
 		'sound/effects/footstep/woodclaw2.ogg',
@@ -196,7 +196,7 @@ GLOBAL_LIST_INIT(clawfootstep, list(
 ))
 
 //light claw footsteps list
-GLOBAL_LIST_INIT(lightclawfootstep, list(
+GLOBAL_LIST_INIT(lightclawfootstep, list( //: list(text = list(/file))
 	FOOTSTEP_WOOD_BAREFOOT = list(list(
 		'sound/effects/footstep/BudgieStep1.ogg',
 		'sound/effects/footstep/BudgieStep2.ogg',
@@ -236,7 +236,7 @@ GLOBAL_LIST_INIT(lightclawfootstep, list(
 ))
 
 //heavy footsteps list
-GLOBAL_LIST_INIT(heavyfootstep, list(
+GLOBAL_LIST_INIT(heavyfootstep, list( //: list(text = list(/file))
 	FOOTSTEP_GENERIC_HEAVY = list(list(
 		'sound/effects/footstep/heavy1.ogg',
 		'sound/effects/footstep/heavy2.ogg'), 100, 2),
@@ -254,7 +254,7 @@ GLOBAL_LIST_INIT(heavyfootstep, list(
 ))
 
 //heavy alt footsteps list
-GLOBAL_LIST_INIT(heavyaltfootstep, list(
+GLOBAL_LIST_INIT(heavyaltfootstep, list( //: list(text = list(/file))
 	FOOTSTEP_WOOD_BAREFOOT = list(list(
 		'sound/mob/footstep_large.ogg',
 		'sound/mob/footstep_large2.ogg'), 90, 1),
@@ -281,7 +281,7 @@ GLOBAL_LIST_INIT(heavyaltfootstep, list(
 ))
 
 //heavy alt footsteps list
-GLOBAL_LIST_INIT(mechfootstep, list(
+GLOBAL_LIST_INIT(mechfootstep, list( //: list(text = list(/file))
 	FOOTSTEP_WOOD_BAREFOOT = list(list(
 		'sound/mecha/mechstep1.ogg',
 		'sound/mecha/mechstep2.ogg'), 90, 1),
@@ -308,7 +308,7 @@ GLOBAL_LIST_INIT(mechfootstep, list(
 ))
 
 //slime footsteps list
-GLOBAL_LIST_INIT(slimefootstep, list(
+GLOBAL_LIST_INIT(slimefootstep, list( //: list(text = list(/file))
 	FOOTSTEP_WOOD_BAREFOOT = list(list(
 		'sound/effects/footstep/slime1.ogg'), 90, 1),
 	FOOTSTEP_HARD_BAREFOOT = list(list(
@@ -331,7 +331,7 @@ GLOBAL_LIST_INIT(slimefootstep, list(
 ))
 
 //slither footsteps list
-GLOBAL_LIST_INIT(slitherfootstep, list(
+GLOBAL_LIST_INIT(slitherfootstep, list( //: list(text = list(/file))
 	FOOTSTEP_WOOD_BAREFOOT = list(list(
 		'sound/effects/footstep/crawl1.ogg'), 90, 1),
 	FOOTSTEP_HARD_BAREFOOT = list(list(

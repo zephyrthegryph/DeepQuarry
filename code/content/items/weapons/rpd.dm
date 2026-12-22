@@ -20,7 +20,7 @@ MATERIAL_MIX(/obj/item/pipe_dispenser, list(MAT_STEEL = 4000, MAT_GLASS = 2000))
 	)
 	flags = NOBLUDGEON
 	w_class = ITEMSIZE_NORMAL
-	var/p_dir = NORTH 			// Next pipe will be built with this dir
+	var/p_dir = NORTH as num|null 			// Next pipe will be built with this dir
 	var/p_flipped = FALSE as num		// If the next pipe should be built flipped
 	var/paint_color = "grey" as text	// Pipe color index for next pipe painted/built.
 	var/category = ATMOS_CATEGORY as num
@@ -30,7 +30,7 @@ MATERIAL_MIX(/obj/item/pipe_dispenser, list(MAT_STEEL = 4000, MAT_GLASS = 2000))
 	var/static/datum/pipe_recipe/first_atmos
 	var/static/datum/pipe_recipe/first_disposal
 	var/mode = BUILD_MODE | DESTROY_MODE | WRENCH_MODE as num
-	var/static/list/pipe_layers = list(
+	var/static/list/pipe_layers = list( //: list(text = num)
 		"Regular" = PIPING_LAYER_REGULAR,
 		"Supply" = PIPING_LAYER_SUPPLY,
 		"Scrubber" = PIPING_LAYER_SCRUBBER,
@@ -38,11 +38,13 @@ MATERIAL_MIX(/obj/item/pipe_dispenser, list(MAT_STEEL = 4000, MAT_GLASS = 2000))
 		"Aux" = PIPING_LAYER_AUX
 	)
 
-/obj/item/pipe_dispenser/proc/SetupPipes()
+/obj/item/pipe_dispenser/proc/SetupPipes() as null
 	if(!first_atmos)
-		first_atmos = GLOB.atmos_pipe_recipes[GLOB.atmos_pipe_recipes[1]][1]
+		var/datum/pipe_recipe/atmos_default = GLOB.atmos_pipe_recipes[GLOB.atmos_pipe_recipes[1]][1]
+		first_atmos = atmos_default
 	if(!first_disposal)
-		first_disposal = GLOB.disposal_pipe_recipes[GLOB.disposal_pipe_recipes[1]][1]
+		var/datum/pipe_recipe/disposal_default = GLOB.disposal_pipe_recipes[GLOB.disposal_pipe_recipes[1]][1]
+		first_disposal = disposal_default
 	if(!recipe())
 		set_recipe_static(first_atmos)
 
@@ -69,7 +71,7 @@ CAPABILITIES(/obj/item/pipe_dispenser)
 	op("build_pipe", ai(), takes("target", "layer", "dir", "flipped", "recipe"), wait(0.2 SECONDS, keeps = HELD | TARGET_PRESENT | ALIVE | STAY), then(PROC_REF(build_pipe_done)))
 	op("build_disposal", ai(), takes("target", "dir", "flipped", "recipe"), wait(0.4 SECONDS, keeps = HELD | TARGET_PRESENT | ALIVE | STAY), then(PROC_REF(build_disposal_done)))
 
-/obj/item/pipe_dispenser/proc/rpd_controls_opened(datum/act/op/A)
+/obj/item/pipe_dispenser/proc/rpd_controls_opened(datum/act/op/A) as num
 	tgui_interact(A.actor)
 	return OP_OK
 
@@ -95,7 +97,7 @@ CAPABILITIES(/obj/item/pipe_dispenser)
 		"mode" = mode
 	)
 
-	var/list/recipes
+	var/list/recipes /*: list(text = list(/datum/pipe_recipe)|list(/datum/pipe_recipe/disposal)) */
 	switch(category)
 		if(ATMOS_CATEGORY)
 			recipes = GLOB.atmos_pipe_recipes
@@ -103,7 +105,7 @@ CAPABILITIES(/obj/item/pipe_dispenser)
 			recipes = GLOB.disposal_pipe_recipes
 	for(var/c in recipes)
 		var/list/cat = recipes[c]
-		var/list/r = list()
+		var/list/r /*: list(list(text = num|text)) */ = list()
 		for(var/i in 1 to cat.len)
 			var/datum/pipe_recipe/info = cat[i]
 			r += list(list("pipe_name" = info.name, "pipe_index" = i, "selected" = (info == recipe())))
@@ -111,13 +113,13 @@ CAPABILITIES(/obj/item/pipe_dispenser)
 
 	return data
 
-/obj/item/pipe_dispenser/proc/ui_gate(datum/act/op/A)
+/obj/item/pipe_dispenser/proc/ui_gate(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!user.canmove || user.stat || user.restrained() || !in_range(loc, user))
 		return FALSE
 	return TRUE
 
-/obj/item/pipe_dispenser/proc/ui_act_color(datum/act/op/A, paint_color_arg)
+/obj/item/pipe_dispenser/proc/ui_act_color(datum/act/op/A, paint_color_arg as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/playeffect = TRUE
@@ -127,7 +129,7 @@ CAPABILITIES(/obj/item/pipe_dispenser)
 		play_sfx(get_turf(src), SFX_EFFECTS_POP)
 	return TRUE
 
-/obj/item/pipe_dispenser/proc/ui_act_category(datum/act/op/A, category_arg)
+/obj/item/pipe_dispenser/proc/ui_act_category(datum/act/op/A, category_arg as num) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/playeffect = TRUE
@@ -144,7 +146,7 @@ CAPABILITIES(/obj/item/pipe_dispenser)
 		play_sfx(get_turf(src), SFX_EFFECTS_POP)
 	return TRUE
 
-/obj/item/pipe_dispenser/proc/ui_act_piping_layer(datum/act/op/A, piping_layer_arg)
+/obj/item/pipe_dispenser/proc/ui_act_piping_layer(datum/act/op/A, piping_layer_arg as num) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/playeffect = TRUE
@@ -155,21 +157,22 @@ CAPABILITIES(/obj/item/pipe_dispenser)
 		play_sfx(get_turf(src), SFX_EFFECTS_POP)
 	return TRUE
 
-/obj/item/pipe_dispenser/proc/ui_act_pipe_type(datum/act/op/A, category, pipe_type)
+/obj/item/pipe_dispenser/proc/ui_act_pipe_type(datum/act/op/A, category as text, pipe_type as num) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/playeffect = TRUE
-	var/static/list/recipes
+	var/static/list/recipes /*: list(text = list(/datum/pipe_recipe)|list(/datum/pipe_recipe/disposal)) */
 	if(!recipes)
 		recipes = GLOB.disposal_pipe_recipes + GLOB.atmos_pipe_recipes
-	set_recipe_static(recipes[category][pipe_type])
+	var/datum/pipe_recipe/selection = recipes[category][pipe_type]
+	set_recipe_static(selection)
 	set_p_dir(NORTH)
 	if(playeffect)
 		fx_sparks(src, 5, FALSE)
 		play_sfx(get_turf(src), SFX_EFFECTS_POP)
 	return TRUE
 
-/obj/item/pipe_dispenser/proc/ui_act_setdir(datum/act/op/A, dir, flipped)
+/obj/item/pipe_dispenser/proc/ui_act_setdir(datum/act/op/A, dir as text, flipped as num) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/playeffect = TRUE
@@ -181,7 +184,7 @@ CAPABILITIES(/obj/item/pipe_dispenser)
 		play_sfx(get_turf(src), SFX_EFFECTS_POP)
 	return TRUE
 
-/obj/item/pipe_dispenser/proc/ui_act_mode(datum/act/op/A, mode_arg)
+/obj/item/pipe_dispenser/proc/ui_act_mode(datum/act/op/A, mode_arg as num) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/playeffect = TRUE
@@ -195,7 +198,7 @@ CAPABILITIES(/obj/item/pipe_dispenser)
 		play_sfx(get_turf(src), SFX_EFFECTS_POP)
 	return TRUE
 
-/obj/item/pipe_dispenser/afterattack(atom/A, mob/user as mob, proximity)
+/obj/item/pipe_dispenser/afterattack(atom/A, mob/user as mob, proximity as num)
 	if(!user.IsAdvancedToolUser() || istype(A, /turf/space/transit) || !proximity)
 		return ..()
 
@@ -205,7 +208,7 @@ CAPABILITIES(/obj/item/pipe_dispenser)
 	var/queued_p_flipped = p_flipped
 
 	//make sure what we're clicking is valid for the current mode
-	var/static/list/make_pipe_whitelist // This should probably be changed to be in line with polaris standards. Oh well.
+	var/static/list/make_pipe_whitelist /*: list(path = num) */ // This should probably be changed to be in line with polaris standards. Oh well.
 	if(!make_pipe_whitelist)
 		make_pipe_whitelist = typecacheof(list(/obj/structure/lattice, /obj/structure/girder, /obj/item/pipe))
 	var/can_make_pipe = (isturf(A) || is_type_in_typecache(A, make_pipe_whitelist))
@@ -259,7 +262,7 @@ CAPABILITIES(/obj/item/pipe_dispenser)
 			else
 				return ..()
 
-/obj/item/pipe_dispenser/proc/destroy_pipe_done(datum/act/op/A)
+/obj/item/pipe_dispenser/proc/destroy_pipe_done(datum/act/op/A) as num
 	var/atom/target = A.arg("target")
 	if(QDELETED(target))
 		return OP_FAILED
@@ -267,7 +270,7 @@ CAPABILITIES(/obj/item/pipe_dispenser)
 	animate_deletion(target)
 	return OP_OK
 
-/obj/item/pipe_dispenser/proc/build_meter_done(datum/act/op/A)
+/obj/item/pipe_dispenser/proc/build_meter_done(datum/act/op/A) as num
 	var/atom/target = A.arg("target")
 	var/mob/user = A.actor
 	if(QDELETED(target))
@@ -279,7 +282,7 @@ CAPABILITIES(/obj/item/pipe_dispenser)
 		do_wrench(PM, user)
 	return OP_OK
 
-/obj/item/pipe_dispenser/proc/build_sensor_done(datum/act/op/A)
+/obj/item/pipe_dispenser/proc/build_sensor_done(datum/act/op/A) as num
 	var/atom/target = A.arg("target")
 	var/mob/user = A.actor
 	if(QDELETED(target))
@@ -290,7 +293,7 @@ CAPABILITIES(/obj/item/pipe_dispenser)
 		do_wrench(GS, user)
 	return OP_OK
 
-/obj/item/pipe_dispenser/proc/build_pipe_done(datum/act/op/op_act)
+/obj/item/pipe_dispenser/proc/build_pipe_done(datum/act/op/op_act) as num
 	var/atom/A = op_act.arg("target")
 	var/mob/user = op_act.actor
 	var/queued_piping_layer = op_act.arg("layer")
@@ -300,7 +303,7 @@ CAPABILITIES(/obj/item/pipe_dispenser)
 	if(QDELETED(A))
 		return OP_FAILED
 	activate()
-	var/obj/machinery/atmospherics/path = R.pipe_type
+	var/obj/machinery/atmospherics/path /*: path /obj/machinery/atmospherics */ = R.pipe_type
 	var/pipe_item_type = initial(path.construction_type) || /obj/item/pipe
 	var/obj/item/pipe/P = new pipe_item_type(get_turf(A), path, queued_p_dir)
 
@@ -317,7 +320,7 @@ CAPABILITIES(/obj/item/pipe_dispenser)
 		build_effect(P)
 	return OP_OK
 
-/obj/item/pipe_dispenser/proc/build_disposal_done(datum/act/op/op_act)
+/obj/item/pipe_dispenser/proc/build_disposal_done(datum/act/op/op_act) as num
 	var/atom/A = op_act.arg("target")
 	var/mob/user = op_act.actor
 	var/queued_p_dir = op_act.arg("dir")
@@ -341,30 +344,30 @@ CAPABILITIES(/obj/item/pipe_dispenser)
 		build_effect(C)
 	return OP_OK
 
-/obj/item/pipe_dispenser/proc/build_effect(obj/P, time = 1.5)
+/obj/item/pipe_dispenser/proc/build_effect(obj/P, time = 1.5 as num) as null
 	P.filters += filter(type = "angular_blur", size = 30)
 	animate(P.filters[P.filters.len], size = 0, time = time)
 	var/outline = filter(type = "outline", size = 1, color = "#22AAFF")
 	P.filters += outline
 	after(P, time, GLOBAL_PROC_REF(rpd_build_effect_end), with = list(P, outline))
 
-/proc/rpd_build_effect_end(obj/P, outline)
+/proc/rpd_build_effect_end(obj/P, outline) as null
 	P.filters -= outline
 	P.filters -= filter(type = "angular_blur", size = 0)
 
-/obj/item/pipe_dispenser/proc/animate_deletion(obj/P, time = 1.5)
+/obj/item/pipe_dispenser/proc/animate_deletion(obj/P, time = 1.5 as num) as null
 	P.filters += filter(type = "angular_blur", size = 0)
 	animate(P.filters[P.filters.len], size = 30, time = time)
 	after(P, time, GLOBAL_PROC_REF(rpd_deletion_end), with = list(P))
 
-/proc/rpd_deletion_end(obj/P)
+/proc/rpd_deletion_end(obj/P) as null
 	P.filters -= filter(type = "angular_blur", size = 30)
 	spent(P)
 
-/obj/item/pipe_dispenser/proc/activate()
+/obj/item/pipe_dispenser/proc/activate() as null
 	play_sfx(src, SFX_ITEMS_DECONSTRUCT)
 
-/obj/item/pipe_dispenser/proc/do_wrench(atom/target, mob/user)
+/obj/item/pipe_dispenser/proc/do_wrench(atom/target, mob/user) as null
 	var/resolved = target.attackby(tool,user)
 	if(!resolved && tool && target)
 		tool.afterattack(target,user,1)

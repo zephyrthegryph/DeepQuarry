@@ -4,7 +4,7 @@
 /datum/decl/emote/human/deathgasp
 	key = "deathgasp"
 
-/datum/decl/emote/human/deathgasp/get_emote_sound(user)
+/datum/decl/emote/human/deathgasp/get_emote_sound(user /*: /atom */)
 	var/mob/living/carbon/human/H = user
 	var/vol = H.species.death_volume
 	return list(

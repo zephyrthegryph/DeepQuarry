@@ -12,7 +12,7 @@
 	glass_name = REAGENT_BURNOUT
 	glass_desc = "A swirling brew of fluids that leaves even the glass itself hot to the touch."
 
-/datum/reagent/ethanol/burnout/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/ethanol/burnout/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	// Deathbell effects.
 	if(M.species.robo_ethanol_drunk || !(HAS_SYNTHETIC_BIOLOGY(M)))

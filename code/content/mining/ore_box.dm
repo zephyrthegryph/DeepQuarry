@@ -7,7 +7,7 @@
 	desc = "A heavy box used for storing ore."
 	density = TRUE
 	var/last_update = 0 as num
-	var/list/stored_ore
+	var/list/stored_ore //: list(text = num)
 
 CAPABILITIES(/obj/structure/ore_box)
 	per_type(nameof(stored_ore), PROC_REF(build_stored_ore), copy_on_write = TRUE)
@@ -15,7 +15,7 @@ CAPABILITIES(/obj/structure/ore_box)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// Old attackby.
-/obj/structure/ore_box/proc/interaction_item(datum/act/op/A)
+/obj/structure/ore_box/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/ore))
@@ -60,7 +60,7 @@ CAPABILITIES(/obj/structure/ore_box)
 	if(!has_ore)
 		. += "Nothing."
 
-/obj/structure/ore_box/proc/build_stored_ore()
+/obj/structure/ore_box/proc/build_stored_ore() as /list /*returns: list(text = num)*/
 	return list(
 			ORE_SAND = 0,
 			ORE_HEMATITE = 0,

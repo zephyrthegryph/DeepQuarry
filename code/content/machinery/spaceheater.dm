@@ -16,7 +16,7 @@
 	desc = "Made by Space Amish using traditional space techniques, this heater is guaranteed not to set the station on fire."
 
 	var/obj/item/cell/cell
-	var/cell_type = /obj/item/cell/high //: path
+	var/cell_type = /obj/item/cell/high //: path /obj/item/cell
 	var/state = 0 as num
 	var/set_temperature = T0C + 20 as num	//K
 	var/min_temperature = DEFAULT_MIN_TEMP as num
@@ -61,7 +61,7 @@ CAPABILITIES(/obj/machinery/space_heater)
 	op("cellinstall", ui_act("cellinstall"), needs(req(PROC_REF(ui_gate), silent = TRUE)), then(PROC_REF(ui_act_cellinstall)))
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/space_heater)))
 
-/obj/machinery/space_heater/RefreshParts(limited = 0)
+/obj/machinery/space_heater/RefreshParts(limited = 0 as num)
 	set_min_temperature(DEFAULT_MIN_TEMP)
 	set_max_temperature(DEFAULT_MAX_TEMP)
 	set_heating_power(DEFAULT_HEATING_POWER)
@@ -100,13 +100,13 @@ CAPABILITIES(/obj/machinery/space_heater)
 		return 1
 	return 0
 
-/obj/machinery/space_heater/proc/hatch_open(datum/act/op/A)
+/obj/machinery/space_heater/proc/hatch_open(datum/act/op/A) /*returns: path*/
 	return (panel_open) ? null : MSG(space_heater/hatch_closed)
 
-/obj/machinery/space_heater/proc/no_cell_installed(datum/act/op/A)
+/obj/machinery/space_heater/proc/no_cell_installed(datum/act/op/A) /*returns: path*/
 	return (!cell) ? null : MSG(space_heater/cell_present)
 
-/obj/machinery/space_heater/proc/interaction_insert_cell(datum/act/op/A)
+/obj/machinery/space_heater/proc/interaction_insert_cell(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/obj/item/cell/C = A.held
 	if(!move_into(src, nameof(src.cell), C, user))
@@ -115,11 +115,11 @@ CAPABILITIES(/obj/machinery/space_heater)
 	act_message(user, src, MSG_SELF(span_notice("You insert the power cell into %T%.")), MSG_OTHERS(span_notice("%U% inserts a power cell into %T%.")))
 	power_change()
 
-/obj/machinery/space_heater/proc/interaction_hand_interact(datum/act/op/A)
+/obj/machinery/space_heater/proc/interaction_hand_interact(datum/act/op/A) as null
 	add_fingerprint(A.actor)
 	interact(A.actor)
 
-/obj/machinery/space_heater/proc/hatch_toggled(datum/act/op/A)
+/obj/machinery/space_heater/proc/hatch_toggled(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	set_panel_open(!panel_open)
@@ -149,7 +149,7 @@ CAPABILITIES(/obj/machinery/space_heater)
 	return ..()
 
 /obj/machinery/space_heater/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = num) */ = list()
 	data["temp"] = set_temperature
 	data["minTemp"] = min_temperature
 	data["maxTemp"] = max_temperature
@@ -157,18 +157,18 @@ CAPABILITIES(/obj/machinery/space_heater)
 	data["power"] = round(cell?.percent(), 1)
 	return data
 
-/obj/machinery/space_heater/proc/ui_gate(datum/act/op/A)
+/obj/machinery/space_heater/proc/ui_gate(datum/act/op/A) /*returns: path*/
 	if(!panel_open)
 		return MSG(req_failed)
 	return null
 
-/obj/machinery/space_heater/proc/ui_act_temp(datum/act/op/A, newtemp)
+/obj/machinery/space_heater/proc/ui_act_temp(datum/act/op/A, newtemp as num) as num
 	// limit to 0-90 degC
 	set_set_temperature(clamp(newtemp, min_temperature, max_temperature))
 	heat_entries_refresh(src)
 	. = TRUE
 
-/obj/machinery/space_heater/proc/ui_act_cellremove(datum/act/op/A)
+/obj/machinery/space_heater/proc/ui_act_cellremove(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(cell && !user.get_active_hand())
 		act_message(user, src, MSG_SELF(span_notice("You remove [cell] from %T%.")), MSG_OTHERS(span_notice("%U% removes [cell] from %T%.")))
@@ -178,11 +178,12 @@ CAPABILITIES(/obj/machinery/space_heater)
 		power_change()
 		. = TRUE
 
-/obj/machinery/space_heater/proc/ui_act_cellinstall(datum/act/op/A)
+/obj/machinery/space_heater/proc/ui_act_cellinstall(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!cell)
-		var/obj/item/cell/C = user.get_active_hand()
-		if(istype(C))
+		var/obj/item/held_item = user.get_active_hand()
+		if(istype(held_item, /obj/item/cell))
+			var/obj/item/cell/C = held_item
 			if(!move_into(src, nameof(src.cell), C, user))
 				return
 			C.add_fingerprint(user)
@@ -193,7 +194,7 @@ CAPABILITIES(/obj/machinery/space_heater)
 		. = TRUE
 
 /// The heat pump (its CAPABILITIES entry) works the air in Rust; the step pays its work from the cell and shows what it does.
-/obj/machinery/space_heater/proc/work_step(datum/act/timer/A)
+/obj/machinery/space_heater/proc/work_step(datum/act/timer/A) as num
 	if(!cell || !cell.charge)
 		set_pumping(FALSE)
 		set_state(SHEATER_OFF)

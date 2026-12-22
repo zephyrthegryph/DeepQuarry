@@ -8,7 +8,7 @@
 	verbpath = /mob/proc/changeling_revive
 
 //Revive from revival stasis
-/mob/proc/changeling_revive()
+/mob/proc/changeling_revive() as num
 
 	var/datum/changeling/changeling = changeling_power(0,0,100,DEAD)
 	if(!changeling)

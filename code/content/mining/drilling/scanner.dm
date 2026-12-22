@@ -15,25 +15,25 @@ CAPABILITIES(/obj/item/mining_scanner)
 	op("scan", in_hand(), label("Scan deposits"), then(PROC_REF(scan_started), early = TRUE), wait(PROC_REF(scan_delay)), then(PROC_REF(scanned)))
 	op("toggle_sediment", menu(button = "Toggle Sediment Scan"), label("Toggle Sediment Scan"), needs(carried()), then(PROC_REF(sediment_toggled)))
 
-/obj/item/mining_scanner/proc/scan_started(datum/act/op/A)
+/obj/item/mining_scanner/proc/scan_started(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("You begin sweeping \the [src] about, scanning for metal deposits."))
 	play_sfx(src, SFX_ITEMS_GOGGLES_CHARGE)
 	return OP_OK
 
-/obj/item/mining_scanner/proc/scan_delay(datum/act/op/A)
+/obj/item/mining_scanner/proc/scan_delay(datum/act/op/A) as num
 	return scan_time
 
-/obj/item/mining_scanner/proc/scanned(datum/act/op/A)
+/obj/item/mining_scanner/proc/scanned(datum/act/op/A) as num
 	ScanTurf(get_turf(A.actor), A.actor)
 	return OP_OK
 
 
-/obj/item/mining_scanner/proc/sediment_toggled(datum/act/op/A)
+/obj/item/mining_scanner/proc/sediment_toggled(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("\The [src] will [sediment_scan ? "no longer" : "now"] scan for reagents."))
 	set_sediment_scan(!sediment_scan)
 	return OP_OK
 
-/obj/item/mining_scanner/proc/ScanTurf(atom/target, mob/user)
+/obj/item/mining_scanner/proc/ScanTurf(atom/target, mob/user) as null
 	var/list/metals = list(
 		"surface minerals" = 0,
 		"industrial metals" = 0,
@@ -47,7 +47,7 @@ CAPABILITIES(/obj/item/mining_scanner)
 	var/list/reagents_found = list()
 	var/turf/Turf = get_turf(target)
 
-	for(var/turf/simulated/T in range(range, Turf))
+	for(var/turf/simulated/T in exterior_range(range, Turf))
 
 		if(!(T.turf_resource_types & TURF_HAS_MINERALS))
 			continue
@@ -106,7 +106,7 @@ CAPABILITIES(/obj/item/mining_scanner)
 
 	to_chat(user, message)
 
-/obj/item/mining_scanner/advanced/get_mechanics_info(list/additional_information)
+/obj/item/mining_scanner/advanced/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This scanner has variable range. Drills dig in 5x5.") + additional_information)
 
 /obj/item/mining_scanner/advanced
@@ -122,10 +122,10 @@ CAPABILITIES(/obj/item/mining_scanner/advanced)
 		asks(/datum/prompt/choice, keeps = 0, fields = list("timeout" = 0, "question" = "Scanner Range", "title" = "Pick a range to scan. ", "choices" = list(0,1,2,3,4,5,6,7))), then(PROC_REF(range_picked)))
 
 
-/obj/item/mining_scanner/advanced/proc/range_picked(datum/act/op/A)
-	var/datum/prompt/choice/picked = A.answer
+/obj/item/mining_scanner/advanced/proc/range_picked(datum/act/op/A) as num
+	var/datum/request/picked = A.answer
 	// The advanced handheld's original zero choice leaves its range unchanged.
 	if(picked.value)
-		set_range(picked.value)
+		set_range(num_or_null(picked.value))
 		to_chat(A.actor, span_notice("Scanner will now look up to [range] tile(s) away."))
 	return OP_OK

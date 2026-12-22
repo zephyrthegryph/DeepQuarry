@@ -1,5 +1,5 @@
 
-/client/verb/ooc(msg as text)
+/client/verb/ooc(msg as text) as null
 	set name = "OOC"
 	set hidden = TRUE // the chat input (OOC channel) and its key
 
@@ -68,7 +68,7 @@
 					display_name = holder.fakekey
 		to_chat(target, span_ooc("<span class='[ooc_style]'>" + create_text_tag("ooc", "OOC:", target) + " <EM>[display_name]:</EM> " + span_message(msg)) + "</span>")
 
-/client/verb/looc(msg as text)
+/client/verb/looc(msg as text) as null
 	set name = "LOOC"
 	set desc = "Local OOC, seen only by those in view."
 	set hidden = TRUE // the chat input (LOOC channel)
@@ -121,8 +121,8 @@
 	var/list/in_range = get_mobs_and_objs_in_view_fast(T,world.view,0)
 	var/list/m_viewers = in_range["mobs"]
 
-	var/list/receivers = list() //Clients, not mobs.
-	var/list/r_receivers = list()
+	var/list/receivers /*: list(/client) */ = list() //Clients, not mobs.
+	var/list/r_receivers /*: list(/client) */ = list()
 
 	var/display_name = key
 	if(holder && holder.fakekey)
@@ -168,7 +168,7 @@
 
 		to_chat(target, span_rlooc(create_text_tag("rlooc", "RLOOC:", target) + " " + span_prefix("(R)") + "<EM>[display_name][admin_stuff]:</EM> " + span_message("[msg]")))
 
-/mob/proc/get_looc_source()
+/mob/proc/get_looc_source() as /mob
 	return src
 
 /mob/living/silicon/ai/get_looc_source()
@@ -180,12 +180,12 @@
 /// The map width a viewport fit may ask for. The chat/stat side keeps the larger of FIT_VIEWPORT_MIN_SIDE pixels
 /// and FIT_VIEWPORT_MIN_SIDE_PCT of the window; the map keeps at least half. When both can't hold (a tiny
 /// window) the sides split evenly. A pure function of the window size, so on-size refits land on one width.
-/proc/fit_viewport_clamp_width(desired_width, split_width)
+/proc/fit_viewport_clamp_width(desired_width as num, split_width as num) as num
 	var/map_floor = round(split_width / 2)
 	var/chat_min = max(FIT_VIEWPORT_MIN_SIDE, round(split_width * FIT_VIEWPORT_MIN_SIDE_PCT / 100))
 	return clamp(desired_width, map_floor, max(map_floor, split_width - chat_min))
 
-/client/verb/fit_viewport()
+/client/verb/fit_viewport() as null
 	set name = "Fit Viewport"
 	set hidden = TRUE // the Menu page
 	set desc = "Fit the width of the map window to match the viewport"
@@ -202,15 +202,15 @@
 	dx_winget(src, src, "mainwindow.mainvsplit;mapwindow", "size", PROC_REF(fit_viewport_sized), aspect_ratio, view_size[1])
 
 /// dx_winget() callback for fit_viewport(): sizes the splitter from the window sizes.
-/client/proc/fit_viewport_sized(size_params, aspect_ratio, view_width)
-	var/list/sizes = params2list(size_params)
+/client/proc/fit_viewport_sized(size_params, aspect_ratio, view_width as num) as null
+	var/list/sizes /*: list(text = text) */ = params2list(size_params)
 
 	// Client closed the window? Some other error? This is unexpected behaviour, let's
 	// CRASH with some info.
 	if(!sizes["mapwindow.size"])
 		CRASH("sizes does not contain mapwindow.size key. This means a winget failed to return what we wanted. --- sizes var: [sizes] --- sizes length: [length(sizes)]")
 
-	var/list/map_size = splittext(sizes["mapwindow.size"], "x")
+	var/list/map_size /*: list(text) */ = splittext(sizes["mapwindow.size"], "x")
 
 	// Gets the type of zoom we're currently using from our view datum
 	// If it's 0 we do our pixel calculations based off the size of the mapwindow
@@ -228,11 +228,11 @@
 			CRASH("map_size of incorrect length --- map_size var: [map_size] --- map_size length: [length(map_size)]")
 		// The splitter's height, not the map's: the map pane can still be at its skin size or collapsed
 		// during login, and a width from that hands the window to the chat.
-		var/list/split_for_height = splittext(sizes["mainwindow.mainvsplit.size"], "x")
+		var/list/split_for_height /*: list(text) */ = splittext(sizes["mainwindow.mainvsplit.size"], "x")
 		var/height = text2num(split_for_height[2])
 		desired_width = round(height * aspect_ratio)
 
-	var/split_size = splittext(sizes["mainwindow.mainvsplit.size"], "x")
+	var/list/split_size = splittext(sizes["mainwindow.mainvsplit.size"], "x")
 	var/split_width = text2num(split_size[1])
 
 	if(split_width <= 0)
@@ -256,8 +256,8 @@
 	dx_winget(src, src, "mapwindow", "size", PROC_REF(fit_viewport_step), desired_width, split_width, pct, null, 1)
 
 /// dx_winget() callback: one correction step of fit_viewport(), up to ten.
-/client/proc/fit_viewport_step(after_size, desired_width, split_width, pct, delta, safety)
-	var/list/map_size = splittext(after_size, "x")
+/client/proc/fit_viewport_step(after_size as text, desired_width, split_width, pct, delta as num, safety as num) as null
+	var/list/map_size /*: list(text) */ = splittext(after_size, "x")
 	var/got_width = text2num(map_size[1])
 
 	if (got_width == desired_width)
@@ -276,7 +276,7 @@
 		dx_winget(src, src, "mapwindow", "size", PROC_REF(fit_viewport_step), desired_width, split_width, pct, delta, safety + 1)
 
 /// Attempt to automatically fit the viewport, assuming the user wants it
-/client/proc/attempt_auto_fit_viewport()
+/client/proc/attempt_auto_fit_viewport() as null
 	if(prefs.read_preference(/datum/preference/numeric/map_split))
 		return // the player dragged the map/column splitter: their width stands until Fit Viewport is asked for
 	if(fully_created)
@@ -284,7 +284,7 @@
 	else //Delayed to avoid wingets from Login calls.
 		after(src, 1 SECONDS, VERB_REF(fit_viewport), clock = CLOCK_WORLD)
 
-/client/verb/fix_stat_panel()
+/client/verb/fix_stat_panel() as null
 	set name = "Fix Stat Panel"
 	set hidden = TRUE
 

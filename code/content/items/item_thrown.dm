@@ -3,7 +3,7 @@
 
 STATIC_ENTRY(item_thrown)
 
-/proc/item_thrown(force = null, catchable = null) as /datum/entry
+/proc/item_thrown(force = null as num, catchable = null as num) as /datum/entry
 	return entry_make(ENTRY_ITEM_THROWN, null, list("force" = force, "catchable" = catchable))
 
 /datum/type_trait/item_thrown
@@ -32,8 +32,8 @@ READS_AS(/proc/thrown_of, ITEM_THROWN_KEY)
 	READS_FROM() // declared per type: constant
 	return type_trait_of_type(type, ENTRY_ITEM_THROWN)
 
-/obj/item/proc/set_throwforce(value)
+/obj/item/proc/set_throwforce(value as num) as num
 	return set_trait(src, ENTRY_ITEM_THROWN, "force", value)
 
-/obj/item/proc/set_catchable(value)
+/obj/item/proc/set_catchable(value as num) as num
 	return set_trait(src, ENTRY_ITEM_THROWN, "catchable", value)

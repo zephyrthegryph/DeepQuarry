@@ -1,4 +1,4 @@
-/atom/proc/stumble_into(mob/living/M)
+/atom/proc/stumble_into(mob/living/M) as null
 	play_sfx(src, SFX_PUNCH, 0.5, extrarange = -1)
 	visible_message(span_warning("[M] [pick("ran", "slammed")] into \the [src]!"))
 	to_chat(M, span_warning("You just [pick("ran", "slammed")] into \the [src]!"))
@@ -7,7 +7,7 @@
 	M.stop_flying()
 
 /obj/structure/table/stumble_into(mob/living/M)
-	var/obj/occupied = can_climb_turf(src)
+	var/occupied /*: num|text|/obj|/turf */ = can_climb_turf(src)
 	if(occupied)
 		return ..()
 	if(material())
@@ -66,7 +66,7 @@
 	M.stop_flying()
 
 /obj/structure/railing/stumble_into(mob/living/M)
-	var/obj/occupied = can_climb_turf(src)
+	var/occupied /*: num|text|/obj|/turf */ = can_climb_turf(src)
 	if(occupied)
 		return ..()
 	play_sfx(src, SFX_MISC_SLIP)

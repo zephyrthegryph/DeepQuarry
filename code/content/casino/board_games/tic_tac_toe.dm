@@ -19,7 +19,7 @@
 		"colors" = possible_colors - "blue"
 	)
 
-/datum/board_game/four_row/tic_tac_toe/game_place_chip(mob/user, list/params, extra)
+/datum/board_game/four_row/tic_tac_toe/game_place_chip(mob/user, list/params /*: list(text = json) */, extra as text)
 	var/list/validated_data = validate_coords(params["loc_x"], params["loc_y"])
 	if(!validated_data)
 		return FALSE
@@ -39,19 +39,19 @@
 	validate_victory(x_loc, y_loc, user.name)
 	return TRUE
 
-/datum/board_game/four_row/tic_tac_toe/set_new_size(new_size)
+/datum/board_game/four_row/tic_tac_toe/set_new_size(new_size as num)
 	return FALSE
 
-/datum/board_game/four_row/change_win_count(new_count)
+/datum/board_game/four_row/change_win_count(new_count as num)
 	return FALSE
 
 #undef GAME_PLAYER_ONE
 #undef GRID_SIZE
 
 /// /datum/board_game/four_row/tic_tac_toe's "game" sub-actions (a nested message its window op routes): each one's arguments go through their schemas first.
-/datum/board_game/four_row/tic_tac_toe/game_subaction(action, list/data, mob/user, extra)
+/datum/board_game/four_row/tic_tac_toe/game_subaction(action as text, list/data /*: list(text = json) */, mob/user, extra as text)
 	switch(action)
 		if("place_chip")
-			var/list/typed = payload_args(src, data, list("loc_x" = num(), "loc_y" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("loc_x" = num(), "loc_y" = num()))
 			return typed ? game_place_chip(user, typed, extra) : FALSE
 	return ..()

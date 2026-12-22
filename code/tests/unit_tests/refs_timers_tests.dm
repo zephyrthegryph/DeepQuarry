@@ -1,7 +1,7 @@
 // The timers of the references lane (D1 step 7): the wheel names a record by handle, keyed timers live in the owner's record, and a borrower hears that its target was deleted (borrow_ended, K8).
 
 /// Entries on the test scheduler's deadline wheel that name `rec_handle`.
-/proc/refs_wheel_entries(datum/time_scheduler/sched, rec_handle)
+/proc/refs_wheel_entries(datum/time_scheduler/sched, rec_handle as num) as num
 	. = 0
 	for(var/list/L as anything in sched.buckets)
 		for(var/i in 1 to length(L) step 4)

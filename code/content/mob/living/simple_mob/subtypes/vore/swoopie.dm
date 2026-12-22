@@ -39,7 +39,7 @@
 	var/obj/item/vac_attachment/swoopie/Vac
 
 /// Its bellies are made at spawn, and its Vac-Beak empties into the one it has selected (setup()).
-/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/fit_vac()
+/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/fit_vac() as null
 	if(!voremob_loaded)
 		voremob_loaded = TRUE
 		init_vore()
@@ -215,7 +215,7 @@
 	say_maybe_target = list("Pest detected?")
 	say_got_target = list("PEST DETECTED!")
 
-/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/intercept_use(atom/A, params, stance = I_HURT)
+/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/intercept_use(atom/A, params as text, stance = I_HURT as text)
 	if(stat) //Cant suck if we're not able to...
 		return FALSE
 	if(istype(A, /obj/item/storage)) //Dont put the nossle in bags
@@ -266,15 +266,15 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie)
 	setup(PROC_REF(fit_vac))
 
 /// The disarm-stance input of swoopie_interaction_hand: the shared handler with its stance.
-/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/swoopie_interaction_hand_disarm(datum/act/op/A)
+/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/swoopie_interaction_hand_disarm(datum/act/op/A) as num
 	return swoopie_interaction_hand(A, I_DISARM)
 
 /// The grab-stance input of swoopie_interaction_hand: the shared handler with its stance.
-/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/swoopie_interaction_hand_grab(datum/act/op/A)
+/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/swoopie_interaction_hand_grab(datum/act/op/A) as num
 	return swoopie_interaction_hand(A, I_GRAB)
 
 /// Old attack_hand: disarm toggles the Vac-Pack, a head grab takes it; otherwise the normal touch.
-/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/swoopie_interaction_hand(datum/act/op/A, stance)
+/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/swoopie_interaction_hand(datum/act/op/A, stance as text) as num
 	var/mob/living/L = A.actor
 	if(stat) //Make sure we're alive
 		return OP_DECLINE
@@ -289,20 +289,20 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie)
 				return OP_OK
 	return OP_DECLINE
 
-/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/borrow_vac_ready(datum/act/op/A)
+/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/borrow_vac_ready(datum/act/op/A) /*returns: path*/
 	return (istype(Vac) && A.actor != src) ? null : MSG(req_silent)
 
-/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/borrow_vac_self_ready(datum/act/op/A)
+/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/borrow_vac_self_ready(datum/act/op/A) /*returns: path*/
 	return (istype(Vac) && A.actor == src) ? null : MSG(req_silent)
 
-/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/borrow_vac_op(datum/act/op/A)
+/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/borrow_vac_op(datum/act/op/A) as null
 	var/mob/user = A.actor
 	user.put_in_active_hand(Vac)
 
-/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/borrow_vac_choices(datum/act/op/A)
+/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/borrow_vac_choices(datum/act/op/A) as /list /*returns: list(/mob)*/
 	return mobs_in_view(1, src)
 
-/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/borrow_vac_self_op(datum/act/op/A)
+/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/borrow_vac_self_op(datum/act/op/A) as null
 	var/mob/living/L = A.step_value("borrower")
 	if(L == src || !istype(Vac) || !Adjacent(L))
 		return
@@ -321,7 +321,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie)
 /obj/item/vac_attachment/swoopie/default_child_backref()
 	return nameof(vac_owner)
 
-/obj/item/vac_attachment/swoopie/dropped(mob/user, equipping, slot) //This should fix it sitting on the ground until the next life() tick
+/obj/item/vac_attachment/swoopie/dropped(mob/user, equipping as num, slot as text) //This should fix it sitting on the ground until the next life() tick
 	. = ..()
 	if(!vac_owner)
 		return

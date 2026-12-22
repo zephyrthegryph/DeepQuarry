@@ -16,7 +16,7 @@ CAPABILITIES(/obj/structure/easel)
 	climb()
 	op("item", item(/obj/item/canvas), label("Use"), then(PROC_REF(interaction_item)))
 
-/obj/structure/easel/proc/interaction_item(datum/act/op/A)
+/obj/structure/easel/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/canvas/canvas = A.held
 	user.drop_from_inventory(canvas)
@@ -27,7 +27,7 @@ CAPABILITIES(/obj/structure/easel)
 	return TRUE
 
 //Stick to the easel like glue
-/obj/structure/easel/Move(atom/newloc, direct = 0, movetime)
+/obj/structure/easel/Move(atom/newloc, direct = 0 as num, movetime as num)
 	var/turf/T = get_turf(src)
 	. = ..()
 	if(painting && painting.loc == T) //Only move if it's near us.
@@ -42,13 +42,13 @@ CAPABILITIES(/obj/structure/easel)
 	icon_state = "11x11"
 	var/width = 11 as num
 	var/height = 11 as num
-	var/list/grid
+	var/list/grid //: list(list(text))
 	var/canvas_color = "#ffffff" as text //empty canvas color
 	var/used = FALSE as num
 	var/painting_name = "Untitled Artwork" as text //Painting name, this is set after framing.
 	var/finalized = FALSE as num //Blocks edits
-	var/author_name
-	var/author_ckey
+	var/author_name //: text|null
+	var/author_ckey //: text|null
 	var/icon_generated = FALSE as num
 	var/icon/generated_icon
 	///boolean that blocks persistence from saving it. enabled from printing copies, because we do not want to save copies.
@@ -67,21 +67,21 @@ CAPABILITIES(/obj/structure/easel)
 	pixel_y = 9
 
 /// The description gives the canvas size (derives(), at init).
-/obj/item/canvas/proc/sized_desc()
+/obj/item/canvas/proc/sized_desc() as text
 	return "[desc] (Canvas size is [width]x[height].)"
 
-/obj/item/canvas/proc/reset_grid()
+/obj/item/canvas/proc/reset_grid() as null
 	set_grid(new/list(width,height))
 	for(var/x in 1 to width)
 		for(var/y in 1 to height)
 			grid[x][y] = canvas_color
 
 /// Old attack_self: look at the canvas.
-/obj/item/canvas/proc/interaction_self(datum/act/op/A)
+/obj/item/canvas/proc/interaction_self(datum/act/op/A) as num
 	tgui_interact(A.actor)
 	return OP_OK
 
-/obj/item/canvas/dropped(mob/user, equipping, slot)
+/obj/item/canvas/dropped(mob/user, equipping as num, slot as text)
 	set_pixel_x(initial(pixel_x))
 	set_pixel_y(initial(pixel_y))
 	return ..()
@@ -110,11 +110,11 @@ CAPABILITIES(/obj/item/canvas)
 MSG_DEF_SELF(canvas/finished, "The painting is finished.")
 
 /// A finished painting takes no more strokes.
-/obj/item/canvas/proc/canvas_open(datum/act/op/A)
+/obj/item/canvas/proc/canvas_open(datum/act/op/A) /*returns: path*/
 	return (!finalized) ? null : MSG(canvas/finished)
 
 /// Old attackby outside combat mode: open the canvas to paint on it (the click goes on).
-/obj/item/canvas/proc/interaction_paint(datum/act/op/A)
+/obj/item/canvas/proc/interaction_paint(datum/act/op/A) as num
 	tgui_interact(A.actor)
 	return OP_PASS
 
@@ -125,7 +125,7 @@ MSG_DEF_SELF(canvas/finished, "The painting is finished.")
 	. = ..()
 	tgui_interact(user)
 
-/obj/item/canvas/proc/ui_act_paint(datum/act/op/A, x, y)
+/obj/item/canvas/proc/ui_act_paint(datum/act/op/A, x as num, y as num) as num
 	var/mob/user = A.actor
 	var/obj/item/I = user.get_active_hand()
 	var/color = get_paint_tool_color(I)
@@ -136,12 +136,12 @@ MSG_DEF_SELF(canvas/finished, "The painting is finished.")
 	set_used(TRUE)
 	. = TRUE
 
-/obj/item/canvas/proc/ui_act_finalize(datum/act/op/A)
+/obj/item/canvas/proc/ui_act_finalize(datum/act/op/A) as num
 	. = TRUE
 	if(!finalized)
 		finalize(A.actor)
 
-/obj/item/canvas/proc/finalize(mob/user)
+/obj/item/canvas/proc/finalize(mob/user) as null
 	set_finalized(TRUE)
 	author_name = user.real_name
 	author_ckey = user.ckey
@@ -156,7 +156,7 @@ MSG_DEF_SELF(canvas/finished, "The painting is finished.")
 		return
 	look.overlay(look_overlay_image(icon, "[icon_state]wip", pixel_x = 1, pixel_y = 1), when = used)
 
-/obj/item/canvas/proc/generate_proper_overlay()
+/obj/item/canvas/proc/generate_proper_overlay() as null
 	if(icon_generated)
 		return
 	var/png_filename = "data/persistent/paintings/temp_painting.png"
@@ -166,15 +166,15 @@ MSG_DEF_SELF(canvas/finished, "The painting is finished.")
 	set_generated_icon(icon(png_filename))
 	set_icon_generated(TRUE)
 
-/obj/item/canvas/proc/get_data_string()
-	var/list/data = list()
+/obj/item/canvas/proc/get_data_string() as text
+	var/list/data /*: list(text) */ = list()
 	for(var/y in 1 to height)
 		for(var/x in 1 to width)
 			data += grid[x][y]
 	return data.Join("")
 
 //Todo make this element ?
-/obj/item/canvas/proc/get_paint_tool_color(obj/item/I)
+/obj/item/canvas/proc/get_paint_tool_color(obj/item/I) as text
 	if(!I)
 		return
 	if(istype(I, /obj/item/paint_brush))
@@ -197,30 +197,30 @@ MSG_DEF_SELF(canvas/finished, "The painting is finished.")
 		return canvas_color
 
 /// The palette's fill: asked only after a yes.
-/obj/item/canvas/proc/fill_confirmed(datum/act/op/A)
+/obj/item/canvas/proc/fill_confirmed(datum/act/op/A) as num
 	var/datum/prompt/R = A.step_answers?["sure"]
 	return !!R?.value
 
 /// Old attackby with a paint palette: after a yes, the whole canvas takes the chosen base colour (the click goes on).
-/obj/item/canvas/proc/base_color_chosen(datum/act/op/A)
+/obj/item/canvas/proc/base_color_chosen(datum/act/op/A) as num
 	var/datum/prompt/R = A.step_answers?["colour"]
 	if(!R)
 		return OP_PASS
-	var/mob/living/user = A.actor
-	var/basecolor = R.value
+	var/mob/user = A.actor
+	var/basecolor = text_or_null(R.value)
 	if(basecolor)
 		canvas_color = basecolor
 		reset_grid()
 		act_message(user, src, MSG_SELF("You smear paint on %T%, changing the color of the entire thing."), MSG_OTHERS("%U% smears paint on %T%, covering the entire thing in paint."), runemessage = "smears paint")
 	return OP_PASS
 
-/obj/item/canvas/proc/try_rename(mob/user)
+/obj/item/canvas/proc/try_rename(mob/user) as null
 	open_request(src, /datum/prompt/text, PROC_REF(renamed), answerer = user, question = "What do you want to name the painting?", max_len = 250, usable_state = "physical", timeout = 0)
 
-/obj/item/canvas/proc/renamed(datum/act/request/A)
+/obj/item/canvas/proc/renamed(datum/act/request/A) as null
 	if(!A.answer)
 		return
-	var/new_name = A.answer.value
+	var/new_name = text_or_null(A.answer.value)
 	if(new_name != painting_name && new_name)
 		set_painting_name(new_name)
 		SStgui.update_uis(src)
@@ -301,16 +301,16 @@ CAPABILITIES(/obj/item/paint_palette)
 		then(PROC_REF(brush_color_picked)))
 
 /// The brush's colour now: the question's default.
-/obj/item/paint_palette/proc/brush_colour(datum/act/op/A)
+/obj/item/paint_palette/proc/brush_colour(datum/act/op/A) as text
 	var/obj/item/paint_brush/P = A.held
 	return P?.selected_color
 
 /// Old attackby with a brush: the brush takes the picked colour.
-/obj/item/paint_palette/proc/brush_color_picked(datum/act/op/A)
-	var/datum/prompt/R = A.answer
+/obj/item/paint_palette/proc/brush_color_picked(datum/act/op/A) as num
+	var/datum/request/R = A.answer
 	var/obj/item/paint_brush/P = A.held
 	if(R && istype(P))
-		P.set_selected_color(R.value)
+		P.set_selected_color(text_or_null(R.value))
 	return OP_PASS
 
 /obj/item/frame/painting
@@ -337,7 +337,7 @@ CAPABILITIES(/obj/item/paint_palette)
 	var/persistence_id as text|null
 	var/loaded = FALSE as num
 	var/curator = "nobody! Report bug if you see this." as text
-	var/static/list/art_appreciators = list()
+	var/static/list/art_appreciators = list() //: list(text)
 
 //Presets for art gallery mapping, for paintings to be shared across stations
 /obj/structure/sign/painting/public
@@ -403,7 +403,7 @@ CAPABILITIES(/obj/structure/sign/painting)
 	rolls(ROLL_PIXEL, WALL_OFFSET(30, 30), when = nameof(building))
 	owns_one(nameof(current_canvas), on_destroy = ON_DESTROY_CONTAINED)
 
-/obj/structure/sign/painting/proc/interaction_item(datum/act/op/A)
+/obj/structure/sign/painting/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(!current_canvas && istype(I, /obj/item/canvas))
@@ -412,7 +412,7 @@ CAPABILITIES(/obj/structure/sign/painting)
 		try_rename(user)
 	return TRUE
 
-/obj/structure/sign/painting/proc/wirecutter_used(datum/act/op/A)
+/obj/structure/sign/painting/proc/wirecutter_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(current_canvas)
 		unframe_canvas(user)
@@ -436,7 +436,7 @@ CAPABILITIES(/obj/structure/sign/painting)
 			else
 				. += span_warning("This painting has not been entered into the archives yet. Removing it will prevent that from happening.")
 
-/obj/structure/sign/painting/proc/frame_canvas(mob/user,obj/item/canvas/new_canvas)
+/obj/structure/sign/painting/proc/frame_canvas(mob/user,obj/item/canvas/new_canvas) as null
 	if(!allowed(user))
 		to_chat(user, span_notice("Access lock prevents you from putting a painting into this frame. Ask [curator] for help!"))
 		return
@@ -446,7 +446,7 @@ CAPABILITIES(/obj/structure/sign/painting)
 		to_chat(user,span_notice("You frame [current_canvas]."))
 		update_appearance()
 
-/obj/structure/sign/painting/proc/unframe_canvas(mob/living/user)
+/obj/structure/sign/painting/proc/unframe_canvas(mob/living/user) as null
 	if(!allowed(user))
 		to_chat(user, span_notice("Access lock prevents you from removing paintings from this frame. Ask [curator] ((or admins)) for help!"))
 		return
@@ -457,11 +457,11 @@ CAPABILITIES(/obj/structure/sign/painting)
 		to_chat(user, span_notice("You remove the painting from the frame."))
 		update_appearance()
 
-/obj/structure/sign/painting/proc/try_rename(mob/user)
+/obj/structure/sign/painting/proc/try_rename(mob/user) as null
 	if(current_canvas.painting_name == initial(current_canvas.painting_name))
 		current_canvas.try_rename(user)
 
-/obj/structure/sign/painting/proc/update_appearance()
+/obj/structure/sign/painting/proc/update_appearance() as null
 	name = current_canvas ? "painting - [current_canvas.painting_name]" : initial(name)
 	desc = current_canvas ? desc_with_canvas : initial(desc)
 	set_icon_state("[base_icon_state]-[current_canvas?.generated_icon ? "hidden" : "empty"]")
@@ -474,7 +474,7 @@ CAPABILITIES(/obj/structure/sign/painting)
 	look.overlay(look_overlay_image(current_canvas.generated_icon, "", pixel_x = current_canvas.framed_offset_x, pixel_y = current_canvas.framed_offset_y))
 	look.overlay(look_overlay_image(current_canvas.icon, "[current_canvas.icon_state]frame", pixel_x = current_canvas.framed_offset_x + current_canvas.frame_offset_x, pixel_y = current_canvas.framed_offset_y + current_canvas.frame_offset_y))
 
-/obj/item/canvas/proc/fill_grid_from_icon(icon/I)
+/obj/item/canvas/proc/fill_grid_from_icon(icon/I) as null
 	var/h = I.Height() + 1
 	for(var/x in 1 to width)
 		for(var/y in 1 to height)
@@ -485,7 +485,7 @@ CAPABILITIES(/obj/structure/sign/painting)
  *
  * Deleting paintings leaves their json, so this proc will remove the json and try again if it finds one of those.
  */
-/obj/structure/sign/painting/proc/load_persistent()
+/obj/structure/sign/painting/proc/load_persistent() as null
 	if(!persistence_id || !LAZYLEN(persistence_unpicked_paintings()))
 		return
 
@@ -506,7 +506,7 @@ CAPABILITIES(/obj/structure/sign/painting)
 		painting = chosen
 		SSpersistence.take_unpicked_painting(chosen)
 
-	var/title = painting["title"]
+	var/title = text_or_null(painting["title"])
 	var/author_name = painting["author"]
 	var/author_ckey = painting["ckey"]
 	var/png = "data/persistent/paintings/[persistence_id]/[painting["md5"]].png"
@@ -515,9 +515,9 @@ CAPABILITIES(/obj/structure/sign/painting)
 	var/w = I.Width()
 	var/h = I.Height()
 
-	for(var/T in typesof(/obj/item/canvas))
-		new_canvas = T
-		if(initial(new_canvas.width) == w && initial(new_canvas.height) == h)
+	for(var/T /*: path /obj/item/canvas */ in typesof(/obj/item/canvas))
+		var/obj/item/canvas/canvas_type /*: path /obj/item/canvas */ = T
+		if(initial(canvas_type.width) == w && initial(canvas_type.height) == h)
 			new_canvas = new T(src)
 			break
 
@@ -545,7 +545,7 @@ CAPABILITIES(/obj/structure/sign/painting)
  * TODO: create a machine in the library for curators to spawn canvases and refactor this to use the proc used there.
  * For now, we do it this way because calling this on a canvas itself might cause issues due to the whole dimension thing.
 */
-/obj/structure/sign/painting/proc/admin_lateload_painting(spawn_specific = 0, which_painting = 0, mob/admin = null)
+/obj/structure/sign/painting/proc/admin_lateload_painting(spawn_specific = 0 as num, which_painting = 0 as num, mob/admin = null) as num
 	if(!admin) // an admin proc call: the admin is the one whose call is running
 		var/client/caller_client = GLOB.directory[GLOB.AdminProcCaller]
 		admin = caller_client?.mob
@@ -553,7 +553,7 @@ CAPABILITIES(/obj/structure/sign/painting)
 		return 0
 	if(spawn_specific && isnum(which_painting))
 		var/list/painting = persistence_all_paintings()[which_painting]
-		var/title = painting["title"]
+		var/title = text_or_null(painting["title"])
 		var/author_name = painting["author"]
 		var/author_ckey = painting["ckey"]
 		to_chat(admin, span_notice("The chosen painting is the following \n\n \
@@ -568,11 +568,11 @@ CAPABILITIES(/obj/structure/sign/painting)
 
 /// The admin's pick of a painting to spawn: the index of the painting is kept on the question.
 /datum/prompt/yes_no/painting_lateload
-	var/which
+	var/which //: text|null
 
 /// The paintings an admin can pick from, by the name the list shows them under (the value is the painting's index).
-/obj/structure/sign/painting/proc/lateload_choices()
-	var/list/paintings = list()
+/obj/structure/sign/painting/proc/lateload_choices() as /list /*returns: list(text = num)*/
+	var/list/paintings /*: list(text = num) */ = list()
 	var/current = 1
 	for(var/entry in persistence_all_paintings())
 		var/key = "[entry["title"]] by [entry["author"]]"
@@ -580,23 +580,23 @@ CAPABILITIES(/obj/structure/sign/painting)
 		current += 1
 	return paintings
 
-/obj/structure/sign/painting/proc/lateload_list_confirmed(datum/act/request/A)
+/obj/structure/sign/painting/proc/lateload_list_confirmed(datum/act/request/A) as null
 	if(!A.answer || !A.answer.value)
 		return
 	open_request(src, /datum/prompt/choice, PROC_REF(lateload_picked), answerer = A.request.answerer, rights = R_HOLDER, choices = assoc_to_keys(lateload_choices()), title = "Spawn painting", question = "Choose which painting to spawn!", timeout = 0)
 
-/obj/structure/sign/painting/proc/lateload_picked(datum/act/request/A)
+/obj/structure/sign/painting/proc/lateload_picked(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	admin_lateload_painting(1, lateload_choices()[A.answer.value], A.request.answerer)
 
-/obj/structure/sign/painting/proc/lateload_confirmed(datum/act/request/A)
+/obj/structure/sign/painting/proc/lateload_confirmed(datum/act/request/A) as num
 	if(!A.answer || !A.answer.value)
 		return
 	var/datum/prompt/yes_no/painting_lateload/R = A.request
 	var/which_painting = R.which
 	var/list/painting = persistence_all_paintings()[which_painting]
-	var/title = painting["title"]
+	var/title = text_or_null(painting["title"])
 	var/author_name = painting["author"]
 	var/author_ckey = painting["ckey"]
 	var/persistence_id = painting["persistence_id"]
@@ -611,9 +611,9 @@ CAPABILITIES(/obj/structure/sign/painting)
 	var/obj/item/canvas/new_canvas
 	var/w = I.Width()
 	var/h = I.Height()
-	for(var/T in typesof(/obj/item/canvas))
-		new_canvas = T
-		if(initial(new_canvas.width) == w && initial(new_canvas.height) == h)
+	for(var/T /*: path /obj/item/canvas */ in typesof(/obj/item/canvas))
+		var/obj/item/canvas/canvas_type /*: path /obj/item/canvas */ = T
+		if(initial(canvas_type.width) == w && initial(canvas_type.height) == h)
 			new_canvas = new T(src)
 			break
 
@@ -634,7 +634,7 @@ CAPABILITIES(/obj/structure/sign/painting)
 	update_appearance()
 	log_and_message_admins("spawned painting from [author_ckey] with title [title]", R.answerer)
 
-/obj/structure/sign/painting/proc/save_persistent()
+/obj/structure/sign/painting/proc/save_persistent() as null
 	if(!persistence_id || !current_canvas || current_canvas.no_save)
 		return
 	if(sanitize_filename(persistence_id) != persistence_id)
@@ -663,7 +663,7 @@ CAPABILITIES(/obj/structure/sign/painting)
 		"ckey" = current_canvas.author_ckey
 	))
 
-/obj/structure/sign/painting/proc/back_of_the_line(mob/user)
+/obj/structure/sign/painting/proc/back_of_the_line(mob/user) as null
 	if(user.ckey in art_appreciators)
 		return
 	if(!persistence_id || !current_canvas || current_canvas.no_save)
@@ -681,14 +681,14 @@ CAPABILITIES(/obj/structure/sign/painting)
 	VV_DROPDOWN_OPTION("removepainting", "Remove Persistent Painting")
 
 
-/obj/structure/sign/painting/proc/vv_topic_remove_painting(datum/act/op/A)
+/obj/structure/sign/painting/proc/vv_topic_remove_painting(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!persistence_id || !current_canvas)
 		to_chat(user,span_warning("This is not a persistent painting."))
 		return
 	var/md5 = md5(lowertext(current_canvas.get_data_string()))
 	var/author = current_canvas.author_ckey
-	var/list/filenames_found = list()
+	var/list/filenames_found /*: list(text) */ = list()
 	for(var/list/entry in persistence_all_paintings())
 		if(entry["md5"] == md5)
 			filenames_found += "data/persistent/paintings/[entry["persistence_id"]]/[entry["md5"]].png"

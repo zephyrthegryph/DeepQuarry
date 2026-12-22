@@ -14,16 +14,16 @@
 	stacks = MODIFIER_STACK_FORBID
 	on_expired_text = span_danger("You feel a burning sensation flowing through your veins!")
 
-/datum/body_effect/delayed_toxin_sting/on_end(mob/living/L, expired)
+/datum/body_effect/delayed_toxin_sting/on_end(mob/living/L, expired as num)
 	L.injure(INJURY_TOXIN, rand(20, 30))
 
-/datum/body_effect/delayed_toxin_sting/strong/on_end(mob/living/L, expired)
+/datum/body_effect/delayed_toxin_sting/strong/on_end(mob/living/L, expired as num)
 	L.injure(INJURY_TOXIN, rand(40, 60))
 
-/mob/proc/changeling_delayed_toxic_sting()
+/mob/proc/changeling_delayed_toxic_sting() as num
 	return changeling_delayed_toxic_sting_stage()
 
-/mob/proc/changeling_delayed_toxic_sting_stage(mob/living/carbon/selected_target)
+/mob/proc/changeling_delayed_toxic_sting_stage(mob/living/carbon/selected_target) as num
 
 	var/mob/living/carbon/T = changeling_sting(20, PROC_REF(changeling_delayed_toxic_sting_target_answered), selected_target)
 	var/datum/changeling/comp = is_changeling(src)
@@ -41,7 +41,7 @@
 	feedback_add_details("changeling_powers","DTS")
 	return 1
 
-/mob/proc/changeling_delayed_toxic_sting_target_answered(datum/act/request/A)
+/mob/proc/changeling_delayed_toxic_sting_target_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	changeling_delayed_toxic_sting_stage(A.answer.value)

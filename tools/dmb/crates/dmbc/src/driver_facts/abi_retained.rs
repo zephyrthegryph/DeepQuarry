@@ -274,7 +274,6 @@ pub(in crate::driver_facts) fn remember_rows(
         );
         return;
     };
-    let capture = capture.lock().unwrap_or_else(|error| error.into_inner());
     let entries = inputs.graph.entries();
     let (mut kept, mut entered, mut not_held) = (0usize, 0usize, 0usize);
     let mut rows = Vec::with_capacity(entries.len());
@@ -292,7 +291,7 @@ pub(in crate::driver_facts) fn remember_rows(
             continue;
         }
         let identity = unit_identity(meaning.identity);
-        let row = capture.get(&identity).and_then(|(unit, reads)| {
+        let row = capture.get(ordinal, &identity).and_then(|(unit, reads)| {
             let leaves = semantic_leaves(reads)?;
             leaves.iter().all(|address| db.leaf_held_clean(*address)).then(|| Row {
                 key: observations::locator(identity),

@@ -15,7 +15,7 @@
 		spent(src)
 	return
 
-/mob/new_player/proc/disable_lobby_browser()
+/mob/new_player/proc/disable_lobby_browser() as null
 	if(lobby_window)
 		lobby_window.unsubscribe(src)
 		lobby_window.close()

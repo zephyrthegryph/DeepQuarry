@@ -5,7 +5,7 @@
 	buttons = TRUE
 	ask_flags = ASK_CONSCIOUS
 	var/mob/living/carbon/human/target
-	var/subtle
+	var/subtle //: num|null
 
 CAPABILITIES(/datum/prompt/choice/bloodsuck)
 	ref_one(nameof(target), /mob/living/carbon/human)

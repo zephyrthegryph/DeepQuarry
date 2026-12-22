@@ -1,3 +1,6 @@
+// The preferences loader and its session-slot fixtures use the same version.
+#define SAVEFILE_VERSION_MAX	1
+
 // Modes for parsing multilingual speech
 #define MULTILINGUAL_DEFAULT			"Default"
 #define MULTILINGUAL_SPACE				"Space"

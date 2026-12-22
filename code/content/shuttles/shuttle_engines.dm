@@ -22,7 +22,7 @@ CAPABILITIES(/obj/structure/shuttle/window)
 	setup(PROC_REF(auto_join))
 	passable(pass_flags = PASSGLASS) // movers with PASSGLASS go through (admission.md D7: the old CanPass override)
 
-/obj/structure/shuttle/window/proc/auto_join()
+/obj/structure/shuttle/window/proc/auto_join() as text
 	match_windows(NORTH, NORTH)
 	match_windows(EAST, EAST)
 	match_windows(SOUTH, SOUTH)
@@ -32,7 +32,7 @@ CAPABILITIES(/obj/structure/shuttle/window)
 
 	return icon_state
 
-/obj/structure/shuttle/window/proc/match_windows(direction, flag, mask=0)
+/obj/structure/shuttle/window/proc/match_windows(direction as num, flag as num, mask=0 as num) as null
 	var/turf/adj = get_step(src, direction)
 
 	if(istype(adj,/turf/simulated/shuttle/wall))

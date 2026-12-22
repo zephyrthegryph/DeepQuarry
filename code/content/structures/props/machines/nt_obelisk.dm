@@ -8,7 +8,7 @@
 	icon = 'icons/obj/props/decor.dmi'
 	icon_state = "nt_obelisk"
 
-/obj/structure/prop/machine/nt_obelisk/change_state(state)
+/obj/structure/prop/machine/nt_obelisk/change_state(state /*: text */)
 	. = ..()
 	switch(state)
 		if("off")

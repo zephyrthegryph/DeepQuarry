@@ -16,49 +16,49 @@
 	var/containment_move_hooks = 0 as num
 	var/atom/movable/containment_successor
 	/// Cache of the last applied appearance and derived verb decisions.
-	var/look_key
+	var/look_key //: text|null
 	/// How many looks show this atom worn or held (look.watch_worn()): while any does, every write of it is read (rx_readers()).
 	var/worn_watched = 0 as num
 	/// The dir last published to a drawn mover's look (Moved() compares it, because Move() turns a mover natively).
-	var/look_seen_dir
-	var/list/look_overlays
+	var/look_seen_dir as num|null
+	var/list/look_overlays //: list(/mutable_appearance|/image)
 	/// The last look drew underlays: the next apply takes them back before it draws its own.
 	var/look_underlays = FALSE as num
-	var/list/refresh_hidden_verbs
-	var/list/refresh_granted_verbs
+	var/list/refresh_hidden_verbs //: list(text)
+	var/list/refresh_granted_verbs //: list(text)
 	var/refresh_swept = FALSE as num
 	var/look_set_bits = 0 as num
-	var/list/look_filters
+	var/list/look_filters //: list(/dm_filter)
 	/// The slots of the shared visuals this draw put in vis_contents (slot_datums() reads them back).
-	var/list/look_vis
+	var/list/look_vis //: list(null|num)
 	/// kind -> what -> source -> count (rx_ledger_*).
-	var/list/ledger
+	var/list/ledger //: list(list(num|text|path|/datum))
 	/// /datum/rx_listener records observing THIS datum.
-	var/list/listeners
+	var/list/listeners //: list(/datum/rx_listener)
 	/// /datum/rx_listener records where this datum is the listener.
-	var/list/listening
+	var/list/listening //: list(/datum/rx_listener)
 	/// key -> number of dynamic change/cross observers reading it (READERS).
-	var/list/observed
+	var/list/observed //: list(text = num)
 	/// notice type -> number of dynamic observers wanting it (WANTS).
-	var/list/notice_types
+	var/list/notice_types //: list(path = num)
 	/// on_cross read -> the last band delivered.
-	var/list/bands
+	var/list/bands //: list(text = num)
 	/// urgent on_cross reaction sig -> list(band, previous_band) waiting for its work item's run (work.dm).
-	var/list/cross_pending
+	var/list/cross_pending //: list(text = list(num|text|path|/datum))
 	/// on_change(at_most =): reaction sig -> when it was last delivered (the scheduler's clock).
-	var/list/at_most_last
+	var/list/at_most_last //: list(text = null|num)
 	/// on_change(at_most =): reaction sig -> the keys held until its window ends.
-	var/list/at_most_held
+	var/list/at_most_held //: list(text = list(num|text|path|/datum))
 	/// Silent construction (refresh.dm): held record key ("rx", or the var of the atom that owns it) -> the var names written under the atom's
 	/// construction, published once at its birth.
-	var/list/construction_held
+	var/list/construction_held //: list(text = list(num|text|path|/datum))
 
 /datum
 	/// The reaction layer's per-datum state, or null (see /datum/rx_state).
 	var/tmp/datum/rx_state/rx
 
 /// D's reaction state, made when first needed.
-/proc/rx_of(datum/D)
+/proc/rx_of(datum/D) as /datum/rx_state
 	RETURN_TYPE(/datum/rx_state)
 	if(!D.rx)
 		// ALLOW(ownership): flyweight or pooled framework bookkeeping: the framework is the accessor, not a holder of a relation
@@ -66,18 +66,18 @@
 	return D.rx
 
 /// The relation key a ledger kind publishes on its holder (and "<key>_of" on the partner it names).
-GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener", "rel_member", null, "rel_contained"))
+GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener", "rel_member", null, "rel_contained")) //: list(null|text)
 
 // ---------------------------------------------------------------- READERS
 
 /// TRUE when a static reaction of E's type, a generated / derived() read, a dynamic observer or a draw that shows E worn or held reads `key`.
 /// The static tables are consulted only for the classes the reader plan says may read `key` (`bits`, plan_reader_bits(), plan.dm); the dynamic
 /// readers (observe(), a pending operation, a worn watch) are per entity and always asked.
-/proc/rx_readers(datum/E, key, bits)
+/proc/rx_readers(datum/E, key as text, bits as num) as num
 	if(isnull(bits))
 		bits = plan_reader_bits(key, E.type)
 	if(bits & PLAN_READ_REACT)
-		var/datum/rx_table/T = GLOB.rx_tables?[E.type]
+		var/datum/rx_table/T /*: /datum/rx_table|num */ = GLOB.rx_tables?[E.type]
 		if(isnull(T))
 			T = rx_table_build(E)
 		if(T && T.read_keys[key])
@@ -97,13 +97,13 @@ GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener
 
 /// The tracked var `var_name` of E state_changed (TRACKED setters, a hand-written SETTER): its key is published when
 /// someone reads it (READERS) and the outputs that read it re-derive (state_changed(), refresh.dm). No channel is raised.
-/proc/tracked_changed(datum/E, var_name)
+/proc/tracked_changed(datum/E, var_name as text) as null
 	READS_FROM()
 	state_changed(E, 0, var_name)
 
 /// A pending operation watching (E, key) counts as a dynamic reader of it while it waits (delta +1 / -1), so
 /// publish_change() is called for it and reaches op_reads_changed(). Same table observe() counts in.
-/proc/rx_watch_adjust(datum/E, key, delta)
+/proc/rx_watch_adjust(datum/E, key as text, delta as num) as null
 	var/datum/rx_state/S = E.rx
 	if(!S)
 		if(delta < 0)
@@ -115,7 +115,8 @@ GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener
 	if(n > 0)
 		S.observed[key] = n
 	else
-		S.observed -= key
+		if(S.observed)
+			S.observed -= key
 	if(!length(S.observed))
 		S.observed = null
 	hop_readers_changed(key)
@@ -124,19 +125,22 @@ GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener
  * `key` of `E` changed. Delivers to the type's on_change / on_cross reactions and to observe()rs of the key
  * (coalesced: a handler runs once per drain however many of its reads changed; see rx_drain()).
  */
-/proc/publish_change(datum/E, key, bits)
+/proc/publish_change(datum/E, key as text, bits /*: num */) as null
 	if(!E || QDELING(E) || !islist(GLOB?.rx_tables))
 		return
 	if(isnull(bits))
 		bits = plan_reader_bits(key, E.type)
-	lookup_reads_published(E, key)
-	var/datum/rx_table/T
+	// Lookup bindings register every text key through rx_watch_adjust().
+	// Skip building a REF-based index string for unobserved publications.
+	if(istext(key) && E.rx?.observed?[key])
+		lookup_reads_published(E, key)
+	var/datum/rx_table/T /*: /datum/rx_table|num */
 	if(bits & PLAN_READ_REACT)
 		T = GLOB.rx_tables[E.type]
 		if(isnull(T))
 			T = rx_table_build(E)
 	if(T)
-		var/list/hits = T.by_key[key]
+		var/list/hits /*: list(/datum/reaction) */ = T.by_key[key]
 		for(var/datum/reaction/R as anything in hits)
 			if((R.when || R.when_proc) && !rx_when_holds(E, R))
 				continue // its gate excludes this holder now: nothing is queued
@@ -166,7 +170,7 @@ GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener
 		seq_publish(E, key)
 
 /// A reaction_on_change() gate: its var (when =) truthy on `E`, or its proc (when_proc =) on `E` answering TRUE.
-/proc/rx_when_holds(datum/E, datum/reaction/R)
+/proc/rx_when_holds(datum/E, datum/reaction/R) as num
 	if(R.when)
 		return !!E.get_var_by_name(R.when)
 	return !!PLANNED_CALL(E, R.when_proc)() // reaction_on_change()'s proc-ref slot `when_proc`
@@ -175,7 +179,7 @@ GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener
 
 /// Adds `source` as a holder of `what` under `kind` on `holder`, n times. Returns TRUE when `what` was not
 /// present before (its first source). Publishes both ends.
-/proc/rx_ledger_add(datum/holder, kind, what, source, n = 1 as num)
+/proc/rx_ledger_add(datum/holder, kind as num, what, source as text, n = 1 as num) as num
 	if(isnum(what))
 		what = "[what]" // a number would index the list, not key it
 	if(isnum(source))
@@ -198,12 +202,12 @@ GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener
 		rx_ledger_publish(holder, kind, what)
 
 /// Removes n counts of `source` from `what`. Returns TRUE when `what` has no source left (it is gone).
-/proc/rx_ledger_remove(datum/holder, kind, what, source, n = 1 as num)
+/proc/rx_ledger_remove(datum/holder, kind as num, what, source as text, n = 1 as num) as num
 	if(isnum(what))
 		what = "[what]"
 	if(isnum(source))
 		source = "[source]"
-	var/list/whats = holder.rx?.ledger?["[kind]"]
+	var/list/whats /*: list(/datum|num|path|text) */ = holder.rx?.ledger?["[kind]"]
 	var/list/sources = whats?[what]
 	if(!sources || !sources[source])
 		return FALSE
@@ -216,25 +220,26 @@ GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener
 		return FALSE
 	whats -= what
 	if(!length(whats))
-		holder.rx.ledger -= "[kind]"
+		if(holder.rx.ledger)
+			holder.rx.ledger -= "[kind]"
 	rx_ledger_publish(holder, kind, what)
 	return TRUE
 
 /// TRUE while any source holds `what` under `kind` on `holder`.
-/proc/rx_ledger_has(datum/holder, kind, what)
+/proc/rx_ledger_has(datum/holder, kind as num, what) as num
 	if(isnum(what))
 		what = "[what]"
 	return !!holder.rx?.ledger?["[kind]"]?[what]
 
 /// The sources holding `what` (a fresh list).
-/proc/rx_ledger_sources(datum/holder, kind, what)
+/proc/rx_ledger_sources(datum/holder, kind, what) as /list /*returns: list(/datum|num|text|path)*/
 	if(isnum(what))
 		what = "[what]"
 	var/list/sources = holder.rx?.ledger?["[kind]"]?[what]
 	return sources ? sources.Copy() : list()
 
 /// A relation write publishes the holder's key, and the partner's when `what` is a datum.
-/proc/rx_ledger_publish(datum/holder, kind, what)
+/proc/rx_ledger_publish(datum/holder, kind as num, what) as null
 	var/key = GLOB.rx_kind_keys[kind]
 	if(!key)
 		return
@@ -254,7 +259,7 @@ GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener
  * deciseconds of target's clock when given, else until revoke(). The grant is present while any source
  * holds it. Returns TRUE when it was not present before.
  */
-/proc/legacy_grant(datum/target, what, source = "grant" as text, duration)
+/proc/legacy_grant(datum/target, what, source = "grant" as text, duration as num) as num
 	if(!target || (isdatum(target) && QDELING(target)))
 		return FALSE
 	. = rx_ledger_add(target, RELK_GRANT, what, source)
@@ -262,17 +267,17 @@ GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener
 		after(target, duration, GLOBAL_PROC_REF(rx_grant_expire), key = "grant:[what]:[source]", with = list(target, what, source), keeps_dead = TRUE)
 
 /// Withdraws `source`'s hold on `what`. Returns TRUE when the grant is gone (no source left).
-/proc/legacy_revoke(datum/target, what, source = "grant" as text)
+/proc/legacy_revoke(datum/target, what, source = "grant" as text) as num
 	if(!target)
 		return FALSE
 	return rx_ledger_remove(target, RELK_GRANT, what, source)
 
-/proc/rx_grant_expire(datum/target, what, source)
+/proc/rx_grant_expire(datum/target, what, source as text) as null
 	if(target && !QDELETED(target))
 		legacy_revoke(target, what, source)
 
 /// TRUE while `what` is granted to `target` by any source.
-/proc/legacy_granted(datum/target, what)
+/proc/legacy_granted(datum/target, what) as num
 	return rx_ledger_has(target, RELK_GRANT, what)
 
 // ---------------------------------------------------------------- membership
@@ -283,7 +288,7 @@ GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener
 // system, rel_member_of on the member) and run the system's on_join() / on_leave() hook.
 
 /// The membership key of `system`: a /datum/system stands for its type, anything else for itself.
-/proc/member_key(system)
+/proc/member_key(system /*: /datum|path|text */) /*returns: param(system)|path*/
 	if(istype(system, /datum/system))
 		var/datum/system/S = system
 		return S.type
@@ -292,7 +297,7 @@ GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener
 /// `E` joins `system` (a /datum/system, its type, a capability type, or any datum used as a system), held by
 /// `source` (a capability key, a datum, text), optionally under `role` (indexed for members_of(system, role)).
 /// Returns TRUE on first membership.
-/proc/join(system, datum/E, source = "join" as text, role = null)
+/proc/join(system /*: /datum|path|text */, datum/E, source /*: /datum|path|text */ = "join", role = null as text) as num
 	if(!system || !E || QDELING(E))
 		return FALSE
 	var/datum/owner = rx_member_owner(system)
@@ -312,7 +317,7 @@ GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener
 		S.on_join(E)
 
 /// `source` withdraws E from system (`all`: every source). Returns TRUE when E is no longer a member.
-/proc/leave(system, datum/E, source = "join" as text, all = FALSE as num)
+/proc/leave(system /*: /datum|path|text */, datum/E, source /*: /datum|path|text */ = "join", all = FALSE as num) as num
 	if(!system || !E)
 		return FALSE
 	. = member_leave(system, E, source, all)
@@ -327,7 +332,7 @@ GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener
 
 /// The datum a membership key stands for, when there is one: the system itself, the registered singleton of a
 /// /datum/system type, or the datum used as a system. A capability type has none.
-/proc/rx_member_owner(system) as /datum
+/proc/rx_member_owner(system /*: /datum|path|text */) as /datum
 	if(isdatum(system))
 		return system
 	if(ispath(system, /datum/system))
@@ -335,14 +340,14 @@ GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener
 	return null
 
 /// TRUE when `E` is a member of `system` through any source.
-/proc/is_member(system, datum/E)
+/proc/is_member(system, datum/E) as num
 	return member_is(system, E)
 
 // ---------------------------------------------------------------- teardown
 
 /// Phase 4 of a datum's destruction (own_teardown): every listener record it is an end of goes, it leaves
 /// every system it joined, and its ledger is dropped. Both ends are cleaned, so nothing keeps it alive.
-/proc/rx_teardown(datum/D)
+/proc/rx_teardown(datum/D) as null
 	lookup_reads_source_gone(D)
 	var/datum/type_table/engine_table = type_table_cache()[D.type]
 	if(engine_table?.hook_flags & ENGINE_HOOK_DESTROY)
@@ -361,17 +366,42 @@ GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener
 		look_worn_release(D) // a look that dies shows nothing worn or held any more; a draw that showed nothing still watched (look_key is null then)
 	if(S.every_hop_on)
 		every_hop_forget(D)
+	// ALLOW(ownership): flyweight or pooled framework bookkeeping: the framework is the accessor, not a holder of a relation
+	D.rx = null
+	rx_state_end(S)
+
+/// The part of rx_teardown() that needs only the state: its listeners leave, its relations clear, and the slot it took (its relations)
+/// is released, or the slot table would keep it alive. A queued change for its owner is not removed: the next rx_drain() skips any entry
+/// whose handle no longer resolves (delivery.dm), which drops it. rx_teardown() ends a destroyed datum's state here, and a bulk retirement
+/// the state of a datum it took without a teardown (rx_forget_retired()).
+/proc/rx_state_end(datum/rx_state/S) as null
 	for(var/datum/rx_listener/L as anything in S.listeners?.Copy())
 		rx_listener_remove(L)
 	for(var/datum/rx_listener/L as anything in S.listening?.Copy())
 		rx_listener_remove(L)
-	// A queued change for D is not removed here: the next rx_drain() skips any entry whose handle no longer resolves (delivery.dm), which drops it.
+	if(S.reservations)
+		rel_clear(S, nameof(S.reservations))
 	if(S.lookup_scope)
 		rel_clear(S, nameof(S.lookup_scope))
 	if(S.containment_ledger)
 		rel_clear(S, nameof(S.containment_ledger))
-	// ALLOW(ownership): flyweight or pooled framework bookkeeping: the framework is the accessor, not a holder of a relation
-	D.rx = null
-	// The state is dead and nothing names it any more: the slot it took (its relations) goes with it, or the slot table would keep it alive.
 	if(S.handle_slot)
 		slot_release(S)
+
+/// A bulk retirement took `S`'s owner without a teardown (expedition region_retire_accepted(): the runtime hands out the states its retired
+/// datums named through `rx`, which only a state's owner does). Its activations went with the level (a retired reference reads null), and
+/// the state ends as rx_teardown() ends it: listeners leave, relations clear, its slot is released.
+/// Returns how many of its activations were still live (outside the level; traced by the caller's log, dropped with the state).
+/proc/rx_forget_retired(datum/rx_state/S) as num
+	. = 0
+	for(var/datum/activation/A as anything in S.activations)
+		if(A && !QDELETED(A))
+			.++
+	// The activations retired with their holder (a retired reference reads null): nothing is left to deactivate, only the lists to drop.
+	S.activations = null
+	if(S.sourced)
+		rel_clear(S, nameof(S.sourced))
+	S.rel_scopes = null
+	S.op_dispatch_memo = null
+	S.op_provider_memo = null
+	rx_state_end(S)

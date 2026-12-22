@@ -12,7 +12,7 @@
 	var/enabled = TRUE as num
 
 	// What departments the event attached might affect.
-	var/list/departments
+	var/list/departments //: list(text)
 
 	// A guess on how disruptive to a round the event might be. If the action is chosen, the GM's
 	// 'danger' score is increased by this number.
@@ -42,14 +42,14 @@
 
 
 // Called by the GM system to actually start an event.
-/datum/event2/meta/proc/make_event()
+/datum/event2/meta/proc/make_event() as /datum/event2/event
 	var/datum/event2/event/E = new event_type()
 	E.execute()
 	return E
 
 // Returns a TRUE or FALSE for if the GM system should be able to pick this event.
 // Can be extended to check for more than just `enabled` later.
-/datum/event2/meta/proc/can_pick()
+/datum/event2/meta/proc/can_pick() as num
 	return enabled
 
 /*
@@ -58,7 +58,7 @@
 
 // Returns a number that determines how likely it is for the event to be picked over others.
 // Individual events should override this for their own weights.
-/datum/event2/meta/proc/get_weight()
+/datum/event2/meta/proc/get_weight() as num
 	return 0
 
 
@@ -67,17 +67,17 @@ CAPABILITIES(/datum/event2/meta)
 	op("force", topic("force"), needs(req_rights(R_ADMIN|R_EVENT|R_DEBUG)), then(PROC_REF(topic_force)))
 	op("toggle", topic("toggle"), needs(req_rights(R_ADMIN|R_EVENT|R_DEBUG)), then(PROC_REF(topic_toggle)))
 
-/datum/event2/meta/proc/topic_force(datum/act/op/A)
+/datum/event2/meta/proc/topic_force(datum/act/op/A) as num
 	var/mob/user = A.actor
 	// SSevent_ticker.start_event(event_type) // We don't use SSgame_master yet.
 	message_admins("Event '[name]' was forced by [user.key].")
 	return TRUE
 
-/datum/event2/meta/proc/topic_toggle(datum/act/op/A)
+/datum/event2/meta/proc/topic_toggle(datum/act/op/A) as num
 	var/mob/user = A.actor
 	enabled = !enabled
 	message_admins("Event '[name]' was toggled [enabled ? "on" : "off"] by [user.key].")
 	return TRUE
 
-/datum/event2/meta/proc/build_departments()
+/datum/event2/meta/proc/build_departments() as /list /*returns: list(text)*/
 	return list(DEPARTMENT_EVERYONE)

@@ -16,7 +16,7 @@
 	// Slime evens to 3 due to the fact they are considered 'small' for flaps.
 	species_strength = alist(IS_SKRELL = 1.2, IS_SLIME = 6)
 
-/datum/reagent/ethanol/bookwyrm/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/ethanol/bookwyrm/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	var/threshold = species_mult(M)
 
 	var/effective_dose = felt_dose()

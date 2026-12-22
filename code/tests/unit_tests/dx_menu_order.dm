@@ -10,7 +10,7 @@
 // The test asserts click and menu. A scenario whose three strings are empty is not listed; the test counts them, so an op appearing where none was fails too.
 
 /// The holders whose ops lost a priority(above(...)).
-/proc/dx_menu_order_holders()
+/proc/dx_menu_order_holders() as /list
 	return list(
 		/obj/machinery/door/airlock, /obj/structure/firedoor_assembly, /obj/structure/door_assembly,
 		/obj/item/reagent_containers/glass/paint, /obj/item/storage/backpack/holding, /obj/item/storage/backpack/holding/duffle,
@@ -20,13 +20,13 @@
 		/obj/machinery/vending, /mob/living/bot/floorbot, /mob/living/bot/medbot, /obj/machinery/power/apc, /obj/structure/table)
 
 /// What each holder is touched with.
-/proc/dx_menu_order_helds()
+/proc/dx_menu_order_helds() as /list
 	return list(
 		null, /obj/item/tool/crowbar, /obj/item/weldingtool, /obj/item/tool/screwdriver, /obj/item/tool/wirecutters, /obj/item/pen,
 		/obj/item/reagent_containers/glass/beaker, /obj/item/flame/match, /obj/item/melee/energy/blade, /obj/item/lightreplacer,
 		/obj/item/stack/tile/floor, /obj/item/storage/backpack/holding, /obj/item/robot_parts/l_arm, /mob/living/carbon/human)
 
-/proc/dx_menu_order_keys(list/cands)
+/proc/dx_menu_order_keys(list/cands /*: list(/datum/op_cand) */) as text
 	var/list/keys = list()
 	for(var/datum/op_cand/C as anything in cands)
 		keys += C.oplan.key
@@ -34,7 +34,7 @@
 
 /// The three strings of one scenario, joined with " | ". Only capture and mismatches need the diagnostic all-order sort.
 /// A mob is a held-side provider only on a drag (kernel/inbox.dm): its scenario is the drag of it onto the target, which has no menu.
-/proc/dx_menu_order_line(mob/living/carbon/human/H, atom/target, atom/movable/held, expected = null, capture = TRUE)
+/proc/dx_menu_order_line(mob/living/carbon/human/H, atom/target, atom/movable/held, expected = null as text, capture = TRUE as num) as text
 	var/drag = ismob(held)
 	var/datum/op_resolution/R = op_resolve(H, target, held, ORIGIN_CLICK, AUTH_PHYSICAL, drag ? GESTURE_DRAG : GESTURE_CLICK, null, TRUE)
 	// Joining the unsorted candidates preserves the old empty-scenario classification without a third sort.
@@ -57,7 +57,7 @@
 
 /// The part of a scenario line a player sees: the click survivors and the menu. The "all" part also lists ops that cannot answer the input (a
 /// held storage's put_in beside a target storage's), so it is recorded for diagnosis but not asserted.
-/proc/dx_menu_order_answered(line)
+/proc/dx_menu_order_answered(line as text) as text
 	var/first = findtext(line, " | ")
 	return copytext(line, first + 3)
 
@@ -127,7 +127,7 @@
 /// The order of a type's own ops with every gate ignored (one target-side candidate per binding at its op's tier, in declaration order), as the
 /// click sort puts them: a string of keys. Only types that carry something the default precedence orders (a construction step, the maintenance
 /// access, two item inputs where one is the narrower) or a relative priority are listed, so the table is the whole set the default can move.
-/proc/dx_menu_order_static(type, force = FALSE)
+/proc/dx_menu_order_static(type /*: path */, force = FALSE as num) as text
 	var/datum/type_table/T = table_of_type(type)
 	if(!T)
 		return null

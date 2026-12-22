@@ -20,11 +20,11 @@
 	var/enabled = TRUE
 	var/crash_on_tick = FALSE
 	var/native = 0
-/datum/engine_test_entity/proc/inline_tick(dt)
+/datum/engine_test_entity/proc/inline_tick(dt as num) as null
 	ticks++
 	LAZYADD(dts, dt)
 
-/datum/engine_test_entity/proc/inline_react(changes)
+/datum/engine_test_entity/proc/inline_react(changes as num) as null
 	wakes++
 	last_changes = changes
 
@@ -48,10 +48,10 @@
 			qdel(D)
 	scheduler_test_end()
 
-/datum/unit_test/engine/proc/run_engine(list/made)
+/datum/unit_test/engine/proc/run_engine(list/made /*: list(/datum) */) as null
 	return
 
-/datum/unit_test/engine/proc/entity(list/made, path = /datum/engine_test_entity)
+/datum/unit_test/engine/proc/entity(list/made /*: list(/datum) */, path /*: path */ = /datum/engine_test_entity) as /datum/engine_test_entity
 	var/datum/engine_test_entity/E = new path
 	made += E
 	return E
@@ -79,7 +79,7 @@
 
 /datum/unit_test/engine/dt_helpers
 
-/datum/unit_test/engine/dt_helpers/run_engine(list/made)
+/datum/unit_test/engine/dt_helpers/run_engine(list/made /*: list(/datum) */)
 	var/one = approach(0, 10, 0.5, 2)
 	var/two = approach(approach(0, 10, 0.5, 1), 10, 0.5, 1)
 	TEST_ASSERT(abs(one - two) < 0.0001, "approach() is dt-exact")

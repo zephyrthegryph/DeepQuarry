@@ -1,8 +1,8 @@
 /// Keep the actual ignition effect while recording the actor at its boundary.
 /obj/item/flame/candle/interim_actor_probe
-	var/light_actor_ref
+	var/light_actor_ref //: text|null
 
-/obj/item/flame/candle/interim_actor_probe/light(flavor_text, mob/user)
+/obj/item/flame/candle/interim_actor_probe/light(flavor_text as text, mob/user)
 	light_actor_ref = user ? REF(user) : null
 	return ..(flavor_text, user)
 

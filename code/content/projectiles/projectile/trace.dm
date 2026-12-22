@@ -1,6 +1,6 @@
 // Helper proc to check if you can hit them or not.
 // Will return a list of hit mobs/objects.
-/proc/check_trajectory(atom/target as mob|obj, atom/firer as mob|obj, pass_flags=PASSTABLE|PASSGLASS|PASSGRILLE as num, flags=null as num)
+/proc/check_trajectory(atom/target as mob|obj, atom/firer as mob|obj, pass_flags=PASSTABLE|PASSGLASS|PASSGRILLE as num, flags=null as num) /*returns: num|list(/atom)*/
 	if(!istype(target) || !istype(firer))
 		return 0
 
@@ -13,7 +13,7 @@
 
 	return trace.launch_projectile(target) //Test it!
 
-/obj/item/projectile/proc/_check_fire(atom/target as mob, mob/living/user as mob)  //Checks if you can hit them or not.
+/obj/item/projectile/proc/_check_fire(atom/target as mob, mob/living/user as mob) as num  //Checks if you can hit them or not.
 	if(target in check_trajectory(target, user, pass_flags, flags))
 		return TRUE
 	return FALSE
@@ -25,7 +25,7 @@
 	nodamage = TRUE
 	damage = 0
 	bump_targets = FALSE
-	var/list/hit
+	var/list/hit //: list(/atom)
 
 /obj/item/projectile/test/process_hitscan()
 	. = ..()
@@ -43,12 +43,16 @@
 			rel_add(src, nameof(hit), M)
 	return ..()
 
-/obj/item/projectile/test/fire(angle, atom/direct_target)
-	. = ..()
-	if(direct_target)
-		if(direct_target != src)
-			rel_add(src, nameof(hit), direct_target)
-		. = hit || list()
+/obj/item/projectile/test/fire(angle as num, atom/direct_target)
+	if(!direct_target)
+		return ..()
+	// The parent consumes this temporary object. Return a detached result
+	// without creating a relation on an owner that has entered teardown.
+	var/list/result /*: list(/atom) */ = hit?.Copy() || list()
+	if(direct_target != src)
+		result |= direct_target
+	..()
+	return result
 
 
 /obj/item/projectile/test/attack_mob()

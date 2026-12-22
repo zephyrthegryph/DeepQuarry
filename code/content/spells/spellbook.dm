@@ -5,7 +5,7 @@
 	icon_state ="spellbook"
 	w_class = ITEMSIZE_SMALL
 	var/uses = 5 as num
-	var/temp = null
+	var/temp = null //: num|text|null
 	var/max_uses = 5 as num
 	var/op = 1 as num
 
@@ -15,7 +15,7 @@
 // attack_self moved to code/modules/spells/spellbook_panel.dm so it opens via structured TGUI.
 
 /// The panel's "choose" action: learns, upgrades or buys `spell_choice`.
-/obj/item/spellbook/proc/choose_spell(mob/user, spell_choice)
+/obj/item/spellbook/proc/choose_spell(mob/user, spell_choice as text) as null
 	if(!ishuman(user) || !istext(spell_choice))
 		return
 	var/mob/living/carbon/human/H = user
@@ -149,7 +149,7 @@
 //Single Use Spellbooks//
 
 /obj/item/spellbook/oneuse
-	var/spell = /datum/spell/targeted/projectile/magic_missile //just a placeholder to avoid runtimes if someone spawned the generic
+	var/spell = /datum/spell/targeted/projectile/magic_missile /* just a placeholder to avoid runtimes if someone spawned the generic */ //: path|null
 	var/spellname = "sandbox" as text
 	var/used = 0 as num
 	name = "spellbook of "
@@ -158,7 +158,7 @@
 	desc = "This template spellbook was never meant for the eyes of man..."
 	special_handling = TRUE
 
-/obj/item/spellbook/oneuse/proc/append_spell_name()
+/obj/item/spellbook/oneuse/proc/append_spell_name() as null
 	name += spellname
 
 CAPABILITIES(/obj/item/spellbook/oneuse)
@@ -167,7 +167,7 @@ CAPABILITIES(/obj/item/spellbook/oneuse)
 	op("pass", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Interaction pass"), passes())
 
 /// Old attack_self: learn the book's one spell.
-/obj/item/spellbook/oneuse/proc/interaction_learn_spell(datum/act/op/A)
+/obj/item/spellbook/oneuse/proc/interaction_learn_spell(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/datum/spell/S = new spell(user)
 	for(var/datum/spell/knownspell in user.spell_list)
@@ -187,10 +187,10 @@ CAPABILITIES(/obj/item/spellbook/oneuse)
 		add_attack_logs(user, src, "learned the spell [spellname] ([S]).")
 		onlearned(user)
 
-/obj/item/spellbook/oneuse/proc/recoil(mob/user as mob)
+/obj/item/spellbook/oneuse/proc/recoil(mob/user as mob) as null
 	user.visible_message(span_warning("[src] glows in a black light!"))
 
-/obj/item/spellbook/oneuse/proc/onlearned(mob/user as mob)
+/obj/item/spellbook/oneuse/proc/onlearned(mob/user as mob) as null
 	used = 1
 	user.visible_message(span_warning("[src] glows dark for a second!"))
 

@@ -8,7 +8,7 @@ ADMIN_VERB(secrets, R_HOLDER, "Secrets", "Abuse harder than you ever have before
 	var/is_debugger = FALSE as num
 	var/is_funmin = FALSE as num
 
-/datum/secrets_menu/New(user)//user can either be a client or a mob due to byondcode(tm)
+/datum/secrets_menu/New(user /*: /client|/mob */)//user can either be a client or a mob due to byondcode(tm)
 	if (istype(user, /client))
 		var/client/user_client = user
 		rel_set(src, nameof(holder), user_client) //if its a client, assign it to holder
@@ -68,19 +68,19 @@ CAPABILITIES(/datum/secrets_menu)
 	ref_one(nameof(holder))
 
 /datum/secrets_menu/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = num) */ = list()
 	data["is_debugger"] = is_debugger
 	data["is_funmin"] = is_funmin
 	return data
 
 #define HIGHLANDER_DELAY_TEXT "40 seconds (crush the hope of a normal shift)"
-/datum/secrets_menu/proc/ui_gate(datum/act/op/A)
+/datum/secrets_menu/proc/ui_gate(datum/act/op/A) as num
 	var/action = A.window_action()
 	if((action != "admin_log" && action != "show_admins") && !admin_can(A.actor?.client, R_ADMIN))
 		return FALSE
 	return TRUE
 
-/datum/secrets_menu/proc/ui_act_admin_log(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_admin_log(datum/act/op/A) as num
 	var/action = A.window_action()
 	if(!ui_gate(A))
 		return FALSE
@@ -92,7 +92,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_dialog_log(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_dialog_log(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/action = A.window_action()
 	if(!ui_gate(A))
@@ -101,13 +101,13 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_show_admins(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_show_admins(datum/act/op/A) as num
 	var/action = A.window_action()
 	if(!ui_gate(A))
 		return FALSE
 	// structured TGUI AdminReport with typed table.
 	if(GLOB.admin_datums)
-		var/list/rows = list()
+		var/list/rows /*: list(list(null|text)) */ = list()
 		for(var/ckey in GLOB.admin_datums)
 			var/datum/admins/D = GLOB.admin_datums[ckey]
 			rows += list(list("[ckey]", D.rank_names()))
@@ -115,7 +115,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_show_traitors_and_objectives(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_show_traitors_and_objectives(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/action = A.window_action()
 	if(!ui_gate(A))
@@ -124,7 +124,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_show_game_mode(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_show_game_mode(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	if (ticker_mode()) tgui_alert_async(holder(), "The game mode is [ticker_mode().name]")
@@ -137,7 +137,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: show_game_mode.")
 
-/datum/secrets_menu/proc/ui_act_list_bombers(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_list_bombers(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/action = A.window_action()
 	if(!ui_gate(A))
@@ -146,7 +146,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_list_signalers(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_list_signalers(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/action = A.window_action()
 	if(!ui_gate(A))
@@ -155,7 +155,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_list_lawchanges(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_list_lawchanges(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/action = A.window_action()
 	if(!ui_gate(A))
@@ -164,7 +164,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_showailaws(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_showailaws(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/action = A.window_action()
 	if(!ui_gate(A))
@@ -173,7 +173,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_manifest(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_manifest(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/action = A.window_action()
 	if(!ui_gate(A))
@@ -182,7 +182,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_dna(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_dna(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/action = A.window_action()
 	if(!ui_gate(A))
@@ -191,7 +191,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_fingerprints(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_fingerprints(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/action = A.window_action()
 	if(!ui_gate(A))
@@ -200,7 +200,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_prison_warp(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_prison_warp(datum/act/op/A) as num
 	var/action = A.window_action()
 	if(!ui_gate(A))
 		return FALSE
@@ -235,7 +235,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_night_shift_set(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_night_shift_set(datum/act/op/A) as num
 	var/action = A.window_action()
 	if(!ui_gate(A))
 		return FALSE
@@ -256,7 +256,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_trigger_xenomorph_infestation(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_trigger_xenomorph_infestation(datum/act/op/A) as num
 	var/action = A.window_action()
 	if(!ui_gate(A))
 		return FALSE
@@ -264,7 +264,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_trigger_cortical_borer_infestation(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_trigger_cortical_borer_infestation(datum/act/op/A) as num
 	var/action = A.window_action()
 	if(!ui_gate(A))
 		return FALSE
@@ -272,10 +272,10 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_jump_shuttle_a2_choices(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_jump_shuttle_a2_choices(datum/act/op/A) as /list /*returns: list(text = /datum/shuttle)*/
 	return shuttles_shuttles()
 
-/datum/secrets_menu/proc/ui_act_jump_shuttle(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_jump_shuttle(datum/act/op/A) as num
 	var/action = A.window_action()
 	if(!ui_gate(A))
 		return FALSE
@@ -284,7 +284,7 @@ CAPABILITIES(/datum/secrets_menu)
 
 	var/datum/shuttle/S = shuttles_shuttles()[shuttle_tag]
 
-	var/list/area_choices = return_areas()
+	var/list/area_choices /*: list(text = /area) */ = return_areas()
 	var/origin_area = A.step_value("a3")
 	if(isnull(origin_area))
 		return
@@ -320,7 +320,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_launch_shuttle_forced(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_launch_shuttle_forced(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/action = A.window_action()
 	if(!ui_gate(A))
@@ -345,7 +345,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_launch_shuttle(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_launch_shuttle(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/action = A.window_action()
 	if(!ui_gate(A))
@@ -370,7 +370,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_move_shuttle(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_move_shuttle(datum/act/op/A) as num
 	var/action = A.window_action()
 	if(!ui_gate(A))
 		return FALSE
@@ -392,7 +392,7 @@ CAPABILITIES(/datum/secrets_menu)
 	var/destination_location = SSshuttles.get_landmark(destination_tag)
 	if (!destination_location) return
 
-	if(world.params[SHUTTLE_GRID_PARAMETER] == "1")
+	if(SHUTTLE_GRIDS_ENABLED)
 		if(S.moving_status != SHUTTLE_IDLE)
 			return
 		S.short_jump(destination_location)
@@ -406,12 +406,12 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_ghost_mode(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_ghost_mode(datum/act/op/A) as num
 	var/action = A.window_action()
 	if(!ui_gate(A))
 		return FALSE
-	var/list/affected_mobs = list()
-	var/list/affected_areas = list()
+	var/list/affected_mobs /*: list(/client|/mob|null) */ = list()
+	var/list/affected_areas /*: list(/area|null) */ = list()
 	for(var/mob/M in REGISTRY_MEMBERS(REGISTRY_LIVING_MOBS))
 		if(M.stat == CONSCIOUS && !(M in affected_mobs))
 			affected_mobs |= M
@@ -425,7 +425,7 @@ CAPABILITIES(/datum/secrets_menu)
 				if(4)
 					M.show_message(span_notice("You notice something moving out of the corner of your eye, but nothing is there..."), 1)
 
-			for(var/obj/W in orange(5,M))
+			for(var/obj/W in exterior_orange(5,M))
 				if(prob(25) && !W.anchored)
 					step_rand(W)
 
@@ -444,7 +444,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_paintball_mode(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_paintball_mode(datum/act/op/A) as num
 	var/action = A.window_action()
 	if(!ui_gate(A))
 		return FALSE
@@ -456,7 +456,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_power(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_power(datum/act/op/A) as num
 	var/action = A.window_action()
 	if(!ui_gate(A))
 		return FALSE
@@ -468,7 +468,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_unpower(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_unpower(datum/act/op/A) as num
 	var/action = A.window_action()
 	if(!ui_gate(A))
 		return FALSE
@@ -480,7 +480,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_quickpower(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_quickpower(datum/act/op/A) as num
 	var/action = A.window_action()
 	if(!ui_gate(A))
 		return FALSE
@@ -492,7 +492,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_gravity(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_gravity(datum/act/op/A) as num
 	var/action = A.window_action()
 	if(!ui_gate(A))
 		return FALSE
@@ -513,7 +513,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_tripleai(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_tripleai(datum/act/op/A) as num
 	var/action = A.window_action()
 	if(!ui_gate(A))
 		return FALSE
@@ -523,7 +523,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_onlyone(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_onlyone(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/action = A.window_action()
 	if(!ui_gate(A))
@@ -543,7 +543,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_blackout(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_blackout(datum/act/op/A) as num
 	var/action = A.window_action()
 	if(!ui_gate(A))
 		return FALSE
@@ -557,7 +557,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_partial_blackout(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_partial_blackout(datum/act/op/A) as num
 	var/action = A.window_action()
 	if(!ui_gate(A))
 		return FALSE
@@ -568,7 +568,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_whiteout(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_whiteout(datum/act/op/A) as num
 	var/action = A.window_action()
 	if(!ui_gate(A))
 		return FALSE
@@ -581,7 +581,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_changebombcap(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_changebombcap(datum/act/op/A) as num
 	var/action = A.window_action()
 	if(!ui_gate(A))
 		return FALSE
@@ -604,7 +604,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_alter_narsie(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_alter_narsie(datum/act/op/A) as num
 	var/action = A.window_action()
 	if(!ui_gate(A))
 		return FALSE
@@ -618,7 +618,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_remove_all_clothing(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_remove_all_clothing(datum/act/op/A) as num
 	var/action = A.window_action()
 	if(!ui_gate(A))
 		return FALSE
@@ -627,7 +627,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_remove_internal_clothing(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_remove_internal_clothing(datum/act/op/A) as num
 	var/action = A.window_action()
 	if(!ui_gate(A))
 		return FALSE
@@ -636,7 +636,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_send_strike_team(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_send_strike_team(datum/act/op/A) as num
 	var/action = A.window_action()
 	if(!ui_gate(A))
 		return FALSE
@@ -646,7 +646,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_corgie(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_corgie(datum/act/op/A) as num
 	var/action = A.window_action()
 	if(!ui_gate(A))
 		return FALSE
@@ -655,7 +655,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_monkey(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_monkey(datum/act/op/A) as num
 	var/action = A.window_action()
 	if(!ui_gate(A))
 		return FALSE
@@ -669,7 +669,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_supermatter_cascade(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_supermatter_cascade(datum/act/op/A) as num
 	var/action = A.window_action()
 	if(!ui_gate(A))
 		return FALSE
@@ -682,7 +682,7 @@ CAPABILITIES(/datum/secrets_menu)
 	if(holder())
 		log_admin("[key_name(holder())] used secret: [action].")
 
-/datum/secrets_menu/proc/ui_act_summon_narsie(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_summon_narsie(datum/act/op/A) as num
 	var/action = A.window_action()
 	if(!ui_gate(A))
 		return FALSE
@@ -694,10 +694,10 @@ CAPABILITIES(/datum/secrets_menu)
 		log_admin("[key_name(holder())] used secret: [action].")
 #undef HIGHLANDER_DELAY_TEXT
 
-/proc/chilling_wind_relight(area/A)
+/proc/chilling_wind_relight(area/A) as null
 	A.set_channels(A.power_equip, TRUE, A.power_environ)
 
-/proc/chilling_wind_stops(list/affected_mobs)
+/proc/chilling_wind_stops(list/affected_mobs /*: list(/mob) */) as null
 	for(var/mob/M in affected_mobs)
 		M.show_message(span_notice("The chilling wind suddenly stops..."), 1)
 
@@ -706,41 +706,41 @@ CAPABILITIES(/datum/secrets_menu)
 	return holder
 
 // The questions' computed fields (asks()).
-/datum/secrets_menu/proc/ui_act_jump_shuttle_a3_choices(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_jump_shuttle_a3_choices(datum/act/op/A) as /list /*returns: list(text = /area)*/
 	return return_areas()
 
-/datum/secrets_menu/proc/ui_act_jump_shuttle_a4_choices(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_jump_shuttle_a4_choices(datum/act/op/A) as /list /*returns: list(text = /area)*/
 	return return_areas()
 
-/datum/secrets_menu/proc/ui_act_jump_shuttle_a6_choices(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_jump_shuttle_a6_choices(datum/act/op/A) as /list /*returns: list(text = /area)*/
 	return return_areas()
 
-/datum/secrets_menu/proc/ui_act_launch_shuttle_forced_a8_choices(datum/act/op/A)
-	var/list/valid_shuttles = list()
+/datum/secrets_menu/proc/ui_act_launch_shuttle_forced_a8_choices(datum/act/op/A) as /list /*returns: list(text)*/
+	var/list/valid_shuttles /*: list(text) */ = list()
 	var/datum/system/shuttles/service = SSshuttles
 	for(var/shuttle_tag in service.shuttles)
 		if(istype(service.shuttles[shuttle_tag], /datum/shuttle/autodock))
 			valid_shuttles += shuttle_tag
 	return valid_shuttles
 
-/datum/secrets_menu/proc/ui_act_launch_shuttle_a9_choices(datum/act/op/A)
-	var/list/valid_shuttles = list()
+/datum/secrets_menu/proc/ui_act_launch_shuttle_a9_choices(datum/act/op/A) as /list /*returns: list(text)*/
+	var/list/valid_shuttles /*: list(text) */ = list()
 	var/datum/system/shuttles/service = SSshuttles
 	for(var/shuttle_tag in service.shuttles)
 		if(istype(service.shuttles[shuttle_tag], /datum/shuttle/autodock))
 			valid_shuttles += shuttle_tag
 	return valid_shuttles
 
-/datum/secrets_menu/proc/ui_act_move_shuttle_a11_choices(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_move_shuttle_a11_choices(datum/act/op/A) as /list /*returns: list(text = /datum/shuttle)*/
 	var/datum/system/shuttles/service = SSshuttles
 	return service.shuttles
 
-/datum/secrets_menu/proc/ui_act_move_shuttle_a12_choices(datum/act/op/A)
+/datum/secrets_menu/proc/ui_act_move_shuttle_a12_choices(datum/act/op/A) as /list /*returns: list(text)*/
 	var/datum/system/shuttles/service = SSshuttles
 	return assoc_to_keys(service.registered_shuttle_landmarks)
 
 
 
 /// The transition questions open only for a jump that has a transition area.
-/datum/secrets_menu/proc/jump_has_transition(datum/act/op/A)
+/datum/secrets_menu/proc/jump_has_transition(datum/act/op/A) as num
 	return A.step_value("a5") == "Yes"

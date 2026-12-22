@@ -2,15 +2,15 @@ GLOBAL_DATUM_INIT(default_ai_icon, /datum/ai_icon, new/datum/ai_icon/blue())
 GLOBAL_LIST_INIT_TYPED(ai_icons, /datum/ai_icon, init_subtypes(/datum/ai_icon, ai_icons))
 
 /datum/ai_icon
-	var/name
-	var/alive_icon
+	var/name as text|null
+	var/alive_icon //: text|null
 	var/alive_light = "#FFFFFF" as text
 	var/nopower_icon = "4" as text
 	var/nopower_light = "#FFFFFF" as text
 	var/dead_icon = "ai-crash" as text
 	var/dead_light = "#000099" as text
 
-/datum/ai_icon/New(name, alive_icon, nopower_icon, dead_icon, alive_light, nopower_light, dead_light)
+/datum/ai_icon/New(name as text, alive_icon as text, nopower_icon as text, dead_icon as text, alive_light as text, nopower_light as text, dead_light as text)
 	if(name)
 		src.name = name
 		src.alive_icon = alive_icon

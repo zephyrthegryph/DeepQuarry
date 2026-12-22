@@ -7,7 +7,7 @@
 	reward = 1100
 	minimum_personal_reputation = REPUTATION_NEUTRAL
 
-/datum/contract_definition/personal_outcome/security_record_suppression/configure_contract(datum/contract/personal_outcome/contract, list/context)
+/datum/contract_definition/personal_outcome/security_record_suppression/configure_contract(datum/contract/personal_outcome/contract, list/context /*: list(text = json|path|/datum) */)
 	configure_personal_outcome(contract, context, 20 MINUTES)
 	contract.personal_reputation_reward = 20
 	var/datum/contract_requirement/event_count/cleared = new(CONTRACT_EVENT_SECURITY_DISPOSITION_CHANGED, 2, null, null, TRUE, CONTRACT_EVIDENCE_SCOPE_OWNER)

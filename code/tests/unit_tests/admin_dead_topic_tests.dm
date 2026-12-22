@@ -12,14 +12,14 @@
 
 /datum/unit_test/engine/admin_dead_topic_actions
 
-/datum/unit_test/engine/admin_dead_topic_actions/proc/click(mob/actor, datum/admins/holder, key, list/values = null, authority = AUTH_ADMIN)
+/datum/unit_test/engine/admin_dead_topic_actions/proc/click(mob/actor, datum/admins/holder, key as text, list/values /*: list(text = /mob/living) */ = null, authority = AUTH_ADMIN as num) as /datum/op_result
 	var/list/arg_values = list()
 	arg_values[OP_TOPIC_HREF] = list("admin_token" = "test")
 	for(var/k in values)
 		arg_values[k] = values[k]
 	return op_perform_by_key(actor, holder, null, key, ORIGIN_UI, authority, FALSE, arg_values)
 
-/datum/unit_test/engine/admin_dead_topic_actions/run_engine(list/made)
+/datum/unit_test/engine/admin_dead_topic_actions/run_engine(list/made /*: list(/datum) */)
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
 	var/mob/living/target = allocate(/mob/living, run_loc_floor_bottom_left)
 	var/fixture_key = "admin_dead_topic_actions"

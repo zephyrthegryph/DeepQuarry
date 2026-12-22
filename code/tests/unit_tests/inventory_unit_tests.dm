@@ -4,7 +4,7 @@
 // constraints; and a conservation fuzz with a mob as the holder.
 
 /// Checks that `I` is in `M`'s slot `id` and nowhere else, per the ledger.
-/datum/unit_test/proc/assert_in_slot(mob/M, obj/item/I, id, label)
+/datum/unit_test/proc/assert_in_slot(mob/M, obj/item/I, id as text, label as text) as null
 	TEST_ASSERT_EQUAL(M.get_equipped_item(id), I, "[label]: [I] should be in [id]")
 	TEST_ASSERT_EQUAL(I.loc, M, "[label]: [I] should be inside [M]")
 	TEST_ASSERT_EQUAL(M.inventory_slot_id(I), id, "[label]: the ledger should list [I] in [id]")
@@ -352,7 +352,7 @@
 	TEST_ASSERT(moved >= 30, "the fuzz exercised real moves ([moved])")
 	TEST_ASSERT(refused >= 5, "the fuzz exercised refusals ([refused])")
 
-/datum/unit_test/inventory_conservation_fuzz/proc/inventory_fuzz_check(mob/living/carbon/human/H, list/things, label)
+/datum/unit_test/inventory_conservation_fuzz/proc/inventory_fuzz_check(mob/living/carbon/human/H, list/things, label as text) as num
 	if(!verify_ledger(H, label))
 		return FALSE
 	var/datum/ledger/L = ledger_probe(H)

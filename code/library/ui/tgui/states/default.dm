@@ -11,36 +11,36 @@
 
 GLOBAL_DATUM_INIT(tgui_default_state, /datum/tgui_state/default, new)
 
-/datum/tgui_state/default/can_use_topic(src_object, mob/user)
+/datum/tgui_state/default/can_use_topic(src_object /*: /datum */, mob/user)
 	return user.default_can_use_tgui_topic(src_object) // Call the individual mob-overridden procs.
 
-/mob/proc/default_can_use_tgui_topic(src_object)
+/mob/proc/default_can_use_tgui_topic(src_object /*: /datum */) as num
 	return STATUS_CLOSE // Don't allow interaction by default.
 
-/mob/living/default_can_use_tgui_topic(src_object)
+/mob/living/default_can_use_tgui_topic(src_object /*: /datum */)
 	. = shared_tgui_interaction(src_object)
 	if(. > STATUS_CLOSE && loc)
 		. = min(., loc.contents_tgui_distance(src_object, src)) // Check the distance...
 	if(. == STATUS_INTERACTIVE) // Non-human living mobs can only look, not touch.
 		return STATUS_UPDATE
 
-/mob/living/carbon/human/default_can_use_tgui_topic(src_object)
+/mob/living/carbon/human/default_can_use_tgui_topic(src_object /*: /datum */)
 	. = shared_tgui_interaction(src_object)
 	if(. > STATUS_CLOSE)
 		. = min(., shared_living_tgui_distance(src_object)) // Check the distance...
 
-/mob/living/silicon/robot/default_can_use_tgui_topic(src_object)
+/mob/living/silicon/robot/default_can_use_tgui_topic(src_object /*: /datum */)
 	. = shared_tgui_interaction(src_object)
 	if(. <= STATUS_DISABLED)
 		return
 
 	// Robots can interact with anything they can see.
-	var/list/clientviewlist = getviewsize(client.view)
-	if((src_object in view(src)) && (get_dist(src, src_object) <= min(clientviewlist[1],clientviewlist[2])))
+	var/list/clientviewlist /*: list(num) */ = getviewsize(client.view)
+	if(exterior_in_view(src_object, src) && (exterior_dist(src, src_object) <= min(clientviewlist[1],clientviewlist[2]))) // through an exterior page seam
 		return STATUS_INTERACTIVE
 	return STATUS_DISABLED // Otherwise they can keep the UI open.
 
-/mob/living/silicon/ai/default_can_use_tgui_topic(src_object)
+/mob/living/silicon/ai/default_can_use_tgui_topic(src_object /*: /datum */)
 	. = shared_tgui_interaction()
 	if(. != STATUS_INTERACTIVE)
 		return
@@ -52,7 +52,7 @@ GLOBAL_DATUM_INIT(tgui_default_state, /datum/tgui_state/default, new)
 		return STATUS_CLOSE
 
 	// If an object is in view then we can interact with it
-	if(src_object in view(client.view, src))
+	if(src_object in exterior_seen(client.view, src))
 		return STATUS_INTERACTIVE
 
 	// If we're installed in a chassi, rather than transfered to an inteliCard or other container, then check if we have camera view
@@ -61,20 +61,20 @@ GLOBAL_DATUM_INIT(tgui_default_state, /datum/tgui_state/default, new)
 		if(GLOB.cameranet && !GLOB.cameranet.checkTurfVis(get_turf(src_object)))
 			return STATUS_CLOSE
 		return STATUS_INTERACTIVE
-	else if(get_dist(src_object, src) <= client.view)	// View does not return what one would expect while installed in an inteliCard
+	else if(exterior_dist(src_object, src) <= client.view)	// View does not return what one would expect while installed in an inteliCard
 		return STATUS_INTERACTIVE
 
 	return STATUS_CLOSE
 
-/mob/living/simple_mob/default_can_use_tgui_topic(src_object)
+/mob/living/simple_mob/default_can_use_tgui_topic(src_object /*: /datum */)
 	. = shared_tgui_interaction(src_object)
 	if(. > STATUS_CLOSE)
 		. = min(., shared_living_tgui_distance(src_object)) //simple animals can only use things they're near.
 
-/mob/living/silicon/pai/default_can_use_tgui_topic(src_object)
+/mob/living/silicon/pai/default_can_use_tgui_topic(src_object /*: /datum */)
 	// Allows few objects...
 	var/obj/check_obj = src_object
-	if(!stat && istype(check_obj) && check_obj.allow_pai_interaction(src, get_dist(check_obj, src) <= 1))
+	if(!stat && istype(check_obj) && check_obj.allow_pai_interaction(src, exterior_dist(check_obj, src) <= 1))
 		return STATUS_INTERACTIVE
 	// ...otherwise pAIs can only use themselves and the owner's radio.
 	if((src_object == src || src_object == radio || src_object == communicator) && !stat)

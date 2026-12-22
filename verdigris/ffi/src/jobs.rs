@@ -57,6 +57,7 @@ pub fn id_value(id: JobId) -> Result<HostValue> {
 
 /// A job's status: `PENDING`, `READY`, `CANCELLED` or `ERROR:<reason>`
 /// (`ERROR:unknown job` once finished).
+/// @dm-signature (job_id: text) -> text
 #[auxmacros::bind("/proc/verdigris_job_poll")]
 fn verdigris_job_poll(job_id: HostValue) -> Result<HostValue> {
     let status = match registry().poll(parse_id(&job_id)?) {
@@ -70,6 +71,7 @@ fn verdigris_job_poll(job_id: HostValue) -> Result<HostValue> {
 }
 
 /// A job's progress in 0..1 (1 once it has finished; 0 if unknown).
+/// @dm-signature (job_id: text) -> num
 #[auxmacros::bind("/proc/verdigris_job_progress")]
 fn verdigris_job_progress(job_id: HostValue) -> Result<HostValue> {
     let progress = match registry().poll(parse_id(&job_id)?) {
@@ -81,6 +83,7 @@ fn verdigris_job_progress(job_id: HostValue) -> Result<HostValue> {
 }
 
 /// Asks a job to stop; its result is dropped. Returns 1 if it was pending.
+/// @dm-signature (job_id: text) -> num
 #[auxmacros::bind("/proc/verdigris_job_cancel")]
 fn verdigris_job_cancel(job_id: HostValue) -> Result<HostValue> {
     let pending = registry().cancel(parse_id(&job_id)?);
@@ -89,14 +92,16 @@ fn verdigris_job_cancel(job_id: HostValue) -> Result<HostValue> {
 
 /// Forgets a job and drops its result (cancelling it if still pending).
 /// Returns 1 if the job existed.
+/// @dm-signature (job_id: text) -> num
 #[auxmacros::bind("/proc/verdigris_job_finish")]
 fn verdigris_job_finish(job_id: HostValue) -> Result<HostValue> {
-    let existed = registry().finish(parse_id(&job_id)?);
+    let existed = registry().finish_polled(parse_id(&job_id)?);
     Ok(HostValue::from(if existed { 1.0f32 } else { 0.0 }))
 }
 
 /// Ids (decimal strings) of jobs that finished since the last call, for DM
 /// code that prefers one completion sweep per tick over polling each job.
+/// @dm-signature () -> list
 #[auxmacros::bind("/proc/verdigris_jobs_completed")]
 fn verdigris_jobs_completed() -> Result<HostValue> {
     let ids = registry()

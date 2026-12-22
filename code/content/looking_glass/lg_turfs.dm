@@ -20,13 +20,13 @@
 	var/optional = FALSE as num
 
 
-/turf/simulated/floor/looking_glass/proc/activate()
+/turf/simulated/floor/looking_glass/proc/activate() as null
 	set_icon_state("origin_switching")
 
 	animate(src, color = "#000000", time = 3 SECONDS)
 	after(src, 3 SECONDS, PROC_REF(activate_finish))
 
-/turf/simulated/floor/looking_glass/proc/activate_finish()
+/turf/simulated/floor/looking_glass/proc/activate_finish() as null
 	var/new_x = 0
 	var/new_y = 0
 
@@ -59,11 +59,11 @@
 
 	animate(src, color = "#FFFFFF", transform = M, time = 3 SECONDS)
 
-/turf/simulated/floor/looking_glass/proc/deactivate()
+/turf/simulated/floor/looking_glass/proc/deactivate() as null
 	animate(src, color = "#000000", transform = matrix(), time = 3 SECONDS)
 	after(src, 3 SECONDS, PROC_REF(deactivate_finish))
 
-/turf/simulated/floor/looking_glass/proc/deactivate_finish()
+/turf/simulated/floor/looking_glass/proc/deactivate_finish() as null
 	var/mutable_appearance/MA = new (src)
 	MA.opacity = 0
 	MA.density = FALSE

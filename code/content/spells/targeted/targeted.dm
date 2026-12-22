@@ -26,7 +26,7 @@ Targeted spells have two useful flags: INCLUDEUSER and SELECTABLE. These are exp
 	var/amt_eye_blind = 0 as num
 	var/amt_eye_blurry = 0 as num
 
-	var/list/compatible_mobs
+	var/list/compatible_mobs //: list(path)
 
 
 /datum/spell/targeted/choose_targets(mob/user)
@@ -36,9 +36,9 @@ Targeted spells have two useful flags: INCLUDEUSER and SELECTABLE. These are exp
 	return gather_targets(user, asked)
 
 /// The living mobs a single-target spell may pick from.
-/datum/spell/targeted/proc/single_candidates(mob/user)
-	var/list/possible_targets = list()
-	var/list/starting_targets
+/datum/spell/targeted/proc/single_candidates(mob/user) as /list /*returns: list(/mob/living)*/
+	var/list/possible_targets /*: list(/mob/living) */ = list()
+	var/list/starting_targets /*: list(/atom|/datum) */
 	if(range == -2)
 		starting_targets = REGISTRY_MEMBERS(REGISTRY_LIVING_MOBS)
 	else
@@ -55,9 +55,9 @@ Targeted spells have two useful flags: INCLUDEUSER and SELECTABLE. These are exp
 	return possible_targets
 
 /// The living mobs a multi-target spell may pick from.
-/datum/spell/targeted/proc/multi_candidates(mob/user)
-	var/list/possible_targets = list()
-	var/list/starting_targets
+/datum/spell/targeted/proc/multi_candidates(mob/user) as /list /*returns: list(/mob/living)*/
+	var/list/possible_targets /*: list(/mob/living) */ = list()
+	var/list/starting_targets /*: list(/atom|/datum) */
 
 	if(range == -2)
 		starting_targets = REGISTRY_MEMBERS(REGISTRY_LIVING_MOBS)
@@ -85,7 +85,7 @@ Targeted spells have two useful flags: INCLUDEUSER and SELECTABLE. These are exp
 		return list(question_step("target", /datum/prompt/choice, question = "Choose the target for the spell.", title = "Targeting", choices = single_candidates(user)))
 	if(!length(multi_candidates(user)))
 		return null
-	var/list/steps = list()
+	var/list/steps /*: list(/datum/ask_call|null) */ = list()
 	for(var/i in 1 to max_targets)
 		steps += ask_call(PROC_REF(ask_next_target))
 	return steps
@@ -94,8 +94,8 @@ Targeted spells have two useful flags: INCLUDEUSER and SELECTABLE. These are exp
 	return max_targets != 1 // closing a question of a many-target spell picks no more
 
 /// The mobs picked so far in the multi-target questions before step `upto`.
-/datum/spell/targeted/proc/picked_targets(datum/ask_sequence/spell_cast/asked, upto)
-	var/list/picked = list()
+/datum/spell/targeted/proc/picked_targets(datum/ask_sequence/spell_cast/asked, upto as num) as /list /*returns: list(/mob)*/
+	var/list/picked /*: list(/mob) */ = list()
 	for(var/j in 1 to upto - 1)
 		var/mob/M = asked.get("target[j]")
 		if(!M)
@@ -106,21 +106,21 @@ Targeted spells have two useful flags: INCLUDEUSER and SELECTABLE. These are exp
 	return picked
 
 /// A step of the multi-target questions: the next pick, from the mobs not picked yet.
-/datum/spell/targeted/proc/ask_next_target(datum/ask_sequence/spell_cast/asked)
+/datum/spell/targeted/proc/ask_next_target(datum/ask_sequence/spell_cast/asked) /*returns: text|list(text = json|path|/datum|/client)*/
 	var/i = asked.step_index
 	if(i > 1 && isnull(asked.get("target[i - 1]")))
 		return ASK_STOP // the caster closed the last question: no more picks
 	var/mob/user = asked.actor()
 	if(!user)
 		return ASK_STOP
-	var/list/possible_targets = multi_candidates(user) - picked_targets(asked, i)
+	var/list/possible_targets /*: list(/mob/living) */ = multi_candidates(user) - picked_targets(asked, i)
 	if(!length(possible_targets))
 		return null
 	var/list/step = question_step("target[i]", /datum/prompt/choice, question = "Choose the target for the spell.", title = "Targeting", choices = possible_targets)
 	step["optional"] = TRUE // a closed question picks no more instead of dropping the cast
 	return step
 
-/datum/spell/targeted/proc/gather_targets(mob/user, datum/ask_sequence/spell_cast/asked)
+/datum/spell/targeted/proc/gather_targets(mob/user, datum/ask_sequence/spell_cast/asked) as /list /*returns: list(/datum|/mob|/mob/living)*/
 	var/list/targets = list()
 
 	if(max_targets == 0) //unlimited
@@ -134,7 +134,7 @@ Targeted spells have two useful flags: INCLUDEUSER and SELECTABLE. These are exp
 		if((range == 0 || range == -1) && spell_flags & INCLUDEUSER)
 			targets += user
 		else
-			var/list/possible_targets = single_candidates(user)
+			var/list/possible_targets /*: list(/mob/living) */ = single_candidates(user)
 
 			if(possible_targets.len)
 				if(spell_flags & SELECTABLE) //if we are allowed to choose. see setup.dm for details
@@ -147,7 +147,7 @@ Targeted spells have two useful flags: INCLUDEUSER and SELECTABLE. These are exp
 
 
 	else
-		var/list/possible_targets = multi_candidates(user)
+		var/list/possible_targets /*: list(/mob/living) */ = multi_candidates(user)
 
 		if(spell_flags & SELECTABLE)
 			for(var/i = 1, i<=max_targets, i++)
@@ -166,9 +166,9 @@ Targeted spells have two useful flags: INCLUDEUSER and SELECTABLE. These are exp
 				if(!possible_targets.len)
 					break
 				if(target_ignore_prev)
-					var/target = pick(possible_targets)
-					possible_targets -= target
-					targets += target
+					var/chosen_target = pick(possible_targets)
+					possible_targets -= chosen_target
+					targets += chosen_target
 				else
 					targets += pick(possible_targets)
 
@@ -182,7 +182,7 @@ Targeted spells have two useful flags: INCLUDEUSER and SELECTABLE. These are exp
 
 	return targets
 
-/datum/spell/targeted/cast(list/targets, mob/user)
+/datum/spell/targeted/cast(list/targets /*: list(/atom) */, mob/user)
 	for(var/mob/living/target in targets.Copy())
 		if(range >= 0)
 			if(!(target in view_or_range(range, holder(), selection_type))) //filter at time of casting
@@ -190,7 +190,7 @@ Targeted spells have two useful flags: INCLUDEUSER and SELECTABLE. These are exp
 				continue
 		apply_spell_damage(target)
 
-/datum/spell/targeted/proc/apply_spell_damage(mob/living/target)
+/datum/spell/targeted/proc/apply_spell_damage(mob/living/target) as null
 	spell_injure(target, INJURY_BLUNT, amt_dam_brute, list(TREAT_TISSUE_REPAIR, TREAT_PLATING_REPAIR))
 	spell_injure(target, INJURY_BURN, amt_dam_fire, list(TREAT_BURN_CARE, TREAT_WIRING_REPAIR))
 	spell_injure(target, INJURY_TOXIN, amt_dam_tox, list(TREAT_ANTITOXIN))

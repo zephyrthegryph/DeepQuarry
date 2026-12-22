@@ -9,7 +9,7 @@
 	var/damage_to_energy_multiplier = 50.0 as num //Determines how much energy to charge for blocking, e.g. 20 damage attack = 750 energy cost
 	var/block_percentage = 75 as num
 
-/obj/item/clothing/suit/armor/shield/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
+/obj/item/clothing/suit/armor/shield/handle_shield(mob/user, damage as num, atom/damage_source = null, mob/attacker = null, def_zone = null as text, attack_text = "the attack" as text)
 	//Since this is a pierce of armor that is passive, we do not need to check if the user is incapacitated.
 	if(!active)
 		return 0
@@ -54,7 +54,7 @@ CAPABILITIES(/obj/item/clothing/suit/armor/shield)
 	op("shield_armor_toggle_self", in_hand(), label("Toggle"), then(PROC_REF(shield_armor_toggle_self)))
 
 /// Old attack_self.
-/obj/item/clothing/suit/armor/shield/proc/shield_armor_toggle_self(datum/act/op/A)
+/obj/item/clothing/suit/armor/shield/proc/shield_armor_toggle_self(datum/act/op/A) as null
 	var/mob/user = A.actor
 	set_active(!active)
 	to_chat(user, span_notice("You [active ? "" : "de"]activate \the [src]."))

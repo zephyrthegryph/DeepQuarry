@@ -30,7 +30,7 @@ CAPABILITIES(/obj/mecha/working/hoverpod)
 	owns_one(nameof(ion_trail), /datum/effect/effect/system/ion_trail_follow, starts = /datum/effect/effect/system/ion_trail_follow)
 	op("toggle_stabilization", ui_act("toggle_stabilization"), then(PROC_REF(ui_act_toggle_stabilization)))
 
-/obj/mecha/working/hoverpod/proc/prepare_ion_trail()
+/obj/mecha/working/hoverpod/proc/prepare_ion_trail() as null
 	ion_trail.set_up(src)
 
 
@@ -47,7 +47,7 @@ CAPABILITIES(/obj/mecha/working/hoverpod)
 
 //Modified phazon code
 
-/obj/mecha/working/hoverpod/proc/ui_act_toggle_stabilization(datum/act/op/A)
+/obj/mecha/working/hoverpod/proc/ui_act_toggle_stabilization(datum/act/op/A) as null
 	if(!is_pilot(A.actor))
 		return
 	set_stabilization_enabled(!stabilization_enabled)

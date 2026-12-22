@@ -63,7 +63,7 @@ CAPABILITIES(/obj/item/clothing/shoes/white)
 	icon_state = "orange"
 	var/obj/item/handcuffs/chained
 
-/obj/item/clothing/shoes/orange/proc/attach_cuffs(obj/item/handcuffs/cuffs, mob/user as mob)
+/obj/item/clothing/shoes/orange/proc/attach_cuffs(obj/item/handcuffs/cuffs, mob/user as mob) as null
 	if (chained()) return
 
 	if(!own_bring_in(src, nameof(chained), cuffs, null, user, TRUE, null, FALSE))
@@ -72,7 +72,7 @@ CAPABILITIES(/obj/item/clothing/shoes/white)
 	set_worn_factor(STAT_ITEM_ENCUMBRANCE, 15)
 	set_icon_state("orange1")
 
-/obj/item/clothing/shoes/orange/proc/remove_cuffs(mob/user as mob)
+/obj/item/clothing/shoes/orange/proc/remove_cuffs(mob/user as mob) as null
 	if (!chained()) return
 
 	user.put_in_hands(chained())
@@ -88,13 +88,13 @@ CAPABILITIES(/obj/item/clothing/shoes/orange)
 	op("orange_shoes_cuff_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Orange shoes cuff item"), then(PROC_REF(orange_shoes_cuff_item)))
 
 /// Old attack_self: remove the cuffs, after the shoes' own self-use (the old ..()).
-/obj/item/clothing/shoes/orange/proc/orange_shoes_uncuff_self(datum/act/op/A)
+/obj/item/clothing/shoes/orange/proc/orange_shoes_uncuff_self(datum/act/op/A) as null
 	var/mob/user = A.actor
 	shoes_shake_out_self(A)
 	remove_cuffs(user)
 
 /// Old attackby: chain the shoes with handcuffs. The shoes' own item use (the old ..() first) follows.
-/obj/item/clothing/shoes/orange/proc/orange_shoes_cuff_item(datum/act/op/A)
+/obj/item/clothing/shoes/orange/proc/orange_shoes_cuff_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/H = A.held
 	if (istype(H, /obj/item/handcuffs))

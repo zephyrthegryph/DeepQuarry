@@ -14,7 +14,7 @@
 	var/lifespan = ANOMALY_COUNTDOWN_TIMER as num
 	COOLDOWN_DECLARE(death_time)
 
-	var/countdown_colour
+	var/countdown_colour //: text|null
 	var/obj/effect/countdown/anomaly/countdown
 
 	var/immortal = FALSE as num
@@ -47,25 +47,25 @@ CAPABILITIES(/obj/effect/anomaly)
 /obj/effect/anomaly/var/drops_core = TRUE as num
 
 /// The stability a draw shows; the draw hears when it changes.
-/obj/effect/anomaly/proc/look_stability(datum/look/look)
+/obj/effect/anomaly/proc/look_stability(datum/look/look) as text
 	look.watch(stats)
 	return stats?.stability
 
 /// The anomaly remembers the area it appeared in; one with none is deleted (the first setup hook).
-/obj/effect/anomaly/proc/note_impact_area(mapload)
+/obj/effect/anomaly/proc/note_impact_area(mapload as num) as num
 	impact_area = get_area(src)
 
 	if(!impact_area())
 		return INITIALIZE_HINT_QDEL
 
 /// The core gets a random frequency and code and remembers the anomaly type (setup hook).
-/obj/effect/anomaly/proc/configure_core()
+/obj/effect/anomaly/proc/configure_core() as null
 	if(anomaly_core)
 		anomaly_core.set_frequency(sanitize_frequency(rand(PUBLIC_LOW_FREQ, PUBLIC_HIGH_FREQ)))
 		anomaly_core.code = rand(1, 100)
 		anomaly_core.anomaly_type = type
 
-/obj/effect/anomaly/proc/start_initial_countdown()
+/obj/effect/anomaly/proc/start_initial_countdown() as null
 	COOLDOWN_START(src, death_time, lifespan)
 
 	if(countdown_colour)
@@ -76,7 +76,7 @@ CAPABILITIES(/obj/effect/anomaly)
 	countdown.start()
 
 /// The anomaly's lifespan ended (its timer): it detonates whether or not anyone is near.
-/obj/effect/anomaly/proc/lifespan_over(datum/act/A)
+/obj/effect/anomaly/proc/lifespan_over(datum/act/A) as null
 	if(immortal || QDELETED(src))
 		return
 	if(loc)
@@ -84,16 +84,16 @@ CAPABILITIES(/obj/effect/anomaly)
 	consume(src)
 
 /// Acts only while a player is near (STAT_RELEVANCE); otherwise the every() parks until one comes near.
-/obj/effect/anomaly/proc/anomaly_step(datum/act/timer/A)
+/obj/effect/anomaly/proc/anomaly_step(datum/act/timer/A) as null
 	anomalyEffect(2) // seconds per step: the every() interval
 	anomalyPulse()
 
-/obj/effect/anomaly/proc/anomalyEffect(seconds_per_tick)
+/obj/effect/anomaly/proc/anomalyEffect(seconds_per_tick as num) as num
 	if(prob(move_chance) && !locate_within(get_turf(src), /obj/effect/suspension_field))
 		move_anomaly()
 
 // Used in anomaly harvesting - Normal anomalies shouldn't pulse
-/obj/effect/anomaly/proc/anomalyPulse()
+/obj/effect/anomaly/proc/anomalyPulse() as num
 	if(!stats)
 		return FALSE
 	if(COOLDOWN_RUNNING(stats, next_activation))
@@ -105,26 +105,26 @@ CAPABILITIES(/obj/effect/anomaly)
 	COOLDOWN_START(stats, next_activation, rand(stats.min_activation, stats.max_activation))
 	return TRUE
 
-/obj/effect/anomaly/proc/move_anomaly()
+/obj/effect/anomaly/proc/move_anomaly() as null
 	step(src, pick(GLOB.alldirs))
 
-/obj/effect/anomaly/proc/detonate()
+/obj/effect/anomaly/proc/detonate() as null
 	return
 
 /// Anomalies take no blast damage; only the worst blast consumes one.
-/obj/effect/anomaly/proc/anomaly_blast(datum/act/hit/explosion/A)
+/obj/effect/anomaly/proc/anomaly_blast(datum/act/hit/explosion/A) as num
 	if(A.packet.severity <= 1)
 		consume(src)
 	return OP_OK
 
-/obj/effect/anomaly/proc/anomalyNeutralize()
+/obj/effect/anomaly/proc/anomalyNeutralize() as null
 	new /obj/effect/effect/smoke(loc)
 	if(!isnull(anomaly_core))
 		anomaly_core.forceMove(get_turf(src))
 		rel_clear(src, nameof(anomaly_core)) // still the type path here, or a core made early
 	consume(src)
 
-/obj/effect/anomaly/proc/stabilize(anchor = FALSE, has_core = TRUE, add_stats = FALSE)
+/obj/effect/anomaly/proc/stabilize(anchor = FALSE as num, has_core = TRUE as num, add_stats = FALSE as num) as null
 	immortal = TRUE
 	name = (has_core ? "stable " : "hollow ") + name
 	if(!has_core)
@@ -139,7 +139,7 @@ CAPABILITIES(/obj/effect/anomaly)
 	return
 
 /// Old attackby: analyzers read a stabilized core's frequency; anomaly scanners buffer the anomaly.
-/obj/effect/anomaly/proc/interaction_scan_anomaly(datum/act/op/A)
+/obj/effect/anomaly/proc/interaction_scan_anomaly(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/held = A.held
 	var/obj/item/I = held
@@ -150,10 +150,10 @@ CAPABILITIES(/obj/effect/anomaly)
 	return OP_DECLINE
 
 /// A scanner buffers an anomaly that has stats.
-/obj/effect/anomaly/proc/has_stats(datum/act/op/A)
+/obj/effect/anomaly/proc/has_stats(datum/act/op/A) /*returns: path*/
 	return (!!stats) ? null : MSG(req_failed)
 
-/obj/effect/anomaly/proc/anomaly_buffered(datum/act/op/A)
+/obj/effect/anomaly/proc/anomaly_buffered(datum/act/op/A) as null
 	var/obj/item/anomaly_scanner/scanner = A.held
 	rel_set(scanner, nameof(scanner.buffered_anomaly), src)
 	scanner.tgui_interact(A.actor)
@@ -179,7 +179,7 @@ CAPABILITIES(/obj/effect/anomaly)
 
 	return FALSE
 
-/proc/generate_anomaly(turf/anomalycenter, type = FLUX_ANOMALY, anomalyrange = 5, has_changed_lifespan = TRUE, drops_core = TRUE)
+/proc/generate_anomaly(turf/anomalycenter, type = FLUX_ANOMALY as text, anomalyrange = 5 as num, has_changed_lifespan = TRUE as num, drops_core = TRUE as num) as null
 	var/turf/local_turf = pick(RANGE_TURFS(anomalyrange, anomalycenter))
 	if(!local_turf)
 		return
@@ -207,7 +207,7 @@ CAPABILITIES(/obj/effect/anomaly)
 	return impact_area
 
 /// The core (owns_one(starts =)): the type in anomaly_core_type, made only when the anomaly drops one.
-/obj/effect/anomaly/proc/make_core(current)
+/obj/effect/anomaly/proc/make_core(current /*: /datum|path|null */) /*returns: path|/datum*/
 	if(isdatum(current))
 		return current
 	if(drops_core && ispath(anomaly_core_type))

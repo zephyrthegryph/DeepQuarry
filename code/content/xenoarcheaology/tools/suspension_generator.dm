@@ -35,7 +35,7 @@ CAPABILITIES(/obj/machinery/suspension_gen)
 	owns_one(nameof(cell), starts = /obj/item/cell/high, on_destroy = ON_DESTROY_CONTAINED)
 
 /// Holds its field (draining its cell); runs while it has one (declared).
-/obj/machinery/suspension_gen/proc/work_step(datum/act/timer/A)
+/obj/machinery/suspension_gen/proc/work_step(datum/act/timer/A) as null
 	if(suspension_field)
 		cell.set_charge(cell.charge - power_use)
 
@@ -55,7 +55,7 @@ CAPABILITIES(/obj/machinery/suspension_gen)
 		if(cell.charge <= 0)
 			deactivate()
 
-/obj/machinery/suspension_gen/proc/interaction_use(datum/act/op/A)
+/obj/machinery/suspension_gen/proc/interaction_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!panel_open)
 		tgui_interact(user)
@@ -72,15 +72,15 @@ CAPABILITIES(/obj/machinery/suspension_gen)
 	var/list/data = list()
 	data["cell"] = cell ? TRUE : FALSE
 	data["suspension_field"] = suspension_field ? TRUE : FALSE
-	var/list/merged_1 = ui_data_obj_machinery_suspension_gen(A.actor, null, null)
+	var/list/merged_1 /*: list(text = num) */ = ui_data_obj_machinery_suspension_gen(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /obj/machinery/suspension_gen's window data.
-/obj/machinery/suspension_gen/proc/ui_data_obj_machinery_suspension_gen(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/data = list()
+/obj/machinery/suspension_gen/proc/ui_data_obj_machinery_suspension_gen(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = num)*/
+	var/list/data /*: list(text = num) */ = list()
 
 	data["cellCharge"] = cell ? cell.charge : 0
 	data["cellMaxCharge"] = cell ? cell.maxcharge : 0
@@ -89,7 +89,7 @@ CAPABILITIES(/obj/machinery/suspension_gen)
 
 	return data
 
-/obj/machinery/suspension_gen/proc/ui_act_toggle_field(datum/act/op/A)
+/obj/machinery/suspension_gen/proc/ui_act_toggle_field(datum/act/op/A) as num
 	if(locked)
 		return
 	if(!suspension_field)
@@ -99,18 +99,18 @@ CAPABILITIES(/obj/machinery/suspension_gen)
 		deactivate()
 	return TRUE
 
-/obj/machinery/suspension_gen/proc/ui_act_lock(datum/act/op/A)
+/obj/machinery/suspension_gen/proc/ui_act_lock(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(allowed(user))
 		set_locked(!locked)
 		return TRUE
 
-/obj/machinery/suspension_gen/proc/screwdriver_used(datum/act/op/A)
+/obj/machinery/suspension_gen/proc/screwdriver_used(datum/act/op/A) as num
 	if(locked || suspension_field)
 		return OP_OK
 	return OP_DECLINE
 
-/obj/machinery/suspension_gen/proc/wrench_used(datum/act/op/A)
+/obj/machinery/suspension_gen/proc/wrench_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(suspension_field)
@@ -127,7 +127,7 @@ CAPABILITIES(/obj/machinery/suspension_gen)
 	play_sfx(loc, SFX_ITEMS_RATCHET, 0.8, vary = FALSE)
 	return OP_OK
 
-/obj/machinery/suspension_gen/proc/interaction_insert_cell(datum/act/op/A)
+/obj/machinery/suspension_gen/proc/interaction_insert_cell(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(panel_open)
@@ -140,7 +140,7 @@ CAPABILITIES(/obj/machinery/suspension_gen)
 			set_icon_state("suspension")
 	return TRUE
 
-/obj/machinery/suspension_gen/proc/interaction_swipe_card(datum/act/op/A)
+/obj/machinery/suspension_gen/proc/interaction_swipe_card(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/card/I = A.held
 	if(!auth_card())
@@ -152,7 +152,7 @@ CAPABILITIES(/obj/machinery/suspension_gen)
 		to_chat(user, span_warning("Remove [auth_card()] first."))
 	return TRUE
 
-/obj/machinery/suspension_gen/proc/attempt_unlock(obj/item/card/C, mob/user)
+/obj/machinery/suspension_gen/proc/attempt_unlock(obj/item/card/C, mob/user) as num
 	if(!panel_open)
 		if(istype(C, /obj/item/card/emag))
 			C.resolve_attackby(src, user)
@@ -161,21 +161,21 @@ CAPABILITIES(/obj/machinery/suspension_gen)
 		if(!locked)
 			return 1
 
-/obj/machinery/suspension_gen/proc/on_emag(datum/act/op/A)
+/obj/machinery/suspension_gen/proc/on_emag(datum/act/op/A) as num
 	if(cell && cell.charge > 0 && locked)
 		set_locked(0)
 		return OP_OK
 	return OP_DECLINE
 
 //checks for whether the machine can be activated or not should already have occurred by this point
-/obj/machinery/suspension_gen/proc/activate()
+/obj/machinery/suspension_gen/proc/activate() as null
 	var/turf/T = get_turf(get_step(src,dir))
 	var/collected = 0
 
 	for(var/mob/living/M in turf_contents_of_type(T, /mob/living))
 		M.status_at_least(STAT_WEAKENED, 5)
 		act_message(M, null, MSG_SELF("You feel tingly and light, but it is difficult to move."), \
-			MSG_OTHERS(span_blue("[icon2html(M,viewers(M))] %U% begins to float in the air!")))
+			MSG_OTHERS(span_blue("[icon2html(M,exterior_viewers(M))] %U% begins to float in the air!")))
 
 	for(var/obj/effect/anomaly/anom in turf_contents_of_type(T, /obj/effect/anomaly))
 		anom.immortal = TRUE
@@ -184,7 +184,7 @@ CAPABILITIES(/obj/machinery/suspension_gen)
 			rel_set(anom, nameof(anom.stats), new /datum/anomaly_stats(anom))
 
 	rel_set(src, nameof(suspension_field), new /obj/effect/suspension_field(T))
-	visible_message(span_blue("[icon2html(src,viewers(src))] [src] activates with a low hum."))
+	visible_message(span_blue("[icon2html(src,exterior_viewers(src))] [src] activates with a low hum."))
 	set_icon_state("suspension_on")
 	play_sfx(loc, SFX_MACHINES_QUIET_BEEP)
 
@@ -195,14 +195,14 @@ CAPABILITIES(/obj/machinery/suspension_gen)
 	if(collected)
 		suspension_field.set_icon_state("energynet")
 		suspension_field.holds_things = TRUE
-		visible_message(span_blue("[icon2html(suspension_field,viewers(src))] [suspension_field] gently absconds [collected > 1 ? "something" : "several things"]."))
+		visible_message(span_blue("[icon2html(suspension_field,exterior_viewers(src))] [suspension_field] gently absconds [collected > 1 ? "something" : "several things"]."))
 	else
 		if(ismineralturf(T) || istype(T,/turf/simulated/wall))
 			suspension_field.set_icon_state("shieldsparkles")
 		else
 			suspension_field.set_icon_state("shield2")
 
-/obj/machinery/suspension_gen/proc/deactivate()
+/obj/machinery/suspension_gen/proc/deactivate() as null
 	//drop anything we picked up
 	var/turf/T = get_turf(suspension_field)
 
@@ -219,13 +219,13 @@ CAPABILITIES(/obj/machinery/suspension_gen)
 		else
 			anom.move_chance = initial(anom.move_chance)
 
-	visible_message(span_blue("[icon2html(src,viewers(src))] [src] deactivates with a gentle shudder."))
+	visible_message(span_blue("[icon2html(src,exterior_viewers(src))] [src] deactivates with a gentle shudder."))
 	rel_clear(src, nameof(suspension_field))
 	set_icon_state("suspension_wrenched")
 	play_sfx(loc, SFX_MACHINES_QUIET_BEEP)
 
 // its field deactivates.
-/obj/machinery/suspension_gen/on_destroy(force)
+/obj/machinery/suspension_gen/on_destroy(force as num)
 	deactivate()
 	..()
 

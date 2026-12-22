@@ -50,7 +50,7 @@
  *
  * Returns TRUE if at least one was removed.
  */
-/mob/living/proc/remove_status_effect(datum/status_effect/removed_effect, ...)
+/mob/living/proc/remove_status_effect(datum/status_effect/removed_effect, ...) as num
 	var/list/arguments = args.Copy(2)
 
 	. = FALSE
@@ -68,13 +68,13 @@
  *
  * Returns an instance of a status effect, or NULL if none were found.
  */
-/mob/proc/has_status_effect(datum/status_effect/checked_effect)
+/mob/proc/has_status_effect(datum/status_effect/checked_effect /*: path /datum/status_effect */) as /datum/status_effect
 	// Yes I'm being cringe and putting this on the mob level even though status effects only apply to the living level
 	// There's quite a few places (namely examine and, bleh, cult code) where it's easier to not need to cast to living before checking
 	// for an effect such as blindness
 	return null
 
-/mob/living/has_status_effect(datum/status_effect/checked_effect)
+/mob/living/has_status_effect(datum/status_effect/checked_effect /*: path /datum/status_effect */)
 	RETURN_TYPE(/datum/status_effect)
 
 	for(var/datum/status_effect/present_effect as anything in status_effects)
@@ -84,9 +84,9 @@
 	return null
 
 ///Gets every status effect of an ID and returns all of them in a list, rather than the individual 'has_status_effect'
-/mob/living/proc/get_all_status_effect_of_id(datum/status_effect/checked_effect) as /list
+/mob/living/proc/get_all_status_effect_of_id(datum/status_effect/checked_effect /*: path /datum/status_effect */) as /list /*returns: list(/datum/status_effect)*/
 
-	var/list/all_effects_of_type = list()
+	var/list/all_effects_of_type /*: list(/datum/status_effect) */ = list()
 	for(var/datum/status_effect/present_effect as anything in status_effects)
 		if(present_effect.id == initial(checked_effect.id))
 			all_effects_of_type += present_effect
@@ -101,11 +101,11 @@
  *
  * Returns an instance of a status effect, or NULL if none were found.
  */
-/mob/proc/has_status_effect_from_source(datum/status_effect/grouped/checked_effect, sources)
+/mob/proc/has_status_effect_from_source(datum/status_effect/grouped/checked_effect /*: path /datum/status_effect */, sources) as /datum/status_effect/grouped
 	// See [/mob/proc/has_status_effect] for reason behind having this on the mob level
 	return null
 
-/mob/living/has_status_effect_from_source(datum/status_effect/grouped/checked_effect, sources)
+/mob/living/has_status_effect_from_source(datum/status_effect/grouped/checked_effect /*: path /datum/status_effect */, sources)
 	RETURN_TYPE(/datum/status_effect)
 
 	if(!ispath(checked_effect))
@@ -117,7 +117,7 @@
 	for(var/datum/status_effect/grouped/present_effect in status_effects)
 		if(present_effect.id != initial(checked_effect.id))
 			continue
-		var/list/matching_sources = present_effect.sources & sources
+		var/list/matching_sources /*: list(/datum) */ = present_effect.sources & sources
 		if(length(matching_sources))
 			return present_effect
 
@@ -130,14 +130,14 @@
  *
  * Returns a list
  */
-/mob/proc/has_status_effect_list(datum/status_effect/checked_effect)
+/mob/proc/has_status_effect_list(datum/status_effect/checked_effect /*: path /datum/status_effect */) as /list /*returns: list(/datum/status_effect)*/
 	// See [/mob/proc/has_status_effect] for reason behind having this on the mob level
 	return null
 
-/mob/living/has_status_effect_list(datum/status_effect/checked_effect)
+/mob/living/has_status_effect_list(datum/status_effect/checked_effect /*: path /datum/status_effect */)
 	RETURN_TYPE(/list)
 
-	var/list/effects_found = list()
+	var/list/effects_found /*: list(/datum/status_effect) */ = list()
 	for(var/datum/status_effect/present_effect as anything in status_effects)
 		if(present_effect.id == initial(checked_effect.id))
 			effects_found += present_effect
