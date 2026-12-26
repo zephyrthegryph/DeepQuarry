@@ -1,8 +1,8 @@
-/datum/tgs_version/New(raw_parameter as text)
+/datum/tgs_version/New(raw_parameter)
 	..()
 	src.raw_parameter = raw_parameter
 	deprefixed_parameter = replacetext(raw_parameter, "/tg/station 13 Server v", "")
-	var/list/version_bits /*: list(text) */ = splittext(deprefixed_parameter, ".")
+	var/list/version_bits = splittext(deprefixed_parameter, ".")
 
 	suite = text2num(version_bits[1])
 	if(version_bits.len > 1)
@@ -12,7 +12,7 @@
 			if(version_bits.len == 4)
 				deprecated_patch = text2num(version_bits[4])
 
-/datum/tgs_version/proc/Valid(allow_wildcards = FALSE as num) as num
+/datum/tgs_version/proc/Valid(allow_wildcards = FALSE)
 	if(suite == null)
 		return FALSE
 	if(allow_wildcards)

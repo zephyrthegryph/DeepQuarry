@@ -1,4 +1,4 @@
-/datum/tgs_api/v5/proc/Bridge(command as num, list/data) as /list /*returns: list(text = json)*/
+/datum/tgs_api/v5/proc/Bridge(command, list/data)
 	if(!data)
 		data = list()
 
@@ -44,7 +44,7 @@
 
 	return response
 
-/datum/tgs_api/v5/proc/CreateBridgeRequest(command as num, list/data) as text
+/datum/tgs_api/v5/proc/CreateBridgeRequest(command, list/data)
 	var/json = CreateBridgeData(command, data, TRUE)
 	var/encoded_json = url_encode(json)
 
@@ -53,7 +53,7 @@
 	var/url = "http://127.0.0.1:[server_port]/[api_prefix]Bridge?[DMAPI5_BRIDGE_DATA]=[encoded_json]"
 	return url
 
-/datum/tgs_api/v5/proc/CreateBridgeData(command as num, list/data, needs_auth as num) as text
+/datum/tgs_api/v5/proc/CreateBridgeData(command, list/data, needs_auth)
 	data[DMAPI5_BRIDGE_PARAMETER_COMMAND_TYPE] = command
 	if(needs_auth)
 		data[DMAPI5_PARAMETER_ACCESS_IDENTIFIER] = access_identifier
@@ -61,7 +61,7 @@
 	var/json = json_encode(data)
 	return json
 
-/datum/tgs_api/v5/proc/WaitForReattach(require_channels = FALSE as num) as null
+/datum/tgs_api/v5/proc/WaitForReattach(require_channels = FALSE)
 	if(detached)
 		// Wait up to one minute
 		for(var/i in 1 to 600)
@@ -74,7 +74,7 @@
 			if(i == 600)
 				detached = FALSE
 
-/datum/tgs_api/v5/proc/PerformBridgeRequest(bridge_request as text) as /list /*returns: list(text = json)*/
+/datum/tgs_api/v5/proc/PerformBridgeRequest(bridge_request)
 	WaitForReattach(FALSE)
 
 	TGS_DEBUG_LOG("Bridge request start")

@@ -1,4 +1,4 @@
-/datum/tgs_api/v5/proc/GenerateChunks(payload as text, bridge as num) as /list /*returns: list(list(text = json))*/
+/datum/tgs_api/v5/proc/GenerateChunks(payload, bridge)
 	var/limit = bridge ? DMAPI5_BRIDGE_REQUEST_LIMIT : DMAPI5_TOPIC_RESPONSE_LIMIT
 
 	var/payload_id = ++chunked_requests
@@ -22,7 +22,7 @@
 			var/chunk_payload = copytext(payload, start_index, end_index)
 
 			// sequence IDs in interop chunking are always zero indexed
-			var/list/chunk /*: list(text = num|text) */ = list(DMAPI5_CHUNK_PAYLOAD_ID = payload_id, DMAPI5_CHUNK_SEQUENCE_ID = (i - 1), DMAPI5_CHUNK_TOTAL = chunk_count, DMAPI5_CHUNK_PAYLOAD = chunk_payload)
+			var/list/chunk = list(DMAPI5_CHUNK_PAYLOAD_ID = payload_id, DMAPI5_CHUNK_SEQUENCE_ID = (i - 1), DMAPI5_CHUNK_TOTAL = chunk_count, DMAPI5_CHUNK_PAYLOAD = chunk_payload)
 
 			var/chunk_request = list(DMAPI5_CHUNK = chunk)
 			var/chunk_length
