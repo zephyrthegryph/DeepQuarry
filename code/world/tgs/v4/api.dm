@@ -25,31 +25,26 @@
 #define EXPORT_TIMEOUT_DS 200
 
 /datum/tgs_api/v4
-	var/access_identifier //: text|null
-	var/instance_name //: text|null
-	var/json_path //: text|null
-	var/chat_channels_json_path //: text|null
-	var/chat_commands_json_path //: text|null
-	var/server_commands_json_path //: text|null
-	var/reboot_mode = TGS_REBOOT_MODE_NORMAL as num
-	var/security_level //: num|null
+	var/access_identifier
+	var/instance_name
+	var/json_path
+	var/chat_channels_json_path
+	var/chat_commands_json_path
+	var/server_commands_json_path
+	var/reboot_mode = TGS_REBOOT_MODE_NORMAL
+	var/security_level
 
-	var/requesting_new_port = FALSE as num
+	var/requesting_new_port = FALSE
 
-	var/list/intercepted_message_queue //: list(list(text = list(num|text)|text))
+	var/list/intercepted_message_queue
 
-	var/list/custom_commands //: list(text = /datum/tgs_chat_command)
+	var/list/custom_commands
 
-	var/list/cached_test_merges //: list(/datum/tgs_revision_information/test_merge)
+	var/list/cached_test_merges
 	var/datum/tgs_revision_information/cached_revision
 
-	var/export_lock = FALSE as num
-	var/list/last_interop_response //: list(text = json)
-
-CAPABILITIES(/datum/tgs_api/v4)
-	owns_many(nameof(custom_commands))
-	owns_one(nameof(cached_revision), /datum/tgs_revision_information)
-	owns_many(nameof(cached_test_merges))
+	var/export_lock = FALSE
+	var/list/last_interop_response
 
 /datum/tgs_api/v4/ApiVersion()
 	return new /datum/tgs_version("4.0.0.0")
@@ -89,11 +84,11 @@ CAPABILITIES(/datum/tgs_api/v4)
 
 	var/list/revisionData = cached_json["revision"]
 	if(revisionData)
-		rel_set(src, nameof(cached_revision), new /datum/tgs_revision_information)
+		cached_revision = new
 		cached_revision.commit = revisionData["commitSha"]
 		cached_revision.origin_commit = revisionData["originCommitSha"]
 
-	rel_take_all(src, nameof(cached_test_merges))
+	cached_test_merges = list()
 	var/list/json = cached_json["testMerges"]
 	for(var/entry in json)
 		var/datum/tgs_revision_information/test_merge/tm = new
@@ -112,7 +107,7 @@ CAPABILITIES(/datum/tgs_api/v4)
 		tm.head_commit = entry["pullRequestRevision"]
 		tm.comment = entry["comment"]
 
-		rel_add(src, nameof(cached_test_merges), tm)
+		cached_test_merges += tm
 
 	return TRUE
 
@@ -120,7 +115,7 @@ CAPABILITIES(/datum/tgs_api/v4)
 	Export(TGS4_COMM_SERVER_PRIMED)
 
 /datum/tgs_api/v4/OnTopic(T)
-	var/list/params /*: list(text = text) */ = params2list(T)
+	var/list/params = params2list(T)
 	var/their_sCK = params[TGS4_INTEROP_ACCESS_IDENTIFIER]
 	if(!their_sCK)
 		return FALSE //continue world/Topic
@@ -156,8 +151,7 @@ CAPABILITIES(/datum/tgs_api/v4)
 			intercepted_message_queue = null
 			return
 		if(TGS4_TOPIC_INTEROP_RESPONSE)
-			var/list/decoded_last_interop_response = json_decode(params[TGS4_PARAMETER_DATA])
-			last_interop_response = decoded_last_interop_response
+			last_interop_response = json_decode(params[TGS4_PARAMETER_DATA])
 			return
 		if(TGS4_TOPIC_CHANGE_PORT)
 			var/new_port = text2num(params[TGS4_PARAMETER_DATA])
@@ -180,7 +174,7 @@ CAPABILITIES(/datum/tgs_api/v4)
 
 	return "Unknown command: [command]"
 
-/datum/tgs_api/v4/proc/Export(command as text, list/data, override_requesting_new_port = FALSE as num) as /list /*returns: list(text = json)*/
+/datum/tgs_api/v4/proc/Export(command, list/data, override_requesting_new_port = FALSE)
 	if(!data)
 		data = list()
 	data[TGS4_PARAMETER_COMMAND] = command
@@ -263,7 +257,7 @@ CAPABILITIES(/datum/tgs_api/v4)
 	return cached_revision
 
 /datum/tgs_api/v4/ChatBroadcast(datum/tgs_message_content/message, list/channels)
-	var/list/ids /*: list(num|text) */
+	var/list/ids
 	if(length(channels))
 		ids = list()
 		for(var/I in channels)
@@ -275,14 +269,14 @@ CAPABILITIES(/datum/tgs_api/v4)
 	if (!length(channels))
 		return
 
-	var/list/payload /*: list(text = list(num|text)|text) */ = list("message" = message.text, "channelIds" = ids)
+	message = list("message" = message.text, "channelIds" = ids)
 	if(intercepted_message_queue)
-		LAZYADD(intercepted_message_queue, list(payload))
+		intercepted_message_queue += list(message)
 	else
-		Export(TGS4_COMM_CHAT, payload)
+		Export(TGS4_COMM_CHAT, message)
 
-/datum/tgs_api/v4/ChatTargetedBroadcast(datum/tgs_message_content/message, admin_only as num)
-	var/list/channels /*: list(num|text) */ = list()
+/datum/tgs_api/v4/ChatTargetedBroadcast(datum/tgs_message_content/message, admin_only)
+	var/list/channels = list()
 	for(var/I in ChatChannelInfo())
 		var/datum/tgs_chat_channel/channel = I
 		if (!channel.is_private_channel && ((channel.is_admin_channel && admin_only) || (!channel.is_admin_channel && !admin_only)))
@@ -293,19 +287,19 @@ CAPABILITIES(/datum/tgs_api/v4)
 	if (!length(channels))
 		return
 
-	var/list/payload /*: list(text = list(num|text)|text) */ = list("message" = message.text, "channelIds" = channels)
+	message = list("message" = message.text, "channelIds" = channels)
 	if(intercepted_message_queue)
-		LAZYADD(intercepted_message_queue, list(payload))
+		intercepted_message_queue += list(message)
 	else
-		Export(TGS4_COMM_CHAT, payload)
+		Export(TGS4_COMM_CHAT, message)
 
 /datum/tgs_api/v4/ChatPrivateMessage(datum/tgs_message_content/message, datum/tgs_chat_user/user)
 	message = UpgradeDeprecatedChatMessage(message)
-	var/list/payload /*: list(text = list(num|text)|text) */ = list("message" = message.text, "channelIds" = list(user.channel.id))
+	message = list("message" = message.text, "channelIds" = list(user.channel.id))
 	if(intercepted_message_queue)
-		LAZYADD(intercepted_message_queue, list(payload))
+		intercepted_message_queue += list(message)
 	else
-		Export(TGS4_COMM_CHAT, payload)
+		Export(TGS4_COMM_CHAT, message)
 
 /datum/tgs_api/v4/ChatChannelInfo()
 	. = list()
@@ -314,7 +308,7 @@ CAPABILITIES(/datum/tgs_api/v4)
 	for(var/I in json)
 		. += DecodeChannel(I)
 
-/datum/tgs_api/v4/proc/DecodeChannel(channel_json /*: text */) as /datum/tgs_chat_channel
+/datum/tgs_api/v4/proc/DecodeChannel(channel_json)
 	var/datum/tgs_chat_channel/channel = new
 	channel.id = channel_json["id"]
 	channel.friendly_name = channel_json["friendlyName"]
@@ -326,5 +320,3 @@ CAPABILITIES(/datum/tgs_api/v4)
 
 /datum/tgs_api/v4/SecurityLevel()
 	return security_level
-
-

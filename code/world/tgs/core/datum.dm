@@ -1,24 +1,17 @@
-TGS_DEFINE_AND_SET_GLOBAL(tgs, null) //: /datum/tgs_api|null
+TGS_DEFINE_AND_SET_GLOBAL(tgs, null)
 
 /datum/tgs_api
 	var/datum/tgs_version/version
 	var/datum/tgs_event_handler/event_handler
 
-	var/list/warned_deprecated_command_runs //: list(text = num)
-
-CAPABILITIES(/datum/tgs_api)
-	owns_one(nameof(version), /datum/tgs_version)
-	owns_one(nameof(event_handler), /datum/tgs_event_handler)
-
-CAPABILITIES(/datum/tgs_chat_user)
-	owns_one(nameof(channel), /datum/tgs_chat_channel)
+	var/list/warned_deprecated_command_runs
 
 /datum/tgs_api/New(datum/tgs_event_handler/event_handler, datum/tgs_version/version, datum/tgs_http_handler/http_handler)
 	..()
-	rel_set(src, nameof(event_handler), event_handler)
-	rel_set(src, nameof(version), version)
+	src.event_handler = event_handler
+	src.version = version
 
-/datum/tgs_api/proc/TerminateWorld() as null
+/datum/tgs_api/proc/TerminateWorld()
 	while(TRUE)
 		TGS_DEBUG_LOG("About to terminate world. Tick: [world.time], sleep_offline: [world.sleep_offline]")
 		world.sleep_offline = FALSE // https://www.byond.com/forum/post/2894866
@@ -32,54 +25,53 @@ CAPABILITIES(/datum/tgs_chat_user)
 
 TGS_PROTECT_DATUM(/datum/tgs_api)
 
-/datum/tgs_api/proc/ApiVersion() /*returns: text|/datum/tgs_version*/
+/datum/tgs_api/proc/ApiVersion()
 	return TGS_UNIMPLEMENTED
 
-/datum/tgs_api/proc/OnWorldNew(datum/tgs_event_handler/event_handler) as num|text
+/datum/tgs_api/proc/OnWorldNew(datum/tgs_event_handler/event_handler)
 	return TGS_UNIMPLEMENTED
 
-/datum/tgs_api/proc/OnInitializationComplete() as text
+/datum/tgs_api/proc/OnInitializationComplete()
 	return TGS_UNIMPLEMENTED
 
-/datum/tgs_api/proc/OnTopic(T) as num|text
+/datum/tgs_api/proc/OnTopic(T)
 	return TGS_UNIMPLEMENTED
 
-/datum/tgs_api/proc/OnReboot() as text
+/datum/tgs_api/proc/OnReboot()
 	return TGS_UNIMPLEMENTED
 
-/datum/tgs_api/proc/InstanceName() as text
+/datum/tgs_api/proc/InstanceName()
 	return TGS_UNIMPLEMENTED
 
-/datum/tgs_api/proc/TestMerges() /*returns: text|list(/datum/tgs_revision_information/test_merge)*/
+/datum/tgs_api/proc/TestMerges()
 	return TGS_UNIMPLEMENTED
 
-/datum/tgs_api/proc/EndProcess() as text
+/datum/tgs_api/proc/EndProcess()
 	return TGS_UNIMPLEMENTED
 
-/datum/tgs_api/proc/Revision() /*returns: text|/datum/tgs_revision_information*/
+/datum/tgs_api/proc/Revision()
 	return TGS_UNIMPLEMENTED
 
-/datum/tgs_api/proc/ChatChannelInfo() /*returns: text|list(list(text = json))*/
+/datum/tgs_api/proc/ChatChannelInfo()
 	return TGS_UNIMPLEMENTED
 
-/datum/tgs_api/proc/ChatBroadcast(message /*: /datum/tgs_message_content|text */, list/channels /*: list(/datum/tgs_chat_channel) */) as text
+/datum/tgs_api/proc/ChatBroadcast(message, list/channels)
 	return TGS_UNIMPLEMENTED
 
-/datum/tgs_api/proc/ChatTargetedBroadcast(message /*: /datum/tgs_message_content|text */, admin_only as num) as text
+/datum/tgs_api/proc/ChatTargetedBroadcast(message, admin_only)
 	return TGS_UNIMPLEMENTED
 
-/datum/tgs_api/proc/ChatPrivateMessage(message /*: /datum/tgs_message_content */, datum/tgs_chat_user/user) as text
+/datum/tgs_api/proc/ChatPrivateMessage(message, datum/tgs_chat_user/user)
 	return TGS_UNIMPLEMENTED
 
-/datum/tgs_api/proc/SecurityLevel() as num|text
+/datum/tgs_api/proc/SecurityLevel()
 	return TGS_UNIMPLEMENTED
 
-/datum/tgs_api/proc/Visibility() as num|text
+/datum/tgs_api/proc/Visibility()
 	return TGS_UNIMPLEMENTED
 
-/datum/tgs_api/proc/TriggerEvent(event_name as text, list/parameters, wait_for_completion as num) as num
+/datum/tgs_api/proc/TriggerEvent(event_name, list/parameters, wait_for_completion)
 	return FALSE
 
-/datum/tgs_api/proc/TriggerDeployment() as num|text
+/datum/tgs_api/proc/TriggerDeployment()
 	return TGS_UNIMPLEMENTED
-

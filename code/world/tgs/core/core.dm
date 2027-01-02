@@ -1,4 +1,4 @@
-/world/TgsNew(datum/tgs_event_handler/event_handler, minimum_required_security_level = TGS_SECURITY_ULTRASAFE as num, datum/tgs_http_handler/http_handler = null)
+/world/TgsNew(datum/tgs_event_handler/event_handler, minimum_required_security_level = TGS_SECURITY_ULTRASAFE, datum/tgs_http_handler/http_handler = null)
 	var/current_api = TGS_READ_GLOBAL(tgs)
 	if(current_api)
 		TGS_ERROR_LOG("API datum already set (\ref[current_api] ([current_api]))! Was TgsNew() called more than once?")
@@ -78,7 +78,7 @@
 	if(api)
 		api.OnInitializationComplete()
 
-/world/proc/TgsTopic(T) as num|text
+/world/proc/TgsTopic(T)
 	var/datum/tgs_api/api = TGS_READ_GLOBAL(tgs)
 	if(api)
 		var/result = api.OnTopic(T)
@@ -128,7 +128,7 @@
 	var/datum/tgs_api/api = TGS_READ_GLOBAL(tgs)
 	if(api)
 		var/result = api.TestMerges()
-		if(islist(result))
+		if(result != TGS_UNIMPLEMENTED)
 			return result
 	return list()
 
@@ -145,17 +145,17 @@
 			return result
 	return list()
 
-/world/TgsChatBroadcast(message /*: /datum/tgs_message_content|text */, list/channels /*: list(/datum/tgs_chat_channel) */)
+/world/TgsChatBroadcast(message, list/channels)
 	var/datum/tgs_api/api = TGS_READ_GLOBAL(tgs)
 	if(api)
 		api.ChatBroadcast(message, channels)
 
-/world/TgsTargetedChatBroadcast(message /*: /datum/tgs_message_content|text */, admin_only as num)
+/world/TgsTargetedChatBroadcast(message, admin_only)
 	var/datum/tgs_api/api = TGS_READ_GLOBAL(tgs)
 	if(api)
 		api.ChatTargetedBroadcast(message, admin_only)
 
-/world/TgsChatPrivateMessage(message /*: /datum/tgs_message_content */, datum/tgs_chat_user/user)
+/world/TgsChatPrivateMessage(message, datum/tgs_chat_user/user)
 	var/datum/tgs_api/api = TGS_READ_GLOBAL(tgs)
 	if(api)
 		api.ChatPrivateMessage(message, user)
@@ -170,7 +170,7 @@
 	if(api)
 		return api.Visibility()
 
-/world/TgsTriggerEvent(event_name as text, list/parameters, wait_for_completion = FALSE as num)
+/world/TgsTriggerEvent(event_name, list/parameters, wait_for_completion = FALSE)
 	var/datum/tgs_api/api = TGS_READ_GLOBAL(tgs)
 	if(api)
 		if(!istype(parameters, /list))

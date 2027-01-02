@@ -1,51 +1,42 @@
 /datum/tgs_api/v5
-	var/server_port //: num|null
-	var/access_identifier //: text|null
+	var/server_port
+	var/access_identifier
 
-	var/instance_name //: text|null
-	var/security_level //: num|null
-	var/visibility //: num|text|null
+	var/instance_name
+	var/security_level
+	var/visibility
 
-	var/reboot_mode = TGS_REBOOT_MODE_NORMAL as num
-
-	/// List of chat messages list()s that attempted to be sent during a topic call. To be bundled in the result of the call
-	var/list/intercepted_message_queue //: list(list(text = json))
+	var/reboot_mode = TGS_REBOOT_MODE_NORMAL
 
 	/// List of chat messages list()s that attempted to be sent during a topic call. To be bundled in the result of the call
-	var/list/offline_message_queue //: list(list(text = json))
+	var/list/intercepted_message_queue
 
-	var/list/custom_commands //: list(text = /datum/tgs_chat_command)
+	/// List of chat messages list()s that attempted to be sent during a topic call. To be bundled in the result of the call
+	var/list/offline_message_queue
 
-	var/list/test_merges //: list(/datum/tgs_revision_information/test_merge)
+	var/list/custom_commands
+
+	var/list/test_merges
 	var/datum/tgs_revision_information/revision
-	var/list/chat_channels //: list(/datum/tgs_chat_channel)
+	var/list/chat_channels
 
-	var/initialized = FALSE as num
-	var/initial_bridge_request_received = FALSE as num
+	var/initialized = FALSE
+	var/initial_bridge_request_received = FALSE
 	var/datum/tgs_version/interop_version
 
-	var/chunked_requests = 0 as num
-	var/list/chunked_topics //: list(text = json)
+	var/chunked_requests = 0
+	var/list/chunked_topics = list()
 
-	var/list/pending_events //: list(list(text = json))
+	var/list/pending_events = list()
 
-	var/detached = FALSE as num
+	var/detached = FALSE
 
 	var/datum/tgs_http_handler/http_handler
 
-CAPABILITIES(/datum/tgs_api/v5)
-	owns_many(nameof(custom_commands))
-	owns_many(nameof(test_merges))
-	owns_one(nameof(revision), /datum/tgs_revision_information)
-	owns_many(nameof(chat_channels))
-	owns_one(nameof(interop_version), /datum/tgs_version)
-	owns_one(nameof(http_handler), /datum/tgs_http_handler)
-
 /datum/tgs_api/v5/New(datum/tgs_event_handler/event_handler, datum/tgs_version/version, datum/tgs_http_handler/http_handler)
 	. = ..()
-	// the base type owns `version` (and replaces it on reattach): keep our own copy of the interop version
-	rel_set(src, nameof(interop_version), new /datum/tgs_version(version.raw_parameter))
-	rel_set(src, nameof(http_handler), http_handler)
+	interop_version = version
+	src.http_handler = http_handler
 	TGS_DEBUG_LOG("V5 API created: [json_encode(args)]")
 
 /datum/tgs_api/v5/ApiVersion()
@@ -59,7 +50,7 @@ CAPABILITIES(/datum/tgs_api/v5)
 	access_identifier = world.params[DMAPI5_PARAM_ACCESS_IDENTIFIER]
 
 	var/datum/tgs_version/api_version = ApiVersion()
-	rel_clear(src, nameof(version)) // we want this to be the TGS version, not the interop version
+	version = null // we want this to be the TGS version, not the interop version
 
 	// sleep once to prevent an issue where world.Export on the first tick can hang indefinitely
 	TGS_DEBUG_LOG("Starting Export bug prevention sleep tick. time:[world.time] sleep_offline:[world.sleep_offline]")
@@ -81,21 +72,21 @@ CAPABILITIES(/datum/tgs_api/v5)
 		TerminateWorld()
 
 	initial_bridge_request_received = TRUE
-	rel_set(src, nameof(version), new /datum/tgs_version(runtime_information[DMAPI5_RUNTIME_INFORMATION_SERVER_VERSION])) // reassigning this because it can change if TGS updates
+	version = new /datum/tgs_version(runtime_information[DMAPI5_RUNTIME_INFORMATION_SERVER_VERSION]) // reassigning this because it can change if TGS updates
 	security_level = runtime_information[DMAPI5_RUNTIME_INFORMATION_SECURITY_LEVEL]
 	visibility = runtime_information[DMAPI5_RUNTIME_INFORMATION_VISIBILITY]
 	instance_name = runtime_information[DMAPI5_RUNTIME_INFORMATION_INSTANCE_NAME]
 
 	var/list/revisionData = runtime_information[DMAPI5_RUNTIME_INFORMATION_REVISION]
 	if(istype(revisionData))
-		rel_set(src, nameof(revision), new /datum/tgs_revision_information)
+		revision = new
 		revision.commit = revisionData[DMAPI5_REVISION_INFORMATION_COMMIT_SHA]
 		revision.timestamp = revisionData[DMAPI5_REVISION_INFORMATION_TIMESTAMP]
 		revision.origin_commit = revisionData[DMAPI5_REVISION_INFORMATION_ORIGIN_COMMIT_SHA]
 	else
 		TGS_ERROR_LOG("Failed to decode [DMAPI5_RUNTIME_INFORMATION_REVISION] from runtime information!")
 
-	rel_take_all(src, nameof(test_merges))
+	test_merges = list()
 	var/list/test_merge_json = runtime_information[DMAPI5_RUNTIME_INFORMATION_TEST_MERGES]
 	if(istype(test_merge_json))
 		for(var/entry in test_merge_json)
@@ -120,24 +111,24 @@ CAPABILITIES(/datum/tgs_api/v5)
 			tm.head_commit = entry[DMAPI5_TEST_MERGE_PULL_REQUEST_REVISION]
 			tm.comment = entry[DMAPI5_TEST_MERGE_COMMENT]
 
-			rel_add(src, nameof(test_merges), tm)
+			test_merges += tm
 	else
 		TGS_WARNING_LOG("Failed to decode [DMAPI5_RUNTIME_INFORMATION_TEST_MERGES] from runtime information!")
 
-	rel_take_all(src, nameof(chat_channels))
+	chat_channels = list()
 	DecodeChannels(runtime_information)
 
 	initialized = TRUE
 	return TRUE
 
-/datum/tgs_api/v5/proc/GetTopicPort() as text|null
+/datum/tgs_api/v5/proc/GetTopicPort()
 #if defined(OPENDREAM) && defined(OPENDREAM_TOPIC_PORT_EXISTS)
 	return "[world.opendream_topic_port]"
 #else
 	return null
 #endif
 
-/datum/tgs_api/v5/proc/RequireInitialBridgeResponse() as null
+/datum/tgs_api/v5/proc/RequireInitialBridgeResponse()
 	TGS_DEBUG_LOG("RequireInitialBridgeResponse()")
 	var/logged = FALSE
 	while(!initial_bridge_request_received)
@@ -156,7 +147,7 @@ CAPABILITIES(/datum/tgs_api/v5)
 	TGS_DEBUG_LOG("OnTopic()")
 	RequireInitialBridgeResponse()
 	TGS_DEBUG_LOG("OnTopic passed bridge request gate")
-	var/list/params /*: list(text = text) */ = params2list(T)
+	var/list/params = params2list(T)
 	var/json = params[DMAPI5_TOPIC_DATA]
 	if(!json)
 		TGS_DEBUG_LOG("No \"[DMAPI5_TOPIC_DATA]\" entry found, ignoring...")
@@ -202,7 +193,7 @@ CAPABILITIES(/datum/tgs_api/v5)
 	return revision
 
 // Common proc b/c it's used by the V3/V4 APIs
-/datum/tgs_api/proc/UpgradeDeprecatedChatMessage(datum/tgs_message_content/message) as /datum/tgs_message_content
+/datum/tgs_api/proc/UpgradeDeprecatedChatMessage(datum/tgs_message_content/message)
 	if(!istext(message))
 		return message
 
@@ -213,15 +204,15 @@ CAPABILITIES(/datum/tgs_api/v5)
 	if(!length(channels))
 		channels = ChatChannelInfo()
 
-	var/list/ids /*: list(num|text) */ = list()
+	var/list/ids = list()
 	for(var/I in channels)
 		var/datum/tgs_chat_channel/channel = I
 		ids += channel.id
 
 	SendChatMessageRaw(message2, ids)
 
-/datum/tgs_api/v5/ChatTargetedBroadcast(datum/tgs_message_content/message2, admin_only as num)
-	var/list/channels /*: list(num|text) */ = list()
+/datum/tgs_api/v5/ChatTargetedBroadcast(datum/tgs_message_content/message2, admin_only)
+	var/list/channels = list()
 	for(var/I in ChatChannelInfo())
 		var/datum/tgs_chat_channel/channel = I
 		if (!channel.is_private_channel && ((channel.is_admin_channel && admin_only) || (!channel.is_admin_channel && !admin_only)))
@@ -232,7 +223,7 @@ CAPABILITIES(/datum/tgs_api/v5)
 /datum/tgs_api/v5/ChatPrivateMessage(datum/tgs_message_content/message2, datum/tgs_chat_user/user)
 	SendChatMessageRaw(message2, list(user.channel.id))
 
-/datum/tgs_api/v5/proc/SendChatMessageRaw(datum/tgs_message_content/message2, list/channel_ids /*: list(num|text) */) as null
+/datum/tgs_api/v5/proc/SendChatMessageRaw(datum/tgs_message_content/message2, list/channel_ids)
 	message2 = UpgradeDeprecatedChatMessage(message2)
 
 	if (!length(channel_ids))
@@ -241,11 +232,11 @@ CAPABILITIES(/datum/tgs_api/v5)
 	var/list/data = message2._interop_serialize()
 	data[DMAPI5_CHAT_MESSAGE_CHANNEL_IDS] = channel_ids
 	if(intercepted_message_queue)
-		LAZYADD(intercepted_message_queue, list(data))
+		intercepted_message_queue += list(data)
 		return
 
 	if(offline_message_queue)
-		LAZYADD(offline_message_queue, list(data))
+		offline_message_queue += list(data)
 		return
 
 	if(detached)
@@ -261,7 +252,7 @@ CAPABILITIES(/datum/tgs_api/v5)
 	else
 		SendChatDataRaw(data)
 
-/datum/tgs_api/v5/proc/SendChatDataRaw(list/data) as null
+/datum/tgs_api/v5/proc/SendChatDataRaw(list/data)
 	Bridge(DMAPI5_BRIDGE_COMMAND_CHAT_SEND, list(DMAPI5_BRIDGE_PARAMETER_CHAT_MESSAGE = data))
 
 /datum/tgs_api/v5/ChatChannelInfo()
@@ -269,7 +260,7 @@ CAPABILITIES(/datum/tgs_api/v5)
 	WaitForReattach(TRUE)
 	return chat_channels.Copy()
 
-/datum/tgs_api/v5/TriggerEvent(event_name as text, list/parameters, wait_for_completion as num)
+/datum/tgs_api/v5/TriggerEvent(event_name, list/parameters, wait_for_completion)
 	RequireInitialBridgeResponse()
 	WaitForReattach(TRUE)
 
@@ -277,7 +268,7 @@ CAPABILITIES(/datum/tgs_api/v5)
 		TGS_WARNING_LOG("Interop version too low for custom events!")
 		return FALSE
 
-	var/list/str_parameters = list()
+	var/str_parameters = list()
 	for(var/i in parameters)
 		str_parameters += "[i]"
 
@@ -295,11 +286,11 @@ CAPABILITIES(/datum/tgs_api/v5)
 
 	TGS_DEBUG_LOG("Waiting for completion of event ID: [event_id]")
 
-	while(!LAZYACCESS(pending_events, event_id))
+	while(!pending_events[event_id])
 		sleep(world.tick_lag)
 
 	TGS_DEBUG_LOG("Completed wait on event ID: [event_id]")
-	LAZYREMOVE(pending_events, event_id)
+	pending_events -= event_id
 
 	return TRUE
 
@@ -316,19 +307,19 @@ CAPABILITIES(/datum/tgs_api/v5)
 		return FALSE
 	return TRUE
 
-/datum/tgs_api/v5/proc/DecodeChannels(chat_update_json /*: text */) as null
+/datum/tgs_api/v5/proc/DecodeChannels(chat_update_json)
 	TGS_DEBUG_LOG("DecodeChannels()")
 	var/list/chat_channels_json = chat_update_json[DMAPI5_CHAT_UPDATE_CHANNELS]
 	if(istype(chat_channels_json))
-		rel_take_all(src, nameof(chat_channels))
+		chat_channels.Cut()
 		for(var/channel_json in chat_channels_json)
 			var/datum/tgs_chat_channel/channel = DecodeChannel(channel_json)
 			if(channel)
-				rel_add(src, nameof(chat_channels), channel)
+				chat_channels += channel
 	else
 		TGS_WARNING_LOG("Failed to decode [DMAPI5_CHAT_UPDATE_CHANNELS] from channel update!")
 
-/datum/tgs_api/v5/proc/DecodeChannel(channel_json /*: text */) as /datum/tgs_chat_channel
+/datum/tgs_api/v5/proc/DecodeChannel(channel_json)
 	var/datum/tgs_chat_channel/channel = new
 	channel.id = channel_json[DMAPI5_CHAT_CHANNEL_ID]
 	channel.friendly_name = channel_json[DMAPI5_CHAT_CHANNEL_FRIENDLY_NAME]
@@ -346,5 +337,3 @@ CAPABILITIES(/datum/tgs_api/v5)
 /datum/tgs_api/v5/Visibility()
 	RequireInitialBridgeResponse()
 	return visibility
-
-
